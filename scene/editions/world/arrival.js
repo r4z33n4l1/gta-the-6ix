@@ -138,7 +138,8 @@ export function driveArrival(data, index, place) {
       const { r, k, name, layer, width, dx, dz, length, one } = edge;
       if (length < 4) continue;
       const projection = (place.x - edge.x) * dx + (place.z - edge.z) * dz;
-      const lane = one && width < 6.6 ? 0 : Math.min(2.25, width * 0.25, width / 2 - halfCar - 0.05);
+      const side = data.leftHandTraffic ? -1 : 1;
+      const lane = one && width < 6.6 ? 0 : side * Math.min(2.25, width * 0.25, width / 2 - halfCar - 0.05);
       const nearest = Math.max(3, Math.min(length - 0.5, projection));
       // move back along the same street if its nearest point is near the end.
       for (let s = nearest; ; s = Math.max(3, s - 5)) {
@@ -191,7 +192,7 @@ export function pinArrival(data, index, point) {
   if (!(length > 0) || width < 2 * halfCar) return null;
   const { blocks } = nearby(data, index, road, true);
   const lane = one && width < 6.6 ? 0 : Math.min(2.25, width * 0.25, width / 2 - halfCar);
-  const lanes = lane === 0 ? [0] : one ? [lane, -lane, 0] : [lane, 0];
+  const lanes = lane === 0 ? [0] : one ? [lane, -lane, 0] : [data.leftHandTraffic ? -lane : lane, 0];
   let best = Infinity,
     result = null;
   for (const sign of one ? [1] : [1, -1]) {

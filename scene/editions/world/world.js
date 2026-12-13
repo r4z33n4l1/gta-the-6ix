@@ -36,6 +36,7 @@ export async function loadWorld(signal) {
     get("region-profile.json", signal).then((r) => r.json()),
   ]);
   Object.assign(data, profile);
+  data.leftHandTraffic = place.leftHandTraffic;
   place.activityAt = activityAt;
   let index = 0;
   const airports = data.airports.map((site, i) => {

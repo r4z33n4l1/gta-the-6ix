@@ -532,7 +532,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
   function point(lane, d) {
     const { s, dir, dx, dz } = lane;
     const t = dir === 1 ? d : s.length - d;
-    const offset = Math.min(3.3, s.width * 0.24) * (s.one && s.width < 6.4 ? 0 : 1);
+    const offset = Math.min(3.3, s.width * 0.24) * (s.one && s.width < 6.4 ? 0 : place.leftHandTraffic ? -1 : 1);
     return { x: s.x + t * s.dx - dz * offset, z: s.z + t * s.dz + dx * offset, t: t / s.length };
   }
   function cruise(lane, d, id) {

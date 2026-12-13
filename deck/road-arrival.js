@@ -118,7 +118,7 @@ function highwayArrival(lanes, x, z) {
   return best;
 }
 
-export function districtArrivals(district, carriageways = []) {
+export function districtArrivals(district, carriageways = [], leftHandTraffic = false) {
   const [north, east, south, west] = district.bounds;
   const clear = districtClearance(district);
   const streets = spatialGrid(32);
@@ -169,7 +169,7 @@ export function districtArrivals(district, carriageways = []) {
       for (let lane = 0; lane < lanes; lane++) {
         // positive offsets point right, looking in digitized road order.
         const side = clamp(((lane + 0.5) / lanes - 0.5) * width, radius - width / 2, width / 2 - radius);
-        const sign = !one && side < 0 ? -1 : 1;
+        const sign = !one && (leftHandTraffic ? side > 0 : side < 0) ? -1 : 1;
         const fx = dx * sign,
           fz = dz * sign;
         const a = edge.x - side * dz,
