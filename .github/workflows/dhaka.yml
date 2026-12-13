@@ -51,8 +51,10 @@ jobs:
       - name: Exact setup
         run: |
           cd "$EXACT"
-          bun scripts/exact.mjs setup
-          bun scripts/exact.mjs setup --check
+          bun scripts/exact.mjs setup --platform web
+          bun scripts/exact.mjs setup --check --platform web
+          # Web setup fetches the SDK workspace. Games have a separate lock.
+          bun -e 'import {sdkFetch} from "./game/app/shells.mjs"; const r = sdkFetch(); if (!r.ok) throw Error(r.message)'
 
       - name: Scene dependencies
         run: bun install --cwd scene --frozen-lockfile

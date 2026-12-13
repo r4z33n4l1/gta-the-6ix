@@ -1,6 +1,6 @@
 # Dhaka checks
 
-The pull request checks in [`.github/workflows/dhaka.yml`](../../.github/workflows/dhaka.yml) only run [`ci.mjs`](ci.mjs). Run the same sequence locally from the repository root. It needs Exact at `e1d19108811792027266e7184f8c1d5321cf5aea` with `bun scripts/exact.mjs setup` done, rustup, uv and `bun install --cwd scene --frozen-lockfile`.
+The pull request checks in [`.github/workflows/dhaka.yml`](../../.github/workflows/dhaka.yml) only run [`ci.mjs`](ci.mjs). Run the same sequence locally from the repository root. It needs Exact at `e1d19108811792027266e7184f8c1d5321cf5aea` with [web setup and the game crate cache](../../docs/PIPELINE.md) ready, rustup, uv and `bun install --cwd scene --frozen-lockfile`.
 
 ```sh
 EXACT=/path/to/expo-exact bun scene/dhaka/ci.mjs               # full sequence

@@ -21,11 +21,11 @@ const dir = join(builds, "dhaka-drive");
 const site = join(dir, "target/web-dist");
 const exact = resolve(process.env.EXACT || join(repo, ".exact/checkout"));
 
-await rm(artifacts, { recursive: true, force: true });
 await mkdir(join(artifacts, "logs"), { recursive: true });
 // child scripts call `bun` by name. use the bun running this script.
 const shim = join(artifacts, "bin");
 await mkdir(shim, { recursive: true });
+await rm(join(shim, "bun"), { force: true });
 await symlink(process.execPath, join(shim, "bun"));
 // exact runs `cargo +<toolchain>`, which needs the rustup proxy. a homebrew
 // cargo earlier on PATH breaks that, so prefer rustup's bin directory.
@@ -94,12 +94,13 @@ try {
   if (await fetch(`http://127.0.0.1:${PORT}/`).then(() => true, () => false))
     throw Error(`port ${PORT} is already in use; stop ./play-city dhaka before running the checks`);
 
+  await run("launcher", ["bun", "exact.mjs", "--help"]);
   await run("detector", ["bun", "scene/dhaka/check.mjs", "--self-test", "--out", join(artifacts, "detector")]);
   if (skipBuild) {
     summary.steps.push({ name: "build", skipped: true });
     if (!existsSync(join(site, "index.html"))) throw Error("--skip-build needs an existing build at " + site);
   } else await run("build", ["./play-city", "dhaka", "--rebuild", "--build-only"]);
-  await run("unit", ["bun", "test", "scene/dhaka/", "scene/editions/activity/profile.test.mjs", "scene/editions/trial.test.mjs"]);
+  await run("unit", ["bun", "test", "scene/dhaka/", "scene/editions/"]);
   await run("rust", ["bun", "exact.mjs", "test-rust"], { cwd: dir });
   await run("contract", ["bun", "exact.mjs", "contract", "build", "app.contract", "--json"], {
     cwd: dir,
