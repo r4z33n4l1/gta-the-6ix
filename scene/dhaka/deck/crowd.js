@@ -450,7 +450,8 @@ export function crowdSim({ roads = [], walks, spots = HOTSPOTS, stops = [], stal
       if (left <= 0) break;
       if (stall.kind === "rank") continue;
       const n = Math.min(left, Math.round((2 + 5 * hash(stall.id, 7)) * busy));
-      cluster(stall.id + 7919, stall.x + stall.nx * 1.4, stall.z + stall.nz * 1.4, n, null, 1.2, "stall");
+      // customers stand on the footpath in front of the counter and its bench.
+      cluster(stall.id + 7919, stall.x + stall.nx * 1.75, stall.z + stall.nz * 1.75, n, null, 0.6, "stall");
       left -= n;
     }
     // mid-block crossers, a handful of slots near the focus at a time.
@@ -549,6 +550,28 @@ export function crowdSim({ roads = [], walks, spots = HOTSPOTS, stops = [], stal
       waiting.clear();
     },
   };
+}
+
+// people in the path of the player's moving car step out of its way. the
+// crowd has no impacts of its own: the shared walkers keep those.
+export function dodge(people, driver) {
+  const speed = Math.abs(driver.speed ?? 0);
+  if (speed < 1.5) return;
+  const hx = Math.sin(driver.carHeading) * Math.sign(driver.speed),
+    hz = -Math.cos(driver.carHeading) * Math.sign(driver.speed);
+  const reach = 3 + speed * 0.8;
+  for (const p of people) {
+    const u = p.x - driver.carX,
+      v = p.z - driver.carZ;
+    const ahead = u * hx + v * hz;
+    if (ahead < -2.6 || ahead > reach) continue;
+    const side = u * hz - v * hx;
+    if (Math.abs(side) > 2.2) continue;
+    const push = (2.2 - Math.abs(side)) * (side < 0 ? -1 : 1);
+    p.x += hz * push;
+    p.z -= hx * push;
+    p.yaw = Math.atan2(hz * Math.sign(push), -hx * Math.sign(push));
+  }
 }
 
 // ------------------------------------------------------------ rendering
@@ -678,6 +701,8 @@ export function createCrowd(inner, { scene, district, footways, activity, view }
           driver,
         });
     street.crossers = crossers;
+    if (driver) dodge(people, driver);
+    if (driver) dodge(crossers, driver);
     life.update(focus, budget, hidden, wet);
     drawn = people.concat(crossers);
     count = draw(drawn, focus, budget);

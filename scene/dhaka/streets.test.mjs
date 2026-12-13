@@ -288,6 +288,21 @@ describe("crowds", () => {
     expect(C.crossingClear(slot, 0, [], { carX: 1.6, carZ: 12, carHeading: 0, speed: 9 })).toBe(false);
   });
 
+  test("people step out of the way of the player's moving car", () => {
+    const driver = { carX: 0, carZ: 0, carHeading: 0, speed: 8 };
+    // heading 0 drives toward -z.
+    const people = [{ x: 0.4, z: -4, yaw: 0 }, { x: -1, z: -6, yaw: 0 }, { x: 0, z: 8, yaw: 0 }, { x: 5, z: -4, yaw: 0 }];
+    C.dodge(people, driver);
+    expect(Math.abs(people[0].x)).toBeGreaterThanOrEqual(2.2 - 1e-9);
+    expect(Math.abs(people[1].x)).toBeGreaterThanOrEqual(2.2 - 1e-9);
+    expect(people[2].x).toBe(0);
+    expect(people[3].x).toBe(5);
+    // parked or crawling, nobody moves.
+    const still = [{ x: 0.2, z: -3, yaw: 0 }];
+    C.dodge(still, { ...driver, speed: 0.5 });
+    expect(still[0].x).toBe(0.2);
+  });
+
   test("vehicles yield to a person crossing mid-block", () => {
     const avenue = [{ name: "Test Avenue", one: false, width: 7, points: [[0, 600], [0, -600]] }];
     const flow = trafficFlow(avenue, [], [], 6, [], F.createFleet({ batch: () => ({}), add() {}, cars: 1 }).assign);
