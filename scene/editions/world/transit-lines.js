@@ -561,7 +561,7 @@ export function createTransitLines({
     (e) => {
       if (e.altKey || e.metaKey || e.ctrlKey || e.target.closest?.("textarea,input,[contenteditable]"))
         return;
-      if (e.code === "KeyB" && (!panel.hidden || (!flight && near && available()))) {
+      if (e.code === "KeyB" && (!panel.hidden || (!flight && near && available() && !view.dataset.jettyNear))) {
         e.stopImmediatePropagation();
         e.preventDefault();
         if (!e.repeat) toggle();

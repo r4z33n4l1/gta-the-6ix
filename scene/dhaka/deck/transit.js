@@ -371,6 +371,9 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
         else bilingual(span, "Boats", "নৌযান");
         button.title = near ? "Board the boat at " + near.name + " (B)" : "Ride Dhaka's boats (B)";
         button.dataset.jetty = near ? near.id : "";
+        // the metro panel leaves b to the boats while the player stands at a jetty.
+        if (near) view.dataset.jettyNear = near.id;
+        else delete view.dataset.jettyNear;
       }
     }
     for (const [key, value] of [
