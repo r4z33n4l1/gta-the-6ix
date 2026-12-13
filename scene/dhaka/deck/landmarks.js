@@ -467,6 +467,35 @@ export function landmarkAt(x, z, margin = 0) {
   return null;
 }
 
+// a bridge deck's height above grade, d metres along its mapped line:
+// footbridges arch over the boats; road decks stay at grade for traffic.
+export function deckRise(site, d) {
+  if (site.kind !== "foot") return 0;
+  const crest = Math.min(6, 1.5 + site.length * 0.035);
+  return crest * Math.sin((Math.PI * Math.max(0, Math.min(site.length, d))) / site.length);
+}
+
+// the underside of a hatirjheel bridge over a world point, in metres above
+// grade, or null when the point is clear of the deck. footbridge decks are
+// 0.5 m deep; a road deck's fascia hangs to 0.7 m below grade.
+export function bridgeSoffit(site, x, z, margin = 0) {
+  if (site.group !== "Hatirjheel bridges") return null;
+  let walked = 0,
+    best = null;
+  for (let i = 0; i + 1 < site.line.length; i++) {
+    const [ax, az] = site.line[i],
+      [bx, bz] = site.line[i + 1];
+    const l = Math.hypot(bx - ax, bz - az);
+    if (l < 0.05) continue;
+    const t = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (l * l)));
+    const off = Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t);
+    if (!best || off < best.off) best = { off, d: walked + l * t };
+    walked += l;
+  }
+  if (!best || best.off > site.width / 2 + 0.8 + margin) return null;
+  return site.kind === "foot" ? deckRise(site, best.d) - 0.5 : -0.7;
+}
+
 // ------------------------------------------------- national parliament house
 
 // louis kahn's assembly as an abstraction: an octagonal hall ringed by eight
@@ -684,9 +713,7 @@ function bridge(kit, site) {
   const foot = site.kind === "foot";
   const length = site.length;
   let run = 0;
-  // footbridges arch over the boats; road decks stay at grade for traffic.
-  const crest = Math.min(6, 1.5 + length * 0.035);
-  const hump = (d) => (foot ? crest * Math.sin((Math.PI * d) / length) : 0);
+  const hump = (d) => deckRise(site, d);
   for (let i = 0; i + 1 < line.length; i++) {
     const [ax, az] = line[i],
       [bx, bz] = line[i + 1];
