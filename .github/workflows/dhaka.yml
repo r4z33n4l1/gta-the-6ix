@@ -1,0 +1,73 @@
+# Dhaka Drive checks for each pull request. The job only wraps the local
+# runner, so the same sequence runs on a Mac with:
+#
+#   EXACT=/path/to/expo-exact bun scene/dhaka/ci.mjs
+#
+# It builds with ./play-city dhaka --rebuild --build-only against the pinned
+# Exact revision, runs the Rust, Contract and web checks, serves the build on
+# 127.0.0.1:8815 and drives it headless with fixed-camera screenshots that fail
+# on blank pixels. It never deploys, pushes or uses secrets.
+name: dhaka
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dhaka-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  EXACT_PIN: e1d19108811792027266e7184f8c1d5321cf5aea
+  EXACT_FEEDBACK: "0"
+
+jobs:
+  dhaka:
+    # apple silicon with metal, matching the local headless browser flags.
+    runs-on: macos-15
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          # the version exact pins in its package.json at EXACT_PIN.
+          bun-version: 1.4.2
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Exact at the pinned revision
+        run: |
+          git clone --filter=blob:none https://github.com/expo/exact.git "$RUNNER_TEMP/expo-exact"
+          git -C "$RUNNER_TEMP/expo-exact" checkout --detach "$EXACT_PIN"
+          test "$(git -C "$RUNNER_TEMP/expo-exact" rev-parse HEAD)" = "$EXACT_PIN"
+          echo "EXACT=$RUNNER_TEMP/expo-exact" >> "$GITHUB_ENV"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+      - name: Exact setup
+        run: |
+          cd "$EXACT"
+          bun scripts/exact.mjs setup
+          bun scripts/exact.mjs setup --check
+
+      - name: Scene dependencies
+        run: bun install --cwd scene --frozen-lockfile
+
+      - name: Dhaka checks
+        run: bun scene/dhaka/ci.mjs
+
+      - name: Keep screenshots, logs and the web build
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dhaka-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
+          if-no-files-found: warn
+          retention-days: 14
+          path: |
+            target/ci/dhaka/
+            !target/ci/dhaka/bin/
+            target/cache/build/dhaka-drive/target/web-dist/
