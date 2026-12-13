@@ -1,15 +1,16 @@
 // project both car footprints onto their longitudinal and lateral axes.
 // the smallest overlap gives a stable normal even in a glancing collision.
-export function contact(p, car) {
+// size(car) may give [half length, half width, mass] for vehicles other than cars.
+export function contact(p, car, size) {
   const x = car.x - p.carX,
     z = car.z - p.carZ;
-  if (p.walking || p.spectating || p.roadY != null || x * x + z * z > 26) return;
+  const [length, width] = size?.(car) ?? [car.style % 4 === 3 ? 1.99 : 2.18, 0.94];
+  if (p.walking || p.spectating || p.roadY != null || x * x + z * z > (size ? (length + 2.95) ** 2 : 26)) return;
   const dx = Math.sin(p.carHeading),
     dz = -Math.cos(p.carHeading);
   const a = car.dx,
     b = car.dz;
   const playerLength = p.vehicle === "trail" ? 1.99 : 2.18;
-  const length = car.style % 4 === 3 ? 1.99 : 2.18;
   let depth = Infinity,
     nx,
     nz;
@@ -23,7 +24,7 @@ export function contact(p, car) {
       playerLength * Math.abs(dx * u + dz * v) +
       0.94 * Math.abs(dx * v - dz * u) +
       length * Math.abs(a * u + b * v) +
-      0.94 * Math.abs(a * v - b * u);
+      width * Math.abs(a * v - b * u);
     const offset = x * u + z * v;
     const penetration = span - Math.abs(offset);
     if (penetration <= 0) return;
@@ -41,11 +42,11 @@ export function contact(p, car) {
 
 // add the equal and opposite reaction to the lane simulation. longitudinal
 // speed stays on the route and a damped offset lets a struck car regain its lane.
-export function transfer(pose, fleet, dt, report) {
+export function transfer(pose, fleet, dt, report, size) {
   let hardest = 0,
     hit;
   for (const car of fleet) {
-    const c = pose && contact(pose, car);
+    const c = pose && contact(pose, car, size);
     if (c && !car.recovery?.cooldown && c.closing > 0.2 && c.closing > hardest) {
       hardest = c.closing;
       hit = { car, c };
@@ -67,7 +68,9 @@ export function transfer(pose, fleet, dt, report) {
     c: { nx, nz, vx, vz, closing },
   } = hit;
   const mass = pose.track ? 0.89 : pose.vehicle === "gt" ? 0.93 : pose.vehicle === "trail" ? 1.29 : 1;
-  const push = (1.12 * closing * mass) / (1 + mass);
+  // a rickshaw gives way to a car, and a bus barely moves.
+  const weight = (size && size(car)?.[2]) ?? 1;
+  const push = (1.12 * closing * mass) / (weight + mass);
   const along = nx * car.dx + nz * car.dz;
   const change = Math.min(22 - car.speed, Math.max(-car.speed, along * push));
   car.speed += change;

@@ -303,13 +303,17 @@ export function createTraffic(scene, district, cars, trafficData, services) {
   function add(mesh, tint, x, y, z, angle = 0, scale = 1) {
     local.position.set(x, y, z);
     local.rotation.x = angle;
-    local.scale.setScalar(scale);
+    if (typeof scale === "number") local.scale.setScalar(scale);
+    else local.scale.set(scale[0], scale[1], scale[2]);
     local.updateMatrix();
     matrix.multiplyMatrices(obj.matrix, local.matrix);
     mesh.setMatrixAt(mesh.count, matrix);
     if (tint) mesh.setColorAt(mesh.count, tint);
     mesh.count++;
   }
+  // a city may draw its own street vehicles, such as rickshaws and buses. it
+  // returns null for a pose it leaves to the car models above.
+  const custom = place.createFleet?.({ T, batch, add, capacity: streetCapacity, cars: models.length });
   let contacts = 0;
   let seconds = 0,
     count = 0,
@@ -317,9 +321,14 @@ export function createTraffic(scene, district, cars, trafficData, services) {
   function update(pose, dt, flight, hour, people, trams, closedRoad, camera) {
     seconds += dt;
     const streets = closedRoad ? [] : flow.update(pose, dt, flight, hour, people, trams);
+    if (custom) for (const c of streets) custom.assign(c);
     if (dt > 0)
-      transfer(flight || pose.spectating || pose.replay ? null : pose, streets, dt, (hit) =>
-        trafficImpact([++contacts, ...hit.map((n) => n.toFixed(5))].join(",")),
+      transfer(
+        flight || pose.spectating || pose.replay ? null : pose,
+        streets,
+        dt,
+        (hit) => trafficImpact([++contacts, ...hit.map((n) => n.toFixed(5))].join(",")),
+        custom?.size,
       );
     fleet = expressway && !closedRoad ? streets.concat(expressway(pose, dt, flight)) : streets;
     const { lights } = sunlight(hour);
@@ -346,7 +355,7 @@ export function createTraffic(scene, district, cars, trafficData, services) {
     // the traffic batches span the city and cannot be culled as a unit. only
     // skip drawing, after movement and contacts. leave room for headlight spill.
     let width, height, marginX, marginY;
-    const radius = lights > 0.01 ? 14.5 : 3.6;
+    const radius = (lights > 0.01 ? 14.5 : 3.6) + (custom ? 2.7 : 0);
     if (camera) {
       camera.updateMatrixWorld();
       width = 1 / camera.projectionMatrix.elements[0];
@@ -362,6 +371,23 @@ export function createTraffic(scene, district, cars, trafficData, services) {
           Math.abs(centre.x) > marginX - centre.z * width ||
           Math.abs(centre.y) > marginY - centre.z * height
         ) continue;
+      }
+      if (custom) {
+        obj.position.set(c.x, (c.roadY ?? 0) + 0.018, c.z);
+        obj.rotation.set(-(c.roadPitch ?? 0), Math.atan2(c.dx, c.dz), 0, "YXZ");
+        obj.updateMatrix();
+        backColor.setRGB(c.braking ? 1 : 0.34 + 0.27 * lights, c.braking ? 0.027 : 0.004, 0.006);
+        const kind = custom.draw(c, { seconds, lights, frontColor, backColor });
+        if (kind) {
+          add(patch, null, 0, 0.017, 0, 0, kind.shadow);
+          if (lights > 0.01) {
+            if (kind.spill) add(spill, null, 0, 0.025, kind.length / 2 + 5.5);
+            for (const [x, y, z] of kind.front) add(glow, frontColor, x, y, z);
+            for (const [x, y, z] of kind.back) add(glow, backColor, x, y, z);
+          }
+          continue;
+        }
+        if (!models.length) continue;
       }
       const suv = c.style % 4 === 3;
       const taxi = taxis && !suv && c.style % 3 === 0;
