@@ -247,13 +247,12 @@ const crossover = [0xc12a30, 0x9aacbc, 0x272a30, 0xecdfba, 0x1b4263, 0xa2221d].m
 
 export function createTraffic(scene, district, cars, trafficData, services) {
   let fleet = [];
-  const streetCapacity = 32;
+  const streetCapacity = place.createFleet ? 48 : 32;
   const elevatedCapacity = place.key === "toronto-drive" ? 32 : 0;
   const expressway = elevatedCapacity && gardinerFlow(elevatedCapacity);
   const capacity = streetCapacity + elevatedCapacity;
   const baked = scene.getObjectByName("green");
   const heads = signalHeads(baked?.geometry?.attributes.position);
-  const flow = trafficFlow(district.roads, trafficData.sites, heads, streetCapacity, services);
   const root = new T.Object3D();
   root.name = "traffic";
   const meshes = [];
@@ -314,6 +313,7 @@ export function createTraffic(scene, district, cars, trafficData, services) {
   // a city may draw its own street vehicles, such as rickshaws and buses. it
   // returns null for a pose it leaves to the car models above.
   const custom = place.createFleet?.({ T, batch, add, capacity: streetCapacity, cars: models.length });
+  const flow = trafficFlow(district.roads, trafficData.sites, heads, streetCapacity, services, custom?.assign);
   let contacts = 0;
   let seconds = 0,
     count = 0,
@@ -321,7 +321,6 @@ export function createTraffic(scene, district, cars, trafficData, services) {
   function update(pose, dt, flight, hour, people, trams, closedRoad, camera) {
     seconds += dt;
     const streets = closedRoad ? [] : flow.update(pose, dt, flight, hour, people, trams);
-    if (custom) for (const c of streets) custom.assign(c);
     if (dt > 0)
       transfer(
         flight || pose.spectating || pose.replay ? null : pose,

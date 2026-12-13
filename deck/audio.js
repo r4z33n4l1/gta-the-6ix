@@ -1,5 +1,10 @@
 import { audioSettings, createRadio } from "./radio.js";
 import { streetAudio } from "./street-audio.js";
+import { place } from "./location.js";
+import { monsoon } from "./monsoon.js";
+
+// dhaka gets its own synthesized street, horn and monsoon storm.
+const dhaka = place.key === "dhaka-drive";
 
 export function createAudio(button, signal) {
   let audio,
@@ -18,6 +23,9 @@ export function createAudio(button, signal) {
     shoe,
     grit,
     rain,
+    downpour,
+    thunder,
+    crack,
     passing,
     ambience,
     pan,
@@ -26,7 +34,8 @@ export function createAudio(button, signal) {
     hum,
     electric,
     rolling,
-    lastImpact = 0;
+    lastImpact = 0,
+    strikes = 0;
   const settings = audioSettings();
   const radio = createRadio(button.closest(".road-view"), signal, settings, enable, horn);
   let paused = false;
@@ -117,6 +126,11 @@ export function createAudio(button, signal) {
     shoe = noiseBand("bandpass", 245, 1.1);
     grit = noiseBand("highpass", 1700, 0.65);
     rain = noiseBand("bandpass", 3500, 0.58);
+    // silent unless a monsoon is falling: a low roar of rain on roofs and water,
+    // and thunder that rolls in after each lightning flash.
+    downpour = noiseBand("lowpass", 820, 0.4);
+    thunder = noiseBand("lowpass", 120, 0.9);
+    crack = noiseBand("bandpass", 760, 0.5);
     rumble = noiseBand("lowpass", 305, 0.75);
     pan = audio.createStereoPanner();
     pan.connect(output);
@@ -143,12 +157,15 @@ export function createAudio(button, signal) {
     const now = audio.currentTime;
     nextStreet = now + 0.05;
     let weight = 0,
-      balance = 0;
+      balance = 0,
+      jam = 0;
     const axis = camera.matrixWorld.elements;
     for (const car of fleet) {
       const dx = car.x - eye.x,
         dz = car.z - eye.z;
       const d2 = dx * dx + dz * dz + ((car.roadY ?? 0) - (eye.roadY ?? 0)) ** 2;
+      // stopped drivers within half a block are the ones leaning on their horns.
+      if (dhaka && d2 < 45 * 45 && (car.still > 1.5 || (car.braking && car.speed < 2))) jam++;
       if (d2 > 55 * 55 || !car.speed) continue;
       const level = Math.min(1.5, car.speed / 12) / (1 + d2 / 64);
       weight += level;
@@ -156,16 +173,43 @@ export function createAudio(button, signal) {
     }
     const wet = sky === "rain";
     const exposure = inside ? 0.42 : 1;
-    ambience.update(eye, people, axis, hour, inside, weight, sky === "snow");
+    const storm = dhaka && wet ? monsoon.level : 0;
+    if (dhaka) {
+      const activity = place.activityAt?.(hour).traffic ?? 1;
+      ambience.update(eye, people, axis, hour, inside, weight, false, jam, activity, wet ? 0.35 + 0.65 * storm : 0);
+    } else ambience.update(eye, people, axis, hour, inside, weight, sky === "snow");
     pan.pan.setTargetAtTime((0.9 * balance) / (weight + 0.01), now, 0.06);
     passing.setTargetAtTime(exposure * Math.min(1.3, weight) * (wet ? 0.16 : 0.11), now, 0.08);
     rumble.setTargetAtTime(exposure * (0.018 + Math.min(1, weight) * 0.075), now, 0.18);
-    rain.setTargetAtTime(wet ? exposure * 0.043 : 0, now, 0.35);
+    rain.setTargetAtTime(wet ? exposure * 0.043 * (1 + 1.6 * storm) : 0, now, 0.35);
+    // a car roof drums louder than open street, so the roar barely drops inside.
+    downpour.setTargetAtTime(storm * (inside ? 0.07 : 0.055), now, 0.5);
+    if (dhaka && monsoon.strikes !== strikes) {
+      strikes = monsoon.strikes;
+      rumbleAfter(monsoon.distance, now);
+    }
+  }
+  // sound arrives at 343 m/s; nearer strikes crack before they rumble.
+  function rumbleAfter(distance, now) {
+    const at = now + Math.min(7, distance / 343);
+    const near = Math.max(0, 1 - distance / 1800);
+    const roll = 2.4 + 2.2 * Math.random();
+    thunder.cancelScheduledValues(at);
+    thunder.setValueAtTime(0.0001, at);
+    thunder.linearRampToValueAtTime(0.32 + 0.4 * near, at + 0.18);
+    thunder.setTargetAtTime(0.12 + 0.12 * near, at + 0.5, 0.35);
+    thunder.exponentialRampToValueAtTime(0.0001, at + roll);
+    if (near > 0) {
+      crack.cancelScheduledValues(at);
+      crack.setValueAtTime(0.0001, at);
+      crack.linearRampToValueAtTime(0.18 * near, at + 0.01);
+      crack.exponentialRampToValueAtTime(0.0001, at + 0.45);
+    }
   }
   function leaveStreet() {
     if (!audio) return;
     ambience.leave();
-    for (const level of [rain, rumble, passing, rolling, hum.gain]) {
+    for (const level of [rain, downpour, rumble, passing, rolling, hum.gain]) {
       level.setTargetAtTime(0, audio.currentTime, 0.06);
     }
   }
@@ -324,6 +368,14 @@ export function createAudio(button, signal) {
     activate();
     if (!audio || !settings.enabled || !inCar(current) || audio.currentTime - lastHorn < 0.25) return;
     lastHorn = audio.currentTime;
+    if (dhaka) {
+      // a short, bright city tap that reads clearly over a crowded junction.
+      for (const hz of [462, 583]) {
+        tone(hz, 0.13, lastHorn, 0.3, "sawtooth");
+        tone(hz * 1.005, 0.07, lastHorn + 0.02, 0.26, "square");
+      }
+      return;
+    }
     for (const hz of [405, 507]) {
       tone(hz, 0.15, lastHorn, 0.54, "sawtooth");
       tone(hz, 0.085, lastHorn + 0.075, 0.43, "square");

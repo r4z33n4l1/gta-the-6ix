@@ -22,7 +22,7 @@ export async function stageGame(repo, root, city) {
     sf: ["sf-drive", "San Francisco Drive"],
     dhaka: [DHAKA.key, DHAKA.title],
   }[city];
-  const place = { key, title, start, heading };
+  const place = { key, title, start, heading, leftHandTraffic: dhaka || undefined };
   assert.ok(root.endsWith("/" + place.key));
   assert.ok(place.start.length === 2 && [...place.start, place.heading].every(Number.isFinite));
   const { version, host } = await Bun.file(join(repo, "app.json")).json();

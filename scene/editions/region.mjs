@@ -84,7 +84,7 @@ export async function geography(city, root, source, place) {
     }
   await write("deck/world.bin", heights);
   await write("logic/src/terrain.bin", heights);
-  await write("deck/region-profile.json", JSON.stringify({ imageBounds, cells, gates, core, runwayPairs }));
+  await write("deck/region-profile.json", JSON.stringify({ imageBounds, cells, gates, core, runwayPairs, leftHandTraffic: place.leftHandTraffic }));
   await write(
     "logic/src/location.rs",
     `use exact_game::Vec2;

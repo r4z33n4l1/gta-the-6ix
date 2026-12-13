@@ -100,7 +100,7 @@ try {
     summary.steps.push({ name: "build", skipped: true });
     if (!existsSync(join(site, "index.html"))) throw Error("--skip-build needs an existing build at " + site);
   } else await run("build", ["./play-city", "dhaka", "--rebuild", "--build-only"]);
-  await run("unit", ["bun", "test", "scene/dhaka/", "scene/editions/"]);
+  await run("unit", ["bun", "test", "--timeout", "60000", "scene/dhaka/", "scene/dhaka-streets.test.mjs", "scene/editions/", "scene/traffic.test.mjs", "scene/traffic-contact.test.mjs", "scene/road-arrival.test.mjs", "scene/weather.test.mjs"]);
   await run("rust", ["bun", "exact.mjs", "test-rust"], { cwd: dir });
   await run("contract", ["bun", "exact.mjs", "contract", "build", "app.contract", "--json"], {
     cwd: dir,

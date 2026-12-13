@@ -3,6 +3,7 @@ import { place } from "./location.js";
 import { randomStream } from "./surfaces.js";
 import { skyName, sunlight } from "./time.js";
 import { snowTracks } from "./snow-tracks.js";
+import { monsoon, monsoonCity } from "./monsoon.js";
 
 // the same volume moves past the camera in world space. each particle wraps
 // behind a soft boundary so braking and looking around do not restart the storm.
@@ -14,6 +15,8 @@ function precipitation(count, uniforms) {
     vertexShader: `
       uniform float weatherTime;
       uniform float snow;
+      uniform float downpour;
+      uniform float thinning;
       varying vec2 point;
       varying float opacity;
       void main() {
@@ -22,7 +25,8 @@ function precipitation(count, uniforms) {
         float mass = fract(seed.z*12.17 + seed.y*9.1);
         float phase = weatherTime * (.7 + .5 * mass) + seed.z*42.;
         vec3 drift = vec3(1.18*weatherTime + .67*sin(phase), -.97*weatherTime*(1.+mass), .69*weatherTime + .46*cos(phase*1.18));
-        vec3 velocity = vec3(1.93,-14.-mass*6.,.73);
+        // a monsoon falls faster and slants with the gusts. both terms vanish when dry.
+        vec3 velocity = vec3(1.93+4.6*downpour,-14.-mass*6.-7.*downpour,.73+2.1*downpour);
         vec3 delta = mix(velocity*weatherTime, drift, snow);
         vec3 relative = mod((seed+.5)*box + delta - cameraPosition,box)-box*.5;
         float depth = length(relative);
@@ -36,8 +40,9 @@ function precipitation(count, uniforms) {
         } else {
           vec2 streak = (mat3(viewMatrix) * velocity).xy;
           vec2 span = vec2(streak.y,-streak.x);
-          centre.xy += streak * point.y * .009 + normalize(span + .0001)*point.x*(.007+depth*.00082);
-          opacity *= (.19+.24*mass);
+          centre.xy += streak * point.y * .009 + normalize(span + .0001)*point.x*(.007+depth*.00082)*(1.+.3*downpour);
+          // a light shower hides part of a larger swarm. the full swarm is the downpour.
+          opacity *= (.19+.24*mass) * (1.+.4*downpour) * step(thinning, fract(seed.x*7.31 + seed.z*3.7));
         }
         gl_Position = projectionMatrix * vec4(centre,1.);
       }
@@ -47,10 +52,12 @@ function precipitation(count, uniforms) {
       varying float opacity;
       uniform float skyLight;
       uniform float snow;
+      uniform float downpour;
       void main() {
         float mask = 1.-smoothstep(.04,1.,dot(point,point));
         vec3 frost = mix(vec3(.74,.81,.90),vec3(1.),skyLight);
         vec3 water = mix(vec3(.49,.61,.76),vec3(.77,.85,.91),skyLight);
+        water = mix(water, mix(vec3(.42,.5,.52),vec3(.7,.76,.74),skyLight), .55*downpour);
         gl_FragColor = vec4(mix(water, frost, snow), mask * opacity);
       }
     `,
@@ -130,8 +137,9 @@ const finish = `
     } else {
       float damp = smoothstep(.35,.9,up);
       #ifdef WHEEL_SNOW
-        float puddle = smoothstep(-.18,.19,lumps);
-        float wave = sin(weatherTime*5.+surface.x*35.+surface.y*28.) * .012;
+        // standing water spreads across the lanes in a monsoon and the rain stirs it harder.
+        float puddle = smoothstep(-.18-.3*downpour,.19-.12*downpour,lumps);
+        float wave = sin(weatherTime*(5.+3.*downpour)+surface.x*35.+surface.y*28.) * (.012+.02*downpour);
         normal = normalize(mix(normal,viewMatrix[1].xyz,puddle*.79) + viewMatrix[2].xyz*wave);
         roughnessFactor = mix(roughnessFactor,mix(.31,.082,puddle),damp);
         metalnessFactor = .1+.22*puddle;
@@ -141,8 +149,8 @@ const finish = `
           diffuseColor.rgb *= .64;
         #endif
       #else
-        diffuseColor.rgb *= 1.-.32*damp;
-        roughnessFactor = mix(roughnessFactor,.38,damp);
+        diffuseColor.rgb *= 1.-(.32+.1*downpour)*damp;
+        roughnessFactor = mix(roughnessFactor,.38-.16*downpour,damp);
       #endif
     }
   }
@@ -201,6 +209,7 @@ function coat(shader, kind) {
     varying vec3 weatherWorld;
     uniform float snow;
     uniform float rain;
+    uniform float downpour;
     uniform float weatherTime;
     uniform vec2 trackOrigin;
     uniform float trackSpan;
@@ -215,7 +224,7 @@ function coat(shader, kind) {
 
 function cloudCover(shader) {
   shader.fragmentShader =
-    "uniform float cloudCover;\nuniform float snow;\n" +
+    "uniform float cloudCover;\nuniform float snow;\nuniform float downpour;\nuniform float flash;\n" +
     shader.fragmentShader.replace(
       "#include <tonemapping_fragment>",
       `
@@ -226,6 +235,10 @@ function cloudCover(shader) {
         vec3 cloudsRGB = mix(slate,bank,.37*layer+.53*horizon+.1*facing);
         cloudsRGB *= 1.+.49*snow;
         cloudsRGB += twilight*vec3(.23,.095,.046)*horizon;
+        // monsoon cloud is heavy and grey-green, lit from inside by lightning.
+        cloudsRGB *= 1.-.34*downpour*(1.-.4*horizon);
+        cloudsRGB = mix(cloudsRGB, cloudsRGB*vec3(.93,1.,.97), downpour);
+        cloudsRGB += flash*vec3(.62,.66,.8)*(.45+.55*layer);
         gl_FragColor.rgb = mix(min(gl_FragColor.rgb,vec3(1.)),cloudsRGB,cloudCover);
       }
       #include <tonemapping_fragment>
@@ -245,8 +258,19 @@ export function createWeather(scene, renderer, district) {
     rain: { value: 0 },
     cloudCover: { value: 0 },
     skyLight: { value: 1 },
+    downpour: { value: 0 },
+    thinning: { value: 0 },
+    flash: { value: 0 },
   };
-  const particles = precipitation(compact ? 9000 : 16500, uniforms);
+  // dhaka allocates a denser swarm for the monsoon and thins it for a shower,
+  // so an ordinary shower there matches the other cities' rain.
+  const seasonal = monsoonCity(place);
+  const showerShare = 0.58;
+  const count = (compact ? 9000 : 16500) * (seasonal ? 1 / showerShare : 1);
+  const particles = precipitation(Math.round(count), uniforms);
+  const lightning = randomStream(5309);
+  let flash = 0,
+    nextStrike = 6;
   scene.add(particles);
   const sun = scene.children.find((x) => x.isDirectionalLight);
   const ambient = scene.children.find((x) => x.isHemisphereLight);
@@ -276,6 +300,10 @@ export function createWeather(scene, renderer, district) {
   const clear = { fog: new T.Color() };
   const dayFog = new T.Color(0xc3cbd1);
   const nightFog = new T.Color(0x273449);
+  const monsoonDay = new T.Color(0x8d9893);
+  const monsoonNight = new T.Color(0x1c2628);
+  const strikeLight = new T.Color(0xb9c3e6);
+  const fogTint = new T.Color();
   function restore() {
     scene.fog.color.copy(clear.fog);
     scene.fog.density = clear.density;
@@ -310,6 +338,27 @@ export function createWeather(scene, renderer, district) {
     particles.visible = snow || rain;
     uniforms.snow.value = +snow;
     uniforms.rain.value = +rain;
+    // ease into and out of a downpour over a few seconds instead of switching.
+    const storm = seasonal && rain && monsoon.on ? 1 : 0;
+    monsoon.level += (storm - monsoon.level) * Math.min(1, dt * 0.6);
+    if (Math.abs(storm - monsoon.level) < 0.002) monsoon.level = storm;
+    const downpour = seasonal && rain ? monsoon.level : 0;
+    uniforms.downpour.value = downpour;
+    uniforms.thinning.value = seasonal && rain ? (1 - showerShare) * (1 - downpour) : 0;
+    // distant strikes every 8 to 26 seconds during a full downpour.
+    flash = Math.max(0, flash - dt * 5.5);
+    if (downpour > 0.8 && !flight) {
+      nextStrike -= dt;
+      if (nextStrike <= 0) {
+        nextStrike = 8 + 18 * lightning();
+        flash = 0.55 + 0.45 * lightning();
+        monsoon.distance = 600 + 2400 * lightning();
+        monsoon.strikes++;
+      }
+    } else flash = 0;
+    // a strike flickers twice before it fades.
+    const flicker = flash * (flash > 0.3 && flash < 0.42 ? 0.35 : 1);
+    uniforms.flash.value = flicker * 0.5;
     uniforms.cloudCover.value = cloudy ? (snow || rain ? 0.98 : 0.86) : 0;
     uniforms.skyLight.value = clear.day;
     if (!cloudy) {
@@ -320,6 +369,18 @@ export function createWeather(scene, renderer, district) {
     scene.fog.density = (snow ? 0.00282 : rain ? 0.00225 : 0.00155) * (flight ? 0.18 : 1);
     ambient.intensity = clear.ambient + clear.day * (snow ? 0.88 : 0.61);
     sun.intensity = clear.sun * (snow ? 0.22 : rain ? 0.27 : 0.36);
+    if (downpour > 0) {
+      // the far blocks dissolve into grey-green spray. lightning briefly lifts the gloom.
+      const veil = (0.0019 + 0.0027 * downpour) * (flight ? 0.18 : 1);
+      scene.fog.color.lerp(fogTint.copy(monsoonNight).lerp(monsoonDay, clear.day), downpour);
+      scene.fog.density += (veil - scene.fog.density) * downpour;
+      sun.intensity *= 1 - 0.45 * downpour;
+      ambient.intensity -= clear.day * 0.22 * downpour;
+      if (flicker > 0) {
+        ambient.intensity += flicker * 2.4;
+        scene.fog.color.lerp(strikeLight, flicker * 0.35);
+      }
+    }
     scene.environmentIntensity = clear.environment * (snow ? 1.28 : 0.96);
     if (particles.visible) uniforms.weatherTime.value += dt;
     if (snow) tracks.update(camera, flight ? null : eye, dt);

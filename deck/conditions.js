@@ -1,10 +1,13 @@
 import { place } from "./location.js";
 import { setRoadWeather } from "./drive-controls.js";
+import { monsoon, monsoonCity } from "./monsoon.js";
 
 const forecast = (latitude, longitude) =>
   `https://api.open-meteo.com/v1/forecast?latitude=${latitude.toFixed(2)}&longitude=${longitude.toFixed(2)}&current=temperature_2m,weather_code,snowfall&timeformat=unixtime`;
 const settingsKey = place.key + "/v1/conditions";
-const presets = ["clear", "overcast", "rain", "snow", "live"];
+// dhaka has no snow and no live feed: its weather is local and offline.
+const seasonal = monsoonCity(place);
+const presets = seasonal ? ["clear", "overcast", "rain"] : ["clear", "overcast", "rain", "snow", "live"];
 const title = (s) => s[0].toUpperCase() + s.slice(1);
 export function conditionsAt(current, now = Date.now()) {
   if (
@@ -32,12 +35,26 @@ export function cityConditions(view, { schedule, signal }) {
  <div class="air-toggle"><button type="button" aria-pressed="false">Live aircraft</button><span>Simulated</span></div>
  <small class="credits">Data from <a target="_blank" rel="noopener" href="https://open-meteo.com/">Open-Meteo</a> and <a target="_blank" rel="noopener" href="https://www.adsb.lol/">adsb.lol</a> · <a target="_blank" rel="noopener" href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL</a></small>`;
   panel.append(menu);
+  const monsoonRow = document.createElement("div");
+  if (seasonal) {
+    // reuse the toggle row styling so the switch matches the panel without new css.
+    monsoonRow.className = "air-toggle monsoon-toggle";
+    monsoonRow.innerHTML = `<button type="button" aria-pressed="false">Monsoon</button><span>Dry season</span>`;
+    menu.querySelector(".sky-presets").after(monsoonRow);
+    // no forecast service is called here, so only the aircraft feed keeps a credit.
+    const credits = menu.querySelector(".credits");
+    const [, aircraft, licence] = credits.querySelectorAll("a");
+    if (place.flight) credits.replaceChildren("Data from ", aircraft, " · ", licence);
+    else credits.hidden = true;
+  }
   if (!place.flight) {
-    menu.querySelector(".air-toggle").hidden = true;
-    menu.querySelector(".credits").replaceChildren("Data from ", menu.querySelector(".credits a"));
+    menu.querySelector(".air-toggle:not(.monsoon-toggle)").hidden = true;
+    if (!seasonal) menu.querySelector(".credits").replaceChildren("Data from ", menu.querySelector(".credits a"));
   }
   const el = (s) => menu.querySelector(s);
-  const airButton = el(".air-toggle button"),
+  const airButton = el(".air-toggle:not(.monsoon-toggle) button"),
+    monsoonButton = monsoonRow.querySelector("button"),
+    monsoonNote = monsoonRow.querySelector("span"),
     reading = el(".reading"),
     note = el(".forecast"),
     buttons = menu.querySelectorAll("[data-sky]");
@@ -52,12 +69,16 @@ export function cityConditions(view, { schedule, signal }) {
     const value = JSON.parse(localStorage.getItem(settingsKey));
     if (presets.includes(value?.option)) option = value.option;
     planes = place.flight && value?.planes === true;
+    monsoon.on = seasonal && value?.monsoon === true;
   } catch {
     /* defaults */
   }
   function save() {
     try {
-      localStorage.setItem(settingsKey, JSON.stringify({ option, planes }));
+      localStorage.setItem(
+        settingsKey,
+        JSON.stringify(seasonal ? { option, planes, monsoon: monsoon.on } : { option, planes }),
+      );
     } catch {
       /* session only */
     }
@@ -65,12 +86,13 @@ export function cityConditions(view, { schedule, signal }) {
   function apply(next, message, temperature) {
     kind = next;
     view.dataset.weather = kind;
-    reading.textContent =
-      temperature == null ? title(kind) : Math.round(temperature) + " °C · " + title(kind);
+    const name = seasonal && monsoon.on ? "Monsoon" : title(kind);
+    if (seasonal) view.dataset.monsoon = String(monsoon.on);
+    reading.textContent = temperature == null ? name : Math.round(temperature) + " °C · " + name;
     note.textContent = message;
     note.hidden = !message;
     const badge = view.querySelector(".daylight");
-    badge.title = "Time and weather · " + title(kind) + " (N)";
+    badge.title = "Time and weather · " + name + " (N)";
     badge.setAttribute("aria-label", "Time and weather");
     if (started) setRoadWeather(kind);
     schedule();
@@ -120,8 +142,15 @@ export function cityConditions(view, { schedule, signal }) {
   function choose(name) {
     cancel();
     option = name;
-    for (const b of buttons) b.setAttribute("aria-pressed", String(b.dataset.sky === option));
-    if (option === "live") {
+    for (const b of buttons)
+      b.setAttribute("aria-pressed", String(!monsoon.on && b.dataset.sky === option));
+    if (seasonal) {
+      monsoonButton.setAttribute("aria-pressed", String(monsoon.on));
+      monsoonNote.textContent = monsoon.on ? "Downpour" : "Dry season";
+    }
+    if (monsoon.on)
+      apply("rain", "Monsoon downpour · standing water and less grip in corners");
+    else if (option === "live") {
       apply(kind, "Checking " + place.city + " weather…");
       if (started) sync();
     } else
@@ -142,7 +171,15 @@ export function cityConditions(view, { schedule, signal }) {
   }
   for (const b of buttons)
     b.onclick = () => {
+      // picking a sky ends the monsoon so the choice shows at once.
+      monsoon.on = false;
       choose(b.dataset.sky);
+      save();
+    };
+  if (seasonal)
+    monsoonButton.onclick = () => {
+      monsoon.on = !monsoon.on;
+      choose(option);
       save();
     };
   airButton.onclick = () => {
@@ -186,6 +223,9 @@ export function cityConditions(view, { schedule, signal }) {
     },
     get kind() {
       return kind;
+    },
+    get monsoon() {
+      return monsoon.on;
     },
     get planes() {
       return planes;

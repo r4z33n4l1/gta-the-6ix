@@ -9,6 +9,14 @@ const dot = (a, b) => a.dx * b.dx + a.dz * b.dz;
 const tramStreet =
   /^(Queen Street|King Street|Dundas Street|College Street|Carlton Street|Bathurst Street|Spadina Avenue|Church Street|Broadview Avenue|Queens Quay)/;
 const axis = (dx, dz) => (Math.abs(dx - 0.3 * dz) > Math.abs(dz + 0.3 * dx) ? 0 : 24);
+// bangladesh drives on the left. read the city at call time so one test run can compare both.
+export const drivesLeft = () => place.key === "dhaka-drive";
+// dhaka packs its lanes: slower free speeds, shorter gaps and a tighter spawn ring
+// keep the visible street full without asking the renderer for more instances.
+const pace = () =>
+  drivesLeft()
+    ? { fill: 0.96, ring: 185, spacing: 8.5, gap: 2.2, free: [5.4, 3.6], wide: 10.5, narrow: 7 }
+    : { fill: 0.77, ring: 245, spacing: 13, gap: 3.25, free: [8.8, 4.2], wide: 13.5, narrow: 9 };
 
 export function demand(sites) {
   if (place.activityAt) return (_x, _z, hour) => place.activityAt(hour).traffic;
@@ -61,6 +69,7 @@ function tramLanes(services) {
   return grid;
 }
 export function roadNetwork(roads, services = []) {
+  const keep = drivesLeft() ? -1 : 1;
   const tracks = tramLanes(services);
   const nodes = new Map(),
     spawns = spatialGrid(64),
@@ -106,6 +115,8 @@ export function roadNetwork(roads, services = []) {
         if (one && Math.abs(lane - offset) < 3 && Math.abs(lane + offset) > 3) preferred = -offset;
         else if (!one && lane > 0 && lane + 2.8 > offset) preferred = Math.min(width / 2 - 1.3, lane + 3);
       }
+      // mirror the lane for left-hand traffic. the streetcar rules above only exist in toronto.
+      preferred *= keep;
       const edge = { from, to, dx, dz, d, offset: preferred, name, width, one };
       from.out.push(edge);
       if (width < 5.5) return;
@@ -297,6 +308,17 @@ export function intersections(junctions, heads) {
 }
 
 function overlap(a, b) {
+  // Use oriented footprints when a bus or three-wheeler joins a queue.
+  if (a.halfLength || b.halfLength) {
+    const lengthA = a.halfLength ?? 2.26, widthA = a.halfWidth ?? 1.02;
+    const lengthB = b.halfLength ?? 2.26, widthB = b.halfWidth ?? 1.02;
+    const x = a.x - b.x, z = a.z - b.z;
+    const cos = Math.abs(dot(a, b)), sin = Math.abs(a.dx * b.dz - b.dx * a.dz);
+    return Math.abs(x * a.dx + z * a.dz) < lengthA + lengthB * cos + widthB * sin &&
+      Math.abs(x * a.dz - z * a.dx) < widthA + lengthB * sin + widthB * cos &&
+      Math.abs(x * b.dx + z * b.dz) < lengthB + lengthA * cos + widthA * sin &&
+      Math.abs(x * b.dz - z * b.dx) < widthB + lengthA * sin + widthA * cos;
+  }
   for (let i = -1; i <= 1; i++)
     for (let j = -1; j <= 1; j++) {
       if (
@@ -313,7 +335,7 @@ function progress(car, dt, others, people, trams, driver, signal) {
   const turn = point(car.path, car.s + 10);
   const bend = car.dx * turn.dz - car.dz * turn.dx;
   car.indicator = Math.abs(bend) > 0.53 ? Math.sign(bend) : 0;
-  const cruise = Math.min(car.free, car.width < 9 ? 9 : 13.5);
+  const cruise = Math.min(car.free, car.width < 9 ? car.narrow : car.wide);
   let desired = cruise * Math.max(0.38, 1 - (1 - dot(car, turn)) * 0.82);
   let limit = Infinity;
   function brake(distance, speed = 0) {
@@ -322,7 +344,8 @@ function progress(car, dt, others, people, trams, driver, signal) {
     limit = Math.min(limit, d + speed * dt);
   }
   const { x, z, dx, dz } = car;
-  const stop = signal(x + 2.3 * dx, z + 2.3 * dz, dx, dz);
+  const nose = car.halfLength ?? 2.3;
+  const stop = signal(x + nose * dx, z + nose * dz, dx, dz);
   if (stop !== Infinity) brake(stop);
   function obstacle(a, b, radius, speed = 0, space = 0) {
     const u = a - x,
@@ -334,8 +357,8 @@ function progress(car, dt, others, people, trams, driver, signal) {
       const ahead = point(car.path, car.s + d);
       cross = Math.hypot(a - ahead.x, b - ahead.z);
     }
-    if (cross > radius + 0.98) return;
-    brake(d - radius - 3.25 - space - Math.min(6, car.speed * 0.45), Math.max(0, speed));
+    if (cross > radius + (car.halfWidth ?? 0.98)) return;
+    brake(d - radius - (car.halfLength ? car.halfLength + 0.7 : car.gap) - space - Math.min(6, car.speed * 0.45), Math.max(0, speed));
   }
   if (driver) {
     if (driver.walking) obstacle(driver.x, driver.z, 0.44);
@@ -404,8 +427,10 @@ function progress(car, dt, others, people, trams, driver, signal) {
     if (square(u, v) > 40 ** 2) continue;
     const same = dot(car, other);
     if (same > 0.65) {
-      obstacle(other.x, other.z, 1.2, other.speed * same);
-      obstacle(other.x - other.dx * 1.1, other.z - other.dz * 1.1, 1.03, other.speed * same);
+      const radius = other.halfWidth ?? 1.03;
+      const tail = other.halfLength ? Math.max(0, other.halfLength - radius) : 1.1;
+      obstacle(other.x, other.z, other.halfWidth ?? 1.2, other.speed * same);
+      obstacle(other.x - other.dx * tail, other.z - other.dz * tail, radius, other.speed * same);
     } else if (same > -0.78) {
       // unmarked intersections: yield to earlier arrivals, with a stable tie break.
       const cross = dx * other.dz - dz * other.dx;
@@ -429,7 +454,7 @@ function progress(car, dt, others, people, trams, driver, signal) {
   // reserve the actual swept lane at tight merges. a neighbouring vehicle
   // may have entered it since the previous frame, while still on another road.
   for (const other of others) {
-    if (car === other || square(car.x - other.x, car.z - other.z) > 25) continue;
+    if (car === other || square(car.x - other.x, car.z - other.z) > (car.halfLength || other.halfLength ? 100 : 25)) continue;
     const u = car.x - other.x,
       v = car.z - other.z;
     if (u * car.dx + v * car.dz > 0) continue;
@@ -443,11 +468,12 @@ function progress(car, dt, others, people, trams, driver, signal) {
   car.still = car.speed < 0.15 ? car.still + dt : 0;
 }
 
-export function trafficFlow(roads, sites, heads = [], capacity = 32, services = []) {
+export function trafficFlow(roads, sites, heads = [], capacity = 32, services = [], assign) {
   const { spawns, junctions } = roadNetwork(roads, services);
   const activity = demand(sites);
   const lights = intersections(junctions, heads);
   const random = randomStream(9181521);
+  const style = pace();
   const fleet = [],
     obstacles = [];
   let seconds = 0,
@@ -458,7 +484,7 @@ export function trafficFlow(roads, sites, heads = [], capacity = 32, services = 
   function populate(focus, driver, hour, fresh, trams) {
     const { x, z } = focus;
     const demandHere = activity(x, z, hour);
-    const target = Math.round(capacity * Math.min(1, 0.77 * demandHere));
+    const target = Math.round(capacity * Math.min(1, style.fill * demandHere));
     // after a time jump, retire distant traffic first. nearby drivers finish the block.
     if (fleet.length > target) {
       for (let i = fleet.length - 1; i >= 0 && fleet.length > target; i--) {
@@ -467,11 +493,12 @@ export function trafficFlow(roads, sites, heads = [], capacity = 32, services = 
     }
     if (fleet.length >= target) return;
     const candidates = [];
-    for (const p of spawns.overlap(x - 245, z - 245, x + 245, z + 245)) {
+    const ring = style.ring;
+    for (const p of spawns.overlap(x - ring, z - ring, x + ring, z + ring)) {
       const ax = x - p.x,
         az = z - p.z,
         d2 = square(ax, az);
-      if (d2 > 245 ** 2 || d2 < (fresh ? 26 : 143) ** 2) continue;
+      if (d2 > ring ** 2 || d2 < (fresh ? 26 : 143) ** 2) continue;
       if (!fresh && p.edge.dx * ax + p.edge.dz * az < 40) continue;
       if (random() > Math.sqrt(p.weight)) continue;
       candidates.push({
@@ -487,7 +514,7 @@ export function trafficFlow(roads, sites, heads = [], capacity = 32, services = 
       const { x, z, edge, along } = seed;
       if ((edge.to.names.size > 1 && edge.d - along < 12) || (edge.from.names.size > 1 && along < 11))
         continue;
-      if (fleet.some((o) => square(o.x - x, o.z - z) < 13 ** 2)) continue;
+      if (fleet.some((o) => square(o.x - x, o.z - z) < style.spacing ** 2)) continue;
       // leave space for full-length trams at the first junction after a station.
       if (
         trams.some((t) => {
@@ -502,10 +529,22 @@ export function trafficFlow(roads, sites, heads = [], capacity = 32, services = 
       if (driver && square(driver.x - x, driver.z - z) < 15 ** 2) continue;
       const path = route(seed, random);
       if (path.length < 190) continue;
-      const free = 8.8 + 4.2 * random();
-      const car = { id: nextID++, path, free, speed: 0, still: 0, style: Math.floor(random() * 24) };
+      const free = style.free[0] + style.free[1] * random();
+      const car = {
+        id: nextID++,
+        path,
+        free,
+        speed: 0,
+        still: 0,
+        style: Math.floor(random() * 24),
+        gap: style.gap,
+        wide: style.wide,
+        narrow: style.narrow,
+      };
+      assign?.(car);
       moveTo(car, 0);
-      car.speed = Math.min(free * 0.72, Math.sqrt(lights.signal(x, z, car.dx, car.dz) * 4));
+      if (assign && fleet.some((other) => overlap(car, other))) continue;
+      car.speed = Math.min(car.free * 0.72, Math.sqrt(lights.signal(x, z, car.dx, car.dz) * 4));
       fleet.push(car);
     }
   }
