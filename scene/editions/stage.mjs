@@ -4,7 +4,7 @@ import { join, resolve } from "node:path";
 import { stageGame } from "./game.mjs";
 
 const [city, phase] = process.argv.slice(2);
-if (!["beirut", "dubai", "sf"].includes(city)) throw Error("Expected beirut, dubai or sf");
+if (!["beirut", "dubai", "sf", "dhaka"].includes(city)) throw Error("Expected beirut, dubai, sf or dhaka");
 const repo = resolve(import.meta.dir, "../..");
 process.chdir(repo);
 const base = resolve(process.env.DRIVE_BUILDS || "/Volumes/Exact/cache/build");
