@@ -13,6 +13,7 @@ import { Neighborhood, distanceSquared, exitRadius } from "./neighborhood.js";
 const colors = finishes.map(([, color]) => color);
 const idleMs = 25_000;
 const refreshMs = 600_000;
+export const closeGraceMs = 1000;
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 // the guest id stays on the socket host. districts and browsers see a seat id.
 const publicInfo = ({ id, name, color }) => ({ id, name, color });
@@ -110,7 +111,10 @@ export class DhakaDriveRooms extends DurableObject {
     const cap = Number(env.DHAKA_HOST_CAP);
     this.cap = Number.isInteger(cap) && cap > 0 && cap <= hostCap ? cap : hostCap;
     for (const socket of ctx.getWebSockets()) {
-      if (socket.readyState === WebSocket.OPEN) this.attach(socket, socket.deserializeAttachment());
+      if (socket.readyState !== WebSocket.OPEN) continue;
+      const driver = socket.deserializeAttachment();
+      if (driver?.ended) socket.close(1000, "ended");
+      else this.attach(socket, driver);
     }
     if (this.clients.size) this.schedule(0);
   }
@@ -381,13 +385,37 @@ export class DhakaDriveRooms extends DurableObject {
     if (this.accounts.get(entry.driver.account) === entry) this.accounts.delete(entry.driver.account);
     this.nextCount = 0;
     this.schedule(10);
-    if (socket.readyState === WebSocket.OPEN) {
-      if (code === 4000 || code === 4001 || code === 4003) send(socket, { type: "closed", code });
-      socket.close(code, reason);
-    }
+    if (socket.readyState !== WebSocket.OPEN) return;
+    // a plain leave or a browser close needs no notice.
+    if (code === 1000) return socket.close(code, reason);
+    // ask the browser to hang up first, then close from here after a grace period.
+    // workerd (1.20250913) never releases the browser's tcp connection when a
+    // hibernatable socket is closed from another request, such as the fetch that
+    // seats a second tab or a forget. a client that waits for the server's fin,
+    // as bun 1.4.5 does, then hangs in closing. a close the browser starts always
+    // completes. the seat is already released, so late frames are ignored.
+    send(socket, { type: "closed", code });
+    // a restart inside the grace period must not seat this socket again.
+    socket.serializeAttachment({ ended: true });
+    setTimeout(() => {
+      try {
+        if (socket.readyState === WebSocket.OPEN) socket.close(code, reason);
+      } catch {
+        // already closed by the browser.
+      }
+    }, closeGraceMs);
   }
 
-  webSocketClose(socket) { this.remove(socket); }
+  // answer the browser's close frame. without the reply (workerd before the
+  // web_socket_auto_reply_to_close default) the browser's tcp stays half-open.
+  webSocketClose(socket, code, reason) {
+    this.remove(socket);
+    try {
+      socket.close(code === 1000 || (code >= 3000 && code <= 4999) ? code : 1000, reason);
+    } catch {
+      // the runtime already answered, or the relay started this close.
+    }
+  }
   webSocketError(socket) { this.remove(socket); }
 
   async alarm() {
