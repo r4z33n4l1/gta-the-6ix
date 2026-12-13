@@ -466,15 +466,47 @@ function progress(car, dt, others, people, trams, driver, signal) {
     if (car === other || square(car.x - other.x, car.z - other.z) > (car.halfLength || other.halfLength ? 100 : 25)) continue;
     const u = car.x - other.x,
       v = car.z - other.z;
-    if (u * car.dx + v * car.dz > 0) continue;
+    // a vehicle with its own footprint checks every neighbour: a long bus
+    // beside it at a merge can overlap while its centre is behind.
+    if (!car.halfLength && u * car.dx + v * car.dz > 0) continue;
     if (overlap(car, other)) {
       moveTo(car, previous);
+      // one already tangled before this step may still drive itself clear.
+      if (car.halfLength && overlap(car, other)) {
+        moveTo(car, previous + car.speed * dt);
+        continue;
+      }
       car.speed = 0;
       car.braking = true;
       break;
     }
   }
   car.still = car.speed < 0.15 ? car.still + dt : 0;
+}
+
+// vehicles bucketed by 40 m cells. the 3 x 3 block around a vehicle holds
+// everyone within the 40 m that progress() looks at.
+function neighbours(fleet) {
+  const cells = new Map();
+  const key = (i, j) => i * 65536 + j;
+  for (const car of fleet) {
+    const k = key(Math.floor(car.x / 40), Math.floor(car.z / 40));
+    let list = cells.get(k);
+    if (!list) cells.set(k, (list = []));
+    list.push(car);
+  }
+  const out = [];
+  return (car) => {
+    out.length = 0;
+    const i = Math.floor(car.x / 40),
+      j = Math.floor(car.z / 40);
+    for (let a = i - 1; a <= i + 1; a++)
+      for (let b = j - 1; b <= j + 1; b++) {
+        const list = cells.get(key(a, b));
+        if (list) for (const other of list) out.push(other);
+      }
+    return out;
+  };
 }
 
 export function trafficFlow(roads, sites, heads = [], capacity = 32, services = [], assign) {
@@ -586,8 +618,10 @@ export function trafficFlow(roads, sites, heads = [], capacity = 32, services = 
       populate(focus, driver, hour, fresh, trams);
       previous = seconds;
     }
+    // a dense street only compares each vehicle with those in nearby cells.
+    const near = fleet.length > 64 && dt > 0 ? neighbours(fleet) : null;
     for (const car of fleet) {
-      if (dt > 0) progress(car, dt, fleet, people, trams, driver, lights.signal);
+      if (dt > 0) progress(car, dt, near ? near(car) : fleet, people, trams, driver, lights.signal);
       for (const end of [-1, 1])
         obstacles.push({
           x: car.x + end * car.dx,

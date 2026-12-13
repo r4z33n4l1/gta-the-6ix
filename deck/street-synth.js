@@ -31,8 +31,10 @@ export function pickVoice(r) {
 }
 
 // horn calls per second near the listener. jams and wet streets both shorten tempers.
+// past four waiting vehicles each extra one adds less, up to a dense jam's chorus.
 export function hornRate(activity, stuck, wet = 0) {
-  return clamp(0.12 + 1.05 * activity + 0.55 * Math.min(4, stuck), 0, 3.4) * (1 + 0.25 * wet);
+  const queue = 0.55 * Math.min(4, stuck) + 0.16 * clamp(stuck - 4, 0, 12);
+  return clamp(0.12 + 1.05 * activity + queue, 0, 4.6) * (1 + 0.25 * wet);
 }
 
 export function synthStreet(context, output, random = Math.random) {

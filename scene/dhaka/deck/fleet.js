@@ -892,11 +892,11 @@ const footprints = { ...kinds, car: { length: 4.6, width: 1.96, mass: 1, top: 13
 
 // the share of each kind by road class. main roads carry buses, cngs, cars and
 // motorbikes, with few rickshaws: several avenues ban them. side roads belong
-// to rickshaws. goods trucks mostly enter the city at night.
+// to rickshaws. goods trucks are held out of the city by day and come at night.
 export const MIX = {
   any: { rickshaw: 0.38, cng: 0.25, bus: 0.1, car: 0.12, motorbike: 0.1, leguna: 0.03, truck: 0.02 },
-  main: { rickshaw: 0.05, cng: 0.24, bus: 0.16, car: 0.25, motorbike: 0.19, leguna: 0.05, truck: 0.06 },
-  side: { rickshaw: 0.56, cng: 0.15, bus: 0.02, car: 0.09, motorbike: 0.13, leguna: 0.02, truck: 0.03 },
+  main: { rickshaw: 0.05, cng: 0.25, bus: 0.17, car: 0.26, motorbike: 0.2, leguna: 0.05, truck: 0.02 },
+  side: { rickshaw: 0.57, cng: 0.15, bus: 0.02, car: 0.1, motorbike: 0.13, leguna: 0.02, truck: 0.01 },
   lane: { rickshaw: 0.74, cng: 0.1, car: 0.02, motorbike: 0.14 },
 };
 const night = (hour) => hour < 5 || hour >= 22;
@@ -904,7 +904,7 @@ const night = (hour) => hour < 5 || hour >= 22;
 export function mix(road = "any", hour = 15, cars = true) {
   const weights = { ...MIX[road] };
   if (night(hour)) {
-    if (weights.truck) weights.truck *= 3.5;
+    if (weights.truck) weights.truck *= 5;
     if (weights.bus) weights.bus *= 0.5;
     weights.rickshaw *= 0.8;
   }
@@ -1009,19 +1009,31 @@ export function createFleet({ batch, add: instance, capacity = 32, cars = 0 }) {
 
   // per frame: stop and go on jammed main roads, buses pulling in at stops,
   // monsoon caution. every vehicle's pace is set again from its cruise speed.
+  // streets is traffic-flow.js's own list: a vehicle taken out here is gone.
   function observe(streets, dt = 0, focus) {
     street.vehicles = streets;
     street.seconds += dt;
     if (focus) street.focus = focus;
+    // a packed junction can knot into a circular wait. the shared flow lets a
+    // knot stand until 105 m away; dhaka clears it out of the player's way
+    // sooner, so fresh vehicles keep the circle moving.
+    if (focus)
+      for (let i = streets.length - 1; i >= 0; i--) {
+        const c = streets[i];
+        if (c.still > 40 && (c.x - focus.x) ** 2 + (c.z - focus.z) ** 2 > 60 * 60) streets.splice(i, 1);
+      }
     const jam = congestion(street.demand ?? 1);
-    const wet = monsoon.on ? 0.12 + 0.3 * monsoon.level : 0;
+    // wet roads slow everyone a little; a monsoon downpour slows them a lot.
+    const wet = monsoon.on ? 0.12 + 0.3 * monsoon.level : street.rain ? 0.08 : 0;
     for (const c of streets) {
       if (c.cruise == null || c.free == null) continue;
       let pace = 1 - wet;
       if (c.road === "main" && jam > 0) {
-        // slow waves travel back through the queue, about one a minute.
-        const wave = 0.5 + 0.5 * Math.sin(c.s / 45 + street.seconds * 0.4 + hash(c.id ?? 0, 3) * 0.6);
-        pace *= 1 - 0.78 * jam * (1 - wave) ** 1.5;
+        // stop and go: jam waves run back through the queue at about 5 m/s,
+        // one every forty seconds. in their troughs traffic all but stops.
+        const wave = 0.5 + 0.5 * Math.sin(c.s / 30 + street.seconds * 0.17 + hash(c.id ?? 0, 3) * 0.5);
+        const go = Math.min(1, Math.max(0.06, (wave - 0.3) / 0.5));
+        pace *= 1 - 0.94 * jam * (1 - go);
       }
       if (c.kind === "bus") pace *= busStop(c, dt);
       c.free = c.cruise * pace;
