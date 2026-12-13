@@ -1,4 +1,41 @@
-# GTA: The 6ix
+# GTA: The Dhaka
+
+A fan-built Dhaka edition of an open-source city driving game, in development. It runs locally on your Mac. The Toronto edition it is built on, GTA: The 6ix, is documented [below](#toronto-edition-gta-the-6ix).
+
+## Run the Dhaka preview locally
+
+Everything stays on loopback. Start the game from the repository root, then the landing page in a second terminal:
+
+```sh
+./play-city dhaka                    # the game, http://127.0.0.1:8815/
+bun scene/dhaka/landing/serve.mjs    # the landing page, http://127.0.0.1:8816/
+```
+
+Open [the landing page](http://127.0.0.1:8816/). **Play locally** forwards to the game on port 8815. The page is a single self-contained file with original hand-drawn SVG art; it loads no remote fonts, scripts, images or analytics. See the [landing page notes](scene/dhaka/landing/README.md) and the [Dhaka pipeline](docs/PIPELINE.md) for how the map is built. Check the page with `bun test scene/dhaka/landing`.
+
+The setup steps under [Run a local game](#run-a-local-game) (Git, Bun, Rust and an Exact checkout) apply to Dhaka too.
+
+## Planned for Dhaka
+
+These are planned and not yet playable.
+
+| Feature | Plan |
+| --- | --- |
+| First drive | Start at Gulshan 1 Circle and follow the route to Banani Road 11 |
+| Regional atlas | Route to Hatirjheel, Tejgaon, Dhanmondi and Old Dhaka |
+| Street life | City buses, CNG auto-rickshaws and pedal rickshaws |
+| Weather | Monsoon downpours and wet streets |
+| Signs | Street names and shopfronts in Bangla |
+
+## Dhaka credits
+
+GTA: The Dhaka is an unofficial edition of the original open-source game by Rami Maalouf, released under the [MIT License](LICENSE). Dhaka map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The Dhaka landing artwork is original to this edition and does not reuse the Toronto edition's artwork, wordmark, fonts or audio. See [NOTICES.md](NOTICES.md#dhaka-edition). It is not affiliated with or endorsed by any game publisher, Dhaka authority or transport operator.
+
+---
+
+## Toronto edition: GTA: The 6ix
+
+The original Toronto game and its instructions, unchanged apart from heading levels.
 
 Drive, walk and fly through the Greater Toronto Area in your browser. Explore on your own or meet other drivers downtown.
 
@@ -6,7 +43,7 @@ Drive, walk and fly through the Greater Toronto Area in your browser. Explore on
 
 ![Illustration of two cars on the Gardiner Expressway at sunset with the CN Tower in the background](launch/public/media/driver-ace.webp)
 
-## Run a local game
+### Run a local game
 
 The repository includes the Toronto scene and local renderer. The solo game runs without a sign-in, a Cloudflare account or a map API key. Use a browser with WebGPU, WebGL 2 and hardware acceleration enabled.
 
@@ -28,11 +65,11 @@ Open [the local game](http://127.0.0.1:8765/). To work on the public site, run `
 
 For a separate deployment, configure your own domain, database, email and credentials in [the hosting project](hosting/). Replace the Observe project ID in [app.json](app.json) with your own or remove the Observe launch and module settings. Keep secrets out of Git.
 
-## License
+### License
 
 The [MIT License](LICENSE) covers the original software and documentation, including commercial reuse. Include the copyright and license notice with copies or substantial portions. [Notices and credits](NOTICES.md) describe the separate terms for third-party code, maps, models, fonts, media and branding.
 
-## Explore Toronto
+### Explore Toronto
 
 Start beside Rogers Centre on Bremner Boulevard. Follow the teal route along Bremner, Lower Simcoe, Front and Yonge to the Eaton Centre entrance by Dundas. Look up at the pedestrian bridge where it crosses Queen, or get out at the mall and walk around the square. For the waterfront, turn right on Rees Street and right again under the Gardiner onto Queens Quay West.
 
@@ -40,7 +77,7 @@ For a first flight, press **F** or click **Fly** for a Porter Dash 8-400 at Bill
 
 The playable web district covers 19.25 km² of central Toronto, from the waterfront north to Bloor and beyond. Press **M** and choose a gold landmark label for directions to Kensington, U of T, Queen’s Park, the ROM, St. Lawrence Market or the Distillery District. The map contains 11,811 mapped building shapes, 174 parks and 415 street names across 240.8 km of roads, counting each side of a divided road separately. The roads and footprints come from local map extracts. The skyline, glass atrium, storefronts, props and road widths are artistic reconstructions. Four Queen Street blocks marked for construction use their open alignment in the game. You can drive above Lake Shore on the Gardiner, park under Bremner and take a lift to the roof.
 
-### Existing SSD launcher
+#### Existing SSD launcher
 
 On SSK SSD, open the exact folder and double-click **Play Toronto Drive.command**. This mounts the workspace and opens the game in your browser. Use a browser with WebGPU, WebGL 2 and hardware acceleration enabled. Press Control-C in the server Terminal before ejecting Exact, then eject SSK SSD.
 
@@ -55,7 +92,7 @@ bun exact.mjs web --port 8765
 
 Run `bun exact.mjs web-build` from the same environment after making changes to refresh the packaged game used by the Finder launcher. The game source, Rust targets and local web builds live on the SSD. The original Mac project path is a link to this folder.
 
-### New York, Beirut and Dubai
+#### New York, Beirut and Dubai
 
 Run `./play-new-york` for [Midtown Drive](http://127.0.0.1:8775/). The first launch builds a separate Exact web app on the SSD. Subsequent launches use that build. Toronto can stay open on port 8765. See the [Midtown map and build notes](scene/nyc/README.md).
 
@@ -65,7 +102,7 @@ Run `./play-city beirut` for [Beirut Drive](http://127.0.0.1:8785/), `./play-cit
 
 All four games use the same map controls. Use the crosshair to find your position and the four corners to fit the map. The pin marks the proposed arrival on a road, which can be a few metres from your click. You can dismiss it without moving. Zoom in before picking a lane, especially where the Gardiner crosses local streets. Toronto supports driving within the playable downtown district and on the elevated expressway. For a wider view in the other games, select **All Lebanon**, **All New York** or **All Dubai** and tap a place name to zoom in.
 
-## Controls
+### Controls
 
 | Control | What it does |
 | --- | --- |
@@ -95,7 +132,7 @@ All four games use the same map controls. Use the crosshair to find your positio
 
 On a touchscreen, drag the drive stick up or down for speed and sideways for steering. The Brake button applies the handbrake. After getting out, the stick controls walking. Tap the radio dial between those controls to change the music.
 
-### The 6ix FM
+#### The 6ix FM
 
 Start driving or tap the speaker to enable sound. The speaker mutes everything. The power button inside the tuner turns off just the music. The browser remembers your mix, station and song. Music pauses when you leave your car, fly or ride transit, then resumes when you return. Pausing the game or leaving the tab silences both music and effects.
 
@@ -109,7 +146,7 @@ Each station cycles through two original instrumentals. The game streams one tra
 
 For a quieter ride, switch off the radio and leave **Effects** on. You'll hear Toronto street recordings underneath the simulated traffic. Step outside for the full sound of the sidewalk, then press **N** to hear the city settle down at night. Nearby pedestrians influence where you hear voices and footsteps. The driver's seat muffles the street through the windows.
 
-### Gamepad and phone
+#### Gamepad and phone
 
 Pair a standard gamepad with your Mac, focus the game and press a button. The controller icon lights up. Open **Controllers** or press **K** for the button guide. The left stick steers, walks or banks. Pull back to climb. The right stick looks around. RT and LT (R2 and L2) operate the pedals or change engine power. Press B (Circle) to fly, Y (Triangle) to return to the street, and RB (R1) to cycle cameras. In menus the D-pad moves, A selects and B goes back.
 
@@ -123,7 +160,7 @@ The launcher runs the pairing service separately from the game. During developme
 
 Touch works over local HTTP. Use a trusted network because HTTP traffic is unencrypted. For tilt controls, use HTTPS with a certificate the phone trusts. Provide `PHONE_TLS_CERT` and `PHONE_TLS_KEY` file paths in the launch environment and set `PHONE_HOST` if the certificate uses a local DNS name. Hold the phone at a comfortable angle and enable tilt in the sliders menu. Allow motion access when asked. Touching the wheel or stick returns to manual control.
 
-## Exploring Toronto
+### Exploring Toronto
 
 From the Bremner start, press **J** to drive into P1. Stop near the lifts, use **E** to get out, then press **J** for the lobby and **J** again for the sky terrace. You can also enter the lobby on foot from Bremner. Go back down and choose **P1** to find your car where you parked it. These are original interiors with separate entrances and level transitions.
 
@@ -131,7 +168,7 @@ At Bay and Queens Quay, get out by the ferry terminal and press **J** for Centre
 
 Press **M** and choose **Gardiner E** or **Gardiner W** to start near an on-ramp. Hold **W** to climb from Lake Shore. The playable section runs about 2.1 km eastbound toward Jarvis and 2 km westbound toward Spadina. Each direction has one on-ramp and one off-ramp. The elevated roadway is for driving only. Traffic travels in both directions on the elevated Gardiner. Drivers make room when you overtake them, but contact with these cars does not push either vehicle.
 
-## Time and street life
+### Time and street life
 
 The default day starts at 15:00 and lasts 24 real minutes. Select a preset or drag the slider to hold the time. Cycle resumes from the selected hour. Select **Toronto** to follow the local clock. This mode uses the current day of the year and UTC offset, including daylight saving, to estimate the sun’s path from [NOAA’s solar equations](https://gml.noaa.gov/grad/solcalc/solareqns.PDF). Fixed and Cycle repeat June 21. Your browser remembers the mode and selected start time. Weather can change independently of the clock.
 
@@ -147,13 +184,13 @@ Look for two raccoons on the right sidewalk as you pull away from the Bremner st
 
 Traffic density follows historical vehicle counts at the same 557 locations. Nearby cars follow lanes, signal turns, wait at intersections and leave room when a streetcar opens its doors. Signal timings and overnight volumes are simulated. Moving traffic yields to the player. A collision transfers a limited impulse to both cars, then the traffic car steers back into its lane.
 
-### Road conditions
+#### Road conditions
 
 Click the clock and choose **Clear**, **Overcast**, **Rain**, **Snow** or **Live**. Rain makes the asphalt wet. Snow covers the streets, leaves tire tracks and reduces acceleration, braking and cornering grip. Your rivals adapt to the same conditions. You can change the weather mid-drive without resetting the car.
 
 **Live** asks [Open-Meteo](https://open-meteo.com/en/docs) for current weather at a fixed downtown Toronto location. It refreshes every 15 minutes while the tab is visible. Snowfall or a snow code selects the snow preset. The game estimates surface conditions from the weather and has no measurement of local snow depth. If the data is missing or older than 45 minutes, the game keeps the last preset and reports the interruption. Manual settings work offline. The public weather API is for non-commercial use under [Open-Meteo's terms](https://open-meteo.com/en/terms).
 
-## Transit
+### Transit
 
 Press **B** or select **Transit** from the street to see the 501 Queen at John Street. Select the destination on the ticket to change direction or try the 504 King, 505 Dundas, 506 Carlton, 509 Harbourfront, 510 Spadina or 511 Bathurst. Try the 509 at sunset for a view along the water. **C** cycles through Trackside, Follow and Front. Drag to look around, scroll to zoom in the exterior views, and press **N** to change the light.
 
@@ -163,7 +200,7 @@ Select **Subway** for Union or walk near a red subway entrance sign and press **
 
 These are local tours. Starting one ends an active race. **Street** or **Esc** returns to your car or walking position. Transit uses a simulated timetable, with no live vehicle locations or arrival predictions.
 
-## Flying
+### Flying
 
 The game recreates the Toronto end of four scheduled Montréal services. It uses example aircraft assignments, which can vary by date. Departures begin on the runway. Choose **Land** to join an inbound service on final approach. The other planes are simulated locally by default. Montréal is outside the playable area.
 
@@ -196,7 +233,7 @@ On a gamepad, press **Menu / Options** to step up and click the **left stick** t
 
 On touchscreens, move the stick up or down for throttle and sideways to bank. Use Climb, Descend and Brake on the left. Hold Brake through touchdown until stopped. Switching to the plane ends any unfinished event and pauses the street simulation. Returning to the street resumes the car or walker where you left them.
 
-## Driving and events
+### Driving and events
 
 Open **Garage** while stopped. The Vector GT coupe, Avenue S sedan and Highland crossover come with the game. The Vector R adds a rear wing, faster shifts, more torque, stronger brakes and extra grip. Each star in your best city event ratings earns 1,000 credits. Buy the R for 3,000 credits without losing any stars. The browser saves your purchase, car and choice of seven paint finishes per car. A hard hit dents panels and can reduce engine power by up to 28%. Repairs are free. Changing vehicles also clears damage.
 
@@ -204,7 +241,7 @@ Press **I** to drive from inside. The cars share an original 3D cockpit with a m
 
 Try a brisk turn under power on Bremner at about 45 to 55 km/h. As the car rotates, ease off the steering and throttle to catch the rear. The six-speed automatic, weight transfer and lateral grip respond to the road surface. A small steering correction stays composed, while a committed corner lets the rear slide. Space locks the rear for a much bigger slide. The gear readout and rev bar share their inputs with the engine sound.
 
-### City events
+#### City events
 
 Press **M** to open the map. Select a numbered pin or a name under **Races** or **Jobs**. Choose **Set GPS** to drive there, or start from the event card. Slow down near a start and press **Enter** or tap the prompt to see its details. Hold **W** during the three-second countdown to launch on green.
 
@@ -216,7 +253,7 @@ Finishing a race earns at least one star, second earns two and first earns three
 
 Choose **Watch replay** after a city event. Drag the timeline or press left or right to jump five seconds. **Space** pauses or resumes playback. Use **C** to change camera, the speed button to cycle from ½× through 8× and **Escape** to return to results. The last ten minutes are sampled in memory at up to 12 Hz and interpolated in 3D. The recording follows the player, rivals, daylight, weather and displaced cars. Debris, tire marks and particles are visual approximations. The simulation stays at the finish. Leaving the event or reloading discards the recording.
 
-### Solo events
+#### Solo events
 
 The four solo events restart the car on Bremner and wait for motion before starting the clock. Restart, free drive, setting a new destination and getting out all end an unfinished attempt. Records are local to this browser and origin.
 
@@ -231,7 +268,7 @@ Pass each gate in sequence in a time trial. The first ghost on each course is a 
 
 In Street scramble, posts and cars score only once each. Drive fast enough to break a lamp away from its base or move a parked car at least 45 cm. A drift needs 0.3 seconds of sustained sideways motion and continues scoring every half second. A collision interrupts the drift.
 
-## How it works
+### How it works
 
 Exact runs the Rust simulation at 60 ticks per second. The driver in `logic/src/physics.rs` keeps position, velocity, heading and grip independent of the nearest street. Three overlapping discs approximate the vehicle body. All 24 parked cars can slide, rotate, hit solid obstacles and push one another. Hard impacts release 5,495 streetlights, 33 bollards and eight parking signs. Traffic signals, buildings and trees stay fixed. On foot you can return to the car where you left it.
 
@@ -241,7 +278,7 @@ The web renderer uses the impact velocity and angle to throw each broken object 
 
 The simulation publishes speed and pose through `app.contract`. The web renderer in `deck/city.js` uses this pose to update the camera, vehicle, sound, moving minimap and street name. Street geometry, collision locations and the map use one coordinate system. Local X points south and Z points west, with the origin at 43.6407061, -79.3915229. Nearby trees use the full crown mesh. More distant blocks use fewer leaves or are culled. Static shadows refresh as the player crosses the district.
 
-## Rebuilding
+### Rebuilding
 
 `scene/collect.py` combines four waterfront map exports with downtown data in `scene/toronto.json`. The downtown query is in `scene/downtown.ql`. The expanded district uses the December 5, 2026 [BBBike Toronto extract](https://download.bbbike.org/osm/bbbike/Toronto/). To refresh it, run `uv run scene/collect.py /path/to/Toronto.osm.pbf`. Refresh the separate city survey with `uv run scene/activity.py` or supply a local CSV path. The included local extract works offline. Blender and Shapely produce the scene and map. Regenerate the Rust collision data from the map before building the web app.
 
@@ -266,7 +303,7 @@ The city build uses `scene/gardiner.py` to produce `deck/carriageways.js` and `l
 
 To rebuild the bundled GT after installing the scene dependencies, run `bun scene/import-gt.mjs`. You can pass a local copy of the source GLB as the last argument. The importer checks its SHA-256 digest before removing the logo textures and preparing the wheel rig.
 
-## Verification
+### Verification
 
 ```sh
 bun scene/collisions.mjs --check
@@ -302,7 +339,7 @@ Set `SHOTS` to an existing directory to capture rendered states. The tests use k
 
 To refresh the starter ghosts, export `RECORDS` pointing to a scratch directory on the SSD, run the three race checks and run `bun scene/pace.mjs` in the same shell. It verifies the recorded gates before writing the bundled ghosts. Rebuild the web package after a change.
 
-## Data and assets
+### Data and assets
 
 Contains information licensed under the [Open Government Licence - Toronto](https://open.toronto.ca/open-data-licence/). [Traffic volumes at intersections for all modes](https://open.toronto.ca/dataset/traffic-volumes-at-intersections-for-all-modes/) provides the historical pedestrian counts in `deck/activity.json` and vehicle counts in `deck/traffic.json`. The game uses a local snapshot.
 

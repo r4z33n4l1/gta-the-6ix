@@ -26,6 +26,7 @@ The following regional notes give the sources, licenses, modifications and requi
 | Beirut and Lebanon | [Beirut Urban Lab, CNRS and OpenStreetMap](scene/beirut/README-sources.md), [regional map](scene/beirut/region/README-sources.md), [terrain and satellite imagery](scene/lebanon/README-sources.md) |
 | Dubai | [Downtown](scene/dubai/README-sources.md), [regional map, imagery and Copernicus WorldDEM-30 obligations](scene/dubai/region/README-sources.md) |
 | San Francisco | [City](scene/sf/README-sources.md), [Bay Area](scene/sf/region/README-sources.md) |
+| Dhaka (in development) | [Dhaka pipeline](docs/PIPELINE.md), [Dhaka edition notes](#dhaka-edition) |
 
 If you operate your own deployment, check the terms for the optional live [weather](https://open-meteo.com/en/terms) and [aircraft](https://www.adsb.lol/) services separately.
 
@@ -46,3 +47,11 @@ The three clips under `deck/ambience` use excerpts from these Toronto field reco
 - [Archivo](launch/public/fonts/archivo-license.txt), [Mr Dafoe](launch/public/fonts/mr-dafoe-license.txt) and [Anton](launch/concepts/anton-license.txt) carry their respective SIL Open Font License notices.
 - The [launch artwork and film credits](launch/README.md#map-and-film) describe how the illustrations, game footage and effects were made. The MIT license does not cover the project's standalone artwork, audio, videos, wordmark or branding. For permission to reuse those materials beyond existing rights, [contact Rami Maalouf](https://www.linkedin.com/in/rami-m).
 - Names, logos, crests and trademarks belong to their respective owners. This independent game is not affiliated with or endorsed by the public agencies, transit operators or other brands depicted.
+
+## Dhaka edition
+
+GTA: The Dhaka is an unofficial, in-development edition of the original open-source game by Rami Maalouf. The [MIT license](LICENSE) and the notices above continue to apply to the shared code and data it builds on.
+
+- Map data for Dhaka © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The [Dhaka pipeline](docs/PIPELINE.md) records the extracts, derived files and modifications. Keep this attribution with the Dhaka map pack and any screenshots of it.
+- The [local landing page](scene/dhaka/landing/README.md) in `scene/dhaka/landing/` uses original hand-coded SVG illustrations made for the Dhaka edition, system fonts and no third-party photographs, artwork, fonts or audio. It does not use the Toronto edition's artwork, wordmark, film, music or branding, which remain excluded from the MIT license as described above.
+- Dhaka place names and Bangla signs are used for reference. The landmarks on the landing page are generic silhouettes. The Dhaka edition is not affiliated with or endorsed by any game publisher, Dhaka city corporation, transport authority, operator or brand.
