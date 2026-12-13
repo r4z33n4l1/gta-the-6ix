@@ -1,0 +1,298 @@
+/* dhaka edition: deep petrol glass, cream type, marigold accents.
+   linked after the shared styles. selectors carry one extra :root so they win
+   even if the link lands earlier, and every override keeps the shared layout. */
+
+@font-face {
+  font-family: "Dhaka Bangla";
+  src: url("dhaka-bangla-600.woff2") format("woff2");
+  font-weight: 400 650;
+  font-display: swap;
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+200C-200D, U+25CC;
+}
+@font-face {
+  font-family: "Dhaka Bangla";
+  src: url("dhaka-bangla-700.woff2") format("woff2");
+  font-weight: 651 900;
+  font-display: swap;
+  unicode-range: U+0951-0952, U+0964-0965, U+0980-09FE, U+200C-200D, U+25CC;
+}
+
+:root [data-testid="world"] {
+  --dhaka-petrol: #0d3d44;
+  --dhaka-deep: #072a30;
+  --dhaka-night: #04191d;
+  --dhaka-cream: #f7eed8;
+  --dhaka-muted: #c9d6cf;
+  --dhaka-marigold: #f4a923;
+  --dhaka-clay: #c0573c;
+  --dhaka-font: "Dhaka Bangla", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
+  --glass: #072a30e0;
+  --rim: inset 0 0 0 1px #f7eed824, 0 3px 14px #01101330;
+  background: var(--dhaka-night);
+}
+
+/* type: bangla glyphs always come from the bundled face, latin from the system. */
+:root [data-testid="dashboard"],
+:root [data-testid="world"] button,
+:root .road-help,
+:root .notice:not(:empty) {
+  font-family: var(--dhaka-font) !important;
+}
+:root .road-view,
+:root .game-pause,
+:root .road-view .journey,
+:root .road-view .journey-dock {
+  font-family: var(--dhaka-font);
+}
+:root .road-view {
+  color: var(--dhaka-cream);
+}
+
+/* controls: cream on petrol, a marigold ring for keyboard focus. */
+:root [data-testid="world"] button {
+  color: var(--dhaka-cream);
+}
+:root [data-testid="world"] button:focus-visible,
+:root .game-pause :is(button, a):focus-visible,
+:root .road-view .journey :is(button, select, input):focus-visible,
+:root .road-view .dhaka-credit a:focus-visible {
+  outline: 2px solid var(--dhaka-marigold);
+  outline-offset: 3px;
+}
+@media (hover: hover) {
+  :root [data-testid="world"] button:hover {
+    background: #0f4a52f2 !important;
+  }
+}
+
+/* instruments */
+:root [data-testid="dashboard"] {
+  color: var(--dhaka-muted) !important;
+}
+:root [data-testid="speed"] {
+  color: var(--dhaka-cream) !important;
+}
+:root [data-reverse="true"] [data-testid="dashboard"]::before {
+  color: var(--dhaka-marigold);
+}
+:root .tach {
+  background: var(--glass);
+  box-shadow: var(--rim);
+}
+:root .tach b {
+  color: var(--dhaka-cream);
+}
+:root .tach i {
+  background: var(--dhaka-marigold);
+}
+:root .tach.redline i {
+  background: var(--dhaka-clay);
+  box-shadow: 0 0 10px #c0573c88;
+}
+
+/* status line: a marigold tick leads every notice. */
+:root .notice:not(:empty) {
+  color: var(--dhaka-cream);
+  box-shadow:
+    var(--rim),
+    inset 3px 0 0 var(--dhaka-marigold);
+}
+
+/* minimap */
+:root .road-view .atlas {
+  outline-color: #f7eed8a6;
+}
+:root .road-view .map-footer {
+  background: var(--dhaka-deep);
+}
+:root .road-view .street {
+  color: var(--dhaka-cream);
+  letter-spacing: 0.01em;
+}
+:root .road-view .map-control {
+  color: var(--dhaka-marigold);
+}
+
+/* credit line: district extent and the openstreetmap attribution, bottom right,
+   below the dashboard, never over the road ahead. */
+:root .road-view .dhaka-credit {
+  position: absolute;
+  right: 18px;
+  bottom: 7px;
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  max-width: calc(100% - 260px);
+  color: var(--dhaka-cream);
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-shadow:
+    0 1px 4px #000,
+    0 0 3px #000b;
+  pointer-events: none;
+}
+:root .road-view .dhaka-credit a {
+  position: static;
+  flex: none;
+  color: var(--dhaka-cream);
+  font-size: inherit;
+  pointer-events: auto;
+}
+:root .road-view .dhaka-extent {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.92;
+}
+:root .road-view .dhaka-place {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+:root .road-view .dhaka-bn {
+  font-family: "Dhaka Bangla", sans-serif;
+  font-weight: 600;
+  color: var(--dhaka-muted);
+}
+:root .road-view .dhaka-arrow {
+  color: var(--dhaka-marigold);
+}
+:root .road-view .dhaka-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+body:has(a[href^="/__dev/open"]) .road-view .dhaka-credit {
+  bottom: 28px;
+}
+
+/* loading */
+:root .road-view .loading {
+  color: var(--dhaka-cream);
+  background:
+    radial-gradient(ellipse 60% 45% at 50% 62%, #f4a92324, transparent 70%),
+    linear-gradient(180deg, #0a343b, var(--dhaka-night));
+  letter-spacing: 0.02em;
+}
+:root .road-view .loading:before {
+  background: linear-gradient(90deg, transparent, var(--dhaka-marigold), transparent) -130px 0 / 120px 100%
+    no-repeat #f7eed833;
+}
+
+/* pause: an original dusk over water replaces the shared skyline. */
+:root .game-pause {
+  color: var(--dhaka-cream);
+  background: var(--dhaka-deep);
+  border-color: #f7eed833;
+}
+:root .game-pause::backdrop {
+  background: #021316a6;
+}
+:root .game-pause header {
+  min-height: 112px;
+  background:
+    radial-gradient(circle at 78% 70%, #ffd27a 0 17px, #f4a92399 18px, transparent 46px),
+    repeating-linear-gradient(180deg, transparent 0 5px, #f7eed80f 5px 6px) 0 100% / 100% 34% no-repeat,
+    linear-gradient(180deg, #164e56 0%, #0f3d44 55%, #b25a3a33 74%, var(--dhaka-deep) 100%);
+}
+:root .game-pause .pause-skyline {
+  display: none;
+}
+:root .game-pause header::after {
+  background: linear-gradient(90deg, var(--dhaka-deep) 0%, #072a30b0 40%, transparent 72%);
+}
+:root .game-pause .pause-city::before {
+  background: var(--dhaka-marigold);
+}
+:root .game-pause p {
+  color: var(--dhaka-muted);
+}
+:root .game-pause :is(button, a) {
+  background: #0f3f46;
+  border-color: #f7eed81f;
+}
+:root .game-pause .pause-resume {
+  background: var(--dhaka-marigold);
+  color: #1d1406;
+}
+:root .game-pause kbd {
+  color: #3b2a08;
+  border-color: #3b2a0852;
+}
+
+/* regional atlas */
+:root .road-view .journey-dock,
+:root .road-view .journey {
+  --mint: var(--dhaka-marigold);
+  color: var(--dhaka-cream);
+}
+:root .road-view .journey {
+  background: var(--dhaka-deep);
+  border-color: #f7eed833;
+}
+:root .road-view .journey::backdrop {
+  background: #021316c4;
+}
+:root .road-view .journey select {
+  background: #0f3f46;
+}
+:root .road-view .journey section :is([data-do="route"], [data-do="fly"]) {
+  color: #1d1406;
+}
+:root .road-view .journey section :is([data-do="route"], [data-do="fly"]):hover {
+  background: #ffc35a !important;
+}
+:root :is(.journey-help, .journey-info span, .journey-status, .journey label) {
+  color: var(--dhaka-muted);
+}
+
+/* district map board */
+:root .road-view.event-map .map-footer,
+:root .city-series :is(.series-panel, .event-result) {
+  background: var(--dhaka-deep);
+}
+
+/* phones: keep the windscreen clear and the attribution whole. */
+@media (pointer: coarse), (max-width: 800px), (max-height: 520px) {
+  :root .road-view .dhaka-credit {
+    right: 10px;
+    bottom: 4px;
+    gap: 8px;
+    font-size: 10px;
+    max-width: calc(100% - 20px);
+  }
+  :root .road-view .dhaka-bn {
+    display: none;
+  }
+}
+@media (max-width: 560px), (max-height: 420px) {
+  :root .road-view .dhaka-extent {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root .road-view .loading:before {
+    animation: none;
+    background: var(--dhaka-marigold);
+    opacity: 0.6;
+  }
+}
+@media (forced-colors: active) {
+  :root [data-testid="world"] button,
+  :root .notice:not(:empty),
+  :root .game-pause :is(button, a) {
+    border: 1px solid ButtonText;
+  }
+  :root .road-view .dhaka-credit {
+    text-shadow: none;
+  }
+}
