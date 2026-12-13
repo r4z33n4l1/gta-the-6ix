@@ -46,6 +46,11 @@ export const place = {
   addLandmarks,
   createFleet,
   drawNumberPlate,
+  // opt-in online play with a guest name. nothing connects until the player joins,
+  // and a build without the relay (the local 127.0.0.1 server) says so and stays solo.
+  online(context) {
+    import("./dhaka-online.js").then(module => module.mountOnline(context), () => {});
+  },
   banner(ctx, width, height) {
     ctx.fillStyle = "#005848";
     ctx.fillRect(0, 0, width, height);

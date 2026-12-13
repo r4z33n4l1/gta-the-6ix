@@ -1,0 +1,201 @@
+/* dhaka online play: the dock, the roster and the guest name picker.
+   petrol glass and cream type, matching dhaka.css. the dock layout follows the
+   upstream project's hosting/online.css (MIT). */
+
+.road-view .dhaka-online {
+  position: absolute;
+  top: 72px;
+  right: 20px;
+  z-index: 2;
+  cursor: default;
+  color: var(--dhaka-cream, #f7eed8);
+  font-family: var(--dhaka-font, system-ui, sans-serif);
+}
+.road-view .dhaka-online-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  height: 36px;
+  padding: 0 14px !important;
+  font-size: 13px !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.dhaka-online-bn {
+  font-family: "Dhaka Bangla", var(--dhaka-font, system-ui, sans-serif);
+  opacity: 0.78;
+  font-size: 0.92em;
+}
+.dhaka-online i,
+.dhaka-online li::before {
+  content: "";
+  display: block;
+  height: 8px;
+  width: 8px;
+  border-radius: 50%;
+  background: var(--paint, var(--dhaka-marigold, #f4a923));
+}
+.dhaka-online[data-state="offline"] i {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+.dhaka-online[data-connected] i {
+  background: #78f6d5;
+  box-shadow: 0 0 7px #78f6d561;
+}
+.dhaka-online-sheet {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 7px);
+  width: 220px;
+  max-height: calc(100dvh - 146px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: #04191df5;
+  box-shadow: var(--rim);
+  border-radius: 18px;
+  padding: 14px;
+  font-size: 14px;
+}
+.dhaka-online-sheet strong {
+  color: #a4fae6;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.dhaka-online-sheet ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+.dhaka-online-sheet li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+}
+.dhaka-online-sheet li::before {
+  box-shadow: 0 0 0 1px #ffffff80;
+  flex: none;
+}
+.dhaka-online-sheet nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dhaka-online-sheet nav button {
+  font-size: 12px !important;
+  padding: 6px 10px !important;
+}
+.dhaka-online-sheet[hidden],
+[data-clean] .dhaka-online,
+[data-flight="true"] .dhaka-online,
+[data-transit] .dhaka-online,
+.road-view:has(.atlas[aria-expanded="true"], .event-picker:not([hidden]), .time-panel:not([hidden])) .dhaka-online {
+  display: none;
+}
+
+.dhaka-online-picker {
+  width: min(420px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  border: 0;
+  border-radius: 20px;
+  padding: 22px;
+  background: #072a30;
+  color: #f7eed8;
+  box-shadow: inset 0 0 0 1px #f7eed824, 0 18px 50px #000a;
+  font-family: "Dhaka Bangla", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI", sans-serif;
+}
+.dhaka-online-picker::backdrop {
+  background: #01101399;
+}
+.dhaka-online-picker h2 {
+  margin: 0 0 6px;
+  font-size: 20px;
+}
+.dhaka-online-picker p {
+  margin: 0 0 10px;
+  line-height: 1.45;
+  font-size: 14px;
+}
+.dhaka-online-picker label {
+  display: block;
+  margin: 14px 0 6px;
+  font-weight: 600;
+}
+.dhaka-online-picker input {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+  font-size: 17px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid #f7eed855;
+  background: #04191d;
+  color: inherit;
+}
+.dhaka-online-picker :is(input, button, summary):focus-visible {
+  outline: 2px solid #f4a923;
+  outline-offset: 3px;
+}
+.dhaka-online-hint {
+  opacity: 0.8;
+  font-size: 13px !important;
+}
+.dhaka-online-error {
+  min-height: 1.2em;
+  color: #ffb4a8;
+}
+.dhaka-online-privacy {
+  margin: 6px 0 14px;
+  font-size: 13px;
+}
+.dhaka-online-privacy summary {
+  cursor: pointer;
+  text-decoration: underline;
+  margin-bottom: 8px;
+}
+.dhaka-online-privacy p {
+  font-size: 13px !important;
+  opacity: 0.9;
+}
+.dhaka-online-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.dhaka-online-picker button {
+  font: inherit;
+  font-size: 14px;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1px solid #f7eed855;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.dhaka-online-picker .dhaka-online-submit {
+  background: #f4a923;
+  border-color: #f4a923;
+  color: #04191d;
+  font-weight: 700;
+}
+.dhaka-online-picker .dhaka-online-submit:disabled {
+  opacity: 0.6;
+}
+
+@media (max-width: 640px) {
+  .road-view .dhaka-online {
+    top: 64px;
+    right: 12px;
+  }
+  .road-view .dhaka-online-toggle .dhaka-online-bn {
+    display: none;
+  }
+}
