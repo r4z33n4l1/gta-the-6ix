@@ -136,6 +136,7 @@ async function open(mobile = false) {
     const target = new URL(route.request().url());
     const local =
       ["data:", "blob:"].includes(target.protocol) ||
+      target.origin === origin.origin ||
       (["127.0.0.1", "localhost", "[::1]"].includes(target.hostname) && target.port === origin.port);
     if (local) return route.continue();
     fail("external request blocked: " + route.request().url());
