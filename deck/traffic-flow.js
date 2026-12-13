@@ -17,6 +17,8 @@ const pace = () =>
   drivesLeft()
     ? { fill: 0.96, ring: 185, spacing: 8.5, gap: 2.2, free: [5.4, 3.6], wide: 10.5, narrow: 7 }
     : { fill: 0.77, ring: 245, spacing: 13, gap: 3.25, free: [8.8, 4.2], wide: 13.5, narrow: 9 };
+// rickshaws and cngs also work dhaka's narrow two-way lanes, which toronto's cars skip.
+const narrowest = () => (drivesLeft() ? 3.8 : 6);
 
 export function demand(sites) {
   if (place.activityAt) return (_x, _z, hour) => place.activityAt(hour).traffic;
@@ -119,7 +121,7 @@ export function roadNetwork(roads, services = []) {
       preferred *= keep;
       const edge = { from, to, dx, dz, d, offset: preferred, name, width, one };
       from.out.push(edge);
-      if (width < 5.5) return;
+      if (width < Math.min(5.5, narrowest())) return;
       const count = Math.max(1, Math.round(d / 21));
       for (let i = 0; i < count; i++) {
         const along = (d * (i + 0.5)) / count,
@@ -158,7 +160,7 @@ function exit(edge, random) {
     score = 0;
   for (const next of choices) {
     const cosine = dot(edge, next);
-    if (next.to === edge.from || cosine < -0.48 || (!next.one && next.width < 6)) continue;
+    if (next.to === edge.from || cosine < -0.48 || (!next.one && next.width < narrowest())) continue;
     // cross streetcar corridors straight through, keeping turns off the rails.
     if (cosine < 0.88 && edge.to.track) continue;
     const goStraight = next.name === edge.name && cosine > 0.7;
@@ -179,7 +181,7 @@ function route(seed, random) {
   function add(a, b) {
     const d = Math.hypot(a - x, b - z);
     if (d < 0.03) return;
-    spans.push({ x, z, dx: (a - x) / d, dz: (b - z) / d, start: length, end: length + d, width: edge.width });
+    spans.push({ x, z, dx: (a - x) / d, dz: (b - z) / d, start: length, end: length + d, width: edge.width, one: edge.one });
     length += d;
     x = a;
     z = b;
@@ -261,6 +263,12 @@ function moveTo(car, s) {
   car.dx = (after.x - before.x) / norm;
   car.dz = (after.z - before.z) / norm;
   car.width = p.width;
+  // a city fleet may hold a vehicle off the lane centre: positive toward the
+  // left kerb, as rickshaws hug it and motorbikes filter along the lane line.
+  if (car.lateral) {
+    car.x += car.dz * car.lateral;
+    car.z -= car.dx * car.lateral;
+  }
 }
 
 // match a signal to the crossing ahead so opposite approaches share a phase.
@@ -354,8 +362,9 @@ function progress(car, dt, others, people, trams, driver, signal) {
     if (d < 0 || d > 39) return;
     let cross = Math.abs(u * dz - v * dx);
     if (d > 5 && cross < 11) {
-      const ahead = point(car.path, car.s + d);
-      cross = Math.hypot(a - ahead.x, b - ahead.z);
+      const ahead = point(car.path, car.s + d),
+        side = car.lateral ?? 0;
+      cross = Math.hypot(a - ahead.x - ahead.dz * side, b - ahead.z + ahead.dx * side);
     }
     if (cross > radius + (car.halfWidth ?? 0.98)) return;
     brake(d - radius - (car.halfLength ? car.halfLength + 0.7 : car.gap) - space - Math.min(6, car.speed * 0.45), Math.max(0, speed));
@@ -457,15 +466,47 @@ function progress(car, dt, others, people, trams, driver, signal) {
     if (car === other || square(car.x - other.x, car.z - other.z) > (car.halfLength || other.halfLength ? 100 : 25)) continue;
     const u = car.x - other.x,
       v = car.z - other.z;
-    if (u * car.dx + v * car.dz > 0) continue;
+    // a vehicle with its own footprint checks every neighbour: a long bus
+    // beside it at a merge can overlap while its centre is behind.
+    if (!car.halfLength && u * car.dx + v * car.dz > 0) continue;
     if (overlap(car, other)) {
       moveTo(car, previous);
+      // one already tangled before this step may still drive itself clear.
+      if (car.halfLength && overlap(car, other)) {
+        moveTo(car, previous + car.speed * dt);
+        continue;
+      }
       car.speed = 0;
       car.braking = true;
       break;
     }
   }
   car.still = car.speed < 0.15 ? car.still + dt : 0;
+}
+
+// vehicles bucketed by 40 m cells. the 3 x 3 block around a vehicle holds
+// everyone within the 40 m that progress() looks at.
+function neighbours(fleet) {
+  const cells = new Map();
+  const key = (i, j) => i * 65536 + j;
+  for (const car of fleet) {
+    const k = key(Math.floor(car.x / 40), Math.floor(car.z / 40));
+    let list = cells.get(k);
+    if (!list) cells.set(k, (list = []));
+    list.push(car);
+  }
+  const out = [];
+  return (car) => {
+    out.length = 0;
+    const i = Math.floor(car.x / 40),
+      j = Math.floor(car.z / 40);
+    for (let a = i - 1; a <= i + 1; a++)
+      for (let b = j - 1; b <= j + 1; b++) {
+        const list = cells.get(key(a, b));
+        if (list) for (const other of list) out.push(other);
+      }
+    return out;
+  };
 }
 
 export function trafficFlow(roads, sites, heads = [], capacity = 32, services = [], assign) {
@@ -484,7 +525,9 @@ export function trafficFlow(roads, sites, heads = [], capacity = 32, services = 
   function populate(focus, driver, hour, fresh, trams) {
     const { x, z } = focus;
     const demandHere = activity(x, z, hour);
-    const target = Math.round(capacity * Math.min(1, style.fill * demandHere));
+    const target = place.trafficTarget
+      ? place.trafficTarget(capacity, demandHere)
+      : Math.round(capacity * Math.min(1, style.fill * demandHere));
     // after a time jump, retire distant traffic first. nearby drivers finish the block.
     if (fleet.length > target) {
       for (let i = fleet.length - 1; i >= 0 && fleet.length > target; i--) {
@@ -575,8 +618,10 @@ export function trafficFlow(roads, sites, heads = [], capacity = 32, services = 
       populate(focus, driver, hour, fresh, trams);
       previous = seconds;
     }
+    // a dense street only compares each vehicle with those in nearby cells.
+    const near = fleet.length > 64 && dt > 0 ? neighbours(fleet) : null;
     for (const car of fleet) {
-      if (dt > 0) progress(car, dt, fleet, people, trams, driver, lights.signal);
+      if (dt > 0) progress(car, dt, near ? near(car) : fleet, people, trams, driver, lights.signal);
       for (const end of [-1, 1])
         obstacles.push({
           x: car.x + end * car.dx,

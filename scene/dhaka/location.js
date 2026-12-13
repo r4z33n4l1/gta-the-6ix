@@ -4,6 +4,9 @@ import { citySigns } from "./signs.js";
 import { createFleet } from "./fleet.js";
 import { addLandmarks } from "./landmarks.js";
 import { drawNumberPlate } from "./number-plate.js";
+import { MAX, densityControl, trafficTarget } from "./density.js";
+import { street } from "./street.js";
+import { createCrowd } from "./crowd.js";
 
 export const place = {
   ...courses,
@@ -45,6 +48,19 @@ export const place = {
   setupHud,
   addLandmarks,
   createFleet,
+  // street vehicles are sized for the busiest density; the setting and the
+  // hour pick how many of them are on the road.
+  streetCapacity: MAX.vehicles,
+  trafficTarget(capacity, demand) {
+    street.demand = demand;
+    return trafficTarget(capacity, demand);
+  },
+  // footpath crowds, crossers, stalls and rickshaw ranks beside the walkers.
+  createCrowd(walkers, context) {
+    return createCrowd(walkers, { ...context, activity: (hour) => place.activityAt?.(hour) });
+  },
+  // street density: low, normal or dhaka, in the pause menu.
+  pauseSettings: densityControl,
   drawNumberPlate,
   // opt-in online play with a guest name. nothing connects until the player joins,
   // and a build without the relay (the local 127.0.0.1 server) says so and stays solo.

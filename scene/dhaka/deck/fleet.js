@@ -1,9 +1,13 @@
-// dhaka street traffic: pedal rickshaws, cng auto rickshaws and local buses.
+// dhaka street traffic: pedal rickshaws, cng auto rickshaws, local buses,
+// motorbikes, human haulers and goods trucks.
 // every model is procedural, flat shaded and vertex coloured, so each kind and
 // livery costs one instanced draw. the street poses come from traffic-flow.js.
 // local axes: +z ahead, +x to the vehicle's left (the kerb side when driving on
 // the left), y up from the road. lengths are in metres.
 import * as T from "./three.js";
+import { monsoon } from "./monsoon.js";
+import { congestion, density } from "./density.js";
+import { lanesOf, roadClass, street } from "./street.js";
 
 const TAU = Math.PI * 2;
 const ux = new T.Vector3(1, 0, 0),
@@ -364,7 +368,7 @@ export const rickshawGeometry = {
   crank: [0, 0.38, 0.32],
 };
 
-export function rickshaw(palette, seed = 1) {
+export function rickshaw(palette, seed = 1, ridden = true) {
   const k = kit();
   const { radius: R, front, rear, track } = rickshawGeometry;
   const random = seeded(seed);
@@ -427,10 +431,30 @@ export function rickshaw(palette, seed = 1) {
   // red reflectors and the brass lantern housing are in front of the lamps.
   for (const side of [-1, 1]) k.box(0.075, 0.05, 0.02, 0x3a0a0a, [side * 0.33, 0.45, -0.915]);
   hood(k, palette);
-  rider(k, palette);
+  if (ridden) rider(k, palette);
   // a little cloth bag hanging from the saddle frame.
   k.box(0.14, 0.18, 0.06, palette.hood[Math.floor(random() * 4)], [0.12, 0.88, 0.45], [0.1, 0, 0.1]);
   return k.build();
+}
+
+// a rickshaw parked in a rank: no rider and its wheels merged in, so a whole
+// rank of one palette is a single draw.
+export function parkedRickshaw(palette, seed = 1) {
+  const { radius: R, front, rear, track } = rickshawGeometry;
+  const wheel = spokedWheel(R);
+  const parts = [rickshaw(palette, seed, false)];
+  for (const [x, z] of [
+    [0, front],
+    [track, rear],
+    [-track, rear],
+  ])
+    parts.push(wheel.clone().translate(x, R, z));
+  const merged = T.mergeGeometries(parts);
+  for (const g of parts) g.dispose();
+  wheel.dispose();
+  merged.computeBoundingBox();
+  merged.computeBoundingSphere();
+  return merged;
 }
 
 // ------------------------------------------------------- cng auto rickshaws
@@ -651,6 +675,198 @@ export function bus(livery, seed = 1) {
   return k.build();
 }
 
+// ------------------------------------------------------------- motorbikes
+
+export const bikePalettes = [
+  { tank: 0xc7202b, trim: 0x1a1a1c, shirt: 0x3d78c4, helmet: 0xf2f2f2, pillion: { top: 0xe0388f, scarf: 0xf6c312 } },
+  { tank: 0x1d3f8f, trim: 0xb9bcc2, shirt: 0xe8e2d2, helmet: 0x1a1a1c, pillion: null },
+  { tank: 0x1a1a1c, trim: 0xc7202b, shirt: 0x6b7f3a, helmet: 0xd62d3a, pillion: { top: 0x14a3a0, scarf: 0xf2efe6 } },
+  { tank: 0xe8e8e4, trim: 0x1a1a1c, shirt: 0x8a3b2d, helmet: 0x2f6fbf, pillion: null },
+];
+
+export const bikeGeometry = { radius: 0.3, front: 0.66, rear: -0.62 };
+
+// a commuter motorbike with its rider and, on some, a passenger behind.
+export function motorbike(palette) {
+  const k = kit();
+  const { radius: R, front, rear } = bikeGeometry;
+  const { tank, trim, shirt, helmet } = palette;
+  // fork, frame, engine, exhaust and mudguards.
+  for (const side of [-1, 1]) k.rod([side * 0.07, R, front], [side * 0.07, 0.98, front - 0.2], 0.022, 0xb9bcc2, 5);
+  k.rod([0, 0.96, front - 0.2], [0, 0.6, -0.1], 0.03, trim, 6);
+  k.rod([0, 0.6, -0.1], [0, R, rear], 0.026, trim, 6);
+  k.box(0.26, 0.26, 0.36, 0x3a3c40, [0, 0.44, 0.06]);
+  k.box(0.2, 0.08, 0.3, 0x6c7076, [0, 0.31, 0.06]);
+  k.rod([-0.14, 0.36, 0.02], [-0.16, 0.42, -0.72], 0.035, 0x9a9ea4, 6);
+  k.ring(R + 0.04, 0.03, tank, [0, R, front], [0, Math.PI / 2, 0.2], 3, 10, 1.8);
+  k.ring(R + 0.04, 0.035, tank, [0, R, rear], [0, Math.PI / 2, -0.1], 3, 10, 1.9);
+  // tank, side panels, seat and carrier.
+  k.taper(0.3, 0.2, 0.44, 0.8, tank, [0, 0.83, 0.22], [0.12, 0, 0], 0.85);
+  for (const side of [-1, 1]) k.box(0.02, 0.18, 0.3, tank, [side * 0.12, 0.66, -0.24]);
+  k.box(0.26, 0.09, 0.78, 0x1c1c1e, [0, 0.84, -0.26]);
+  k.box(0.24, 0.03, 0.26, 0x55585c, [0, 0.83, -0.74]);
+  // head: lamp, cowl, mirrors and bars.
+  k.cylinder(0.08, 0.09, 0.08, 10, 0xc9ccd1, [0, 0.98, front - 0.1], [Math.PI / 2, 0, 0]);
+  k.taper(0.26, 0.16, 0.14, 0.8, tank, [0, 1.04, front - 0.2], [0.3, 0, 0]);
+  k.rod([-0.36, 1.08, front - 0.28], [0.36, 1.08, front - 0.28], 0.014, 0x2a2a2a, 5);
+  for (const side of [-1, 1]) {
+    k.rod([side * 0.18, 1.08, front - 0.28], [side * 0.22, 1.3, front - 0.3], 0.007, 0x2a2a2a, 3);
+    k.box(0.08, 0.05, 0.02, 0x2a2a2a, [side * 0.23, 1.32, front - 0.3]);
+  }
+  k.box(0.16, 0.06, 0.04, 0x3a0a0a, [0, 0.88, rear - 0.12]);
+  k.box(0.14, 0.1, 0.012, 0xf4f4ef, [0, 0.66, rear - 0.22], [0.25, 0, 0]);
+  // the rider leaning a little into the bars, helmet on.
+  const trousers = 0x2d3943;
+  k.taper(0.34, 0.5, 0.22, 1.12, shirt, [0, 1.22, -0.12], [0.22, 0, 0]);
+  k.ball(0.13, helmet, [0, 1.62, -0.02], [0.95, 1, 1.05], 8, 6);
+  k.box(0.2, 0.06, 0.02, 0x1a2228, [0, 1.6, 0.11]);
+  for (const side of [-1, 1]) {
+    k.rod([side * 0.17, 1.4, -0.06], [side * 0.3, 1.12, front - 0.3], 0.038, shirt, 5);
+    k.rod([side * 0.12, 0.96, -0.12], [side * 0.15, 0.9, 0.24], 0.06, trousers, 5);
+    k.rod([side * 0.15, 0.9, 0.24], [side * 0.17, 0.42, 0.18], 0.045, trousers, 5);
+    k.box(0.08, 0.07, 0.2, 0x2a1d18, [side * 0.17, 0.38, 0.24]);
+  }
+  // a passenger, often a woman in salwar kameez with her orna across.
+  if (palette.pillion) {
+    const { top, scarf } = palette.pillion;
+    k.taper(0.32, 0.5, 0.22, 1.1, top, [0, 1.24, -0.56], [0.08, 0, 0]);
+    k.ball(0.11, skin, [0, 1.6, -0.52], [0.92, 1.05, 1]);
+    k.ball(0.12, scarf, [0, 1.63, -0.55], [1, 0.95, 1.05]);
+    k.box(0.36, 0.08, 0.26, scarf, [0, 1.42, -0.5], [0.2, 0, 0.3]);
+    for (const side of [-1, 1]) {
+      k.rod([side * 0.12, 0.98, -0.58], [side * 0.18, 0.92, -0.3], 0.06, top, 5);
+      k.rod([side * 0.18, 0.92, -0.3], [side * 0.2, 0.5, -0.36], 0.045, 0xe8e2d2, 5);
+      k.rod([side * 0.16, 1.38, -0.5], [side * 0.14, 1.1, -0.22], 0.034, top, 5);
+    }
+  }
+  return k.build();
+}
+
+// --------------------------------------------- trucks and human haulers
+
+export const truckPalettes = [
+  { cab: 0xf2a21b, box: 0x8a5a33, art: [0xd7263d, 0x1f9d55, 0x2546a8, 0xf6c312], tarp: 0x2f6b4a },
+  { cab: 0x1f7a8c, box: 0x6e4a2c, art: [0xf28c1b, 0xee4a96, 0xf3e7c7, 0x1f9d55], tarp: 0x2a4f8f },
+  { cab: 0xc4232c, box: 0x7d5533, art: [0xf6c312, 0x14a3a0, 0xf2efe6, 0x6a2a9c], tarp: 0x8a3b2d },
+];
+
+export const truckGeometry = { radius: 0.48, front: 2.35, rear: -1.75, track: 0.98, length: 7.0, width: 2.3 };
+
+// a rigid goods truck with a painted wooden body and a roped tarp.
+export function truck(palette, seed = 1) {
+  const k = kit();
+  const random = seeded(seed);
+  const { length, width } = truckGeometry;
+  const L = length / 2,
+    W = width / 2;
+  // chassis, fuel tank and bumpers.
+  k.box(1.1, 0.22, length - 0.2, 0x1c1c1e, [0, 0.62, 0]);
+  k.box(2 * W + 0.04, 0.2, 0.14, 0x2b2b2b, [0, 0.55, L - 0.05]);
+  k.box(2 * W, 0.16, 0.1, 0x2b2b2b, [0, 0.62, -L + 0.05]);
+  k.cylinder(0.22, 0.22, 0.8, 10, 0x8f949a, [-0.85, 0.78, 0.6], [Math.PI / 2, 0, 0]);
+  // the cab, its windscreen, grille, lamps and painted front.
+  const cab = L - 0.95;
+  k.box(2 * W, 1.25, 1.8, palette.cab, [0, 1.42, cab]);
+  k.taper(2 * W, 0.5, 1.7, 0.92, palette.cab, [0, 2.29, cab - 0.05], [0, 0, 0], 0.9);
+  k.box(2 * W - 0.25, 0.62, 0.03, 0x2d434c, [0, 2.12, L - 0.04], [-0.08, 0, 0]);
+  k.box(1.2, 0.42, 0.04, 0x2b2b2b, [0, 1.1, L]);
+  for (let i = 0; i < 5; i++) k.box(1.1, 0.025, 0.02, 0xbfc3c7, [0, 0.95 + i * 0.075, L + 0.025]);
+  for (const side of [-1, 1]) {
+    k.box(0.36, 0.2, 0.04, 0xd5d8dc, [side * 0.82, 1.1, L + 0.005]);
+    k.box(0.03, 0.62, 0.7, 0x2d434c, [side * (W + 0.005), 2.0, cab + 0.25]);
+    k.rod([side * W, 2.2, L - 0.15], [side * (W + 0.28), 2.1, L + 0.1], 0.02, 0x222222, 4);
+    k.box(0.05, 0.3, 0.16, 0x1a1a1a, [side * (W + 0.3), 1.92, L + 0.1]);
+    // painted flowers on the cab doors.
+    for (let p = 0; p < 6; p++) {
+      const a = (p / 6) * TAU;
+      k.put(disc(0.08, 6), palette.art[p % 4], [side * (W + 0.008), 1.3 + Math.sin(a) * 0.11, cab - 0.2 + Math.cos(a) * 0.11], [0, (side * Math.PI) / 2, 0]);
+    }
+  }
+  k.box(1.9, 0.18, 0.03, palette.art[0], [0, 2.55, L - 0.12]);
+  for (let i = 0; i < 7; i++) k.box(0.18, 0.1, 0.01, palette.art[(i % 3) + 1], [-0.78 + i * 0.26, 2.55, L - 0.1]);
+  // the wooden cargo body with painted panels and a tarp over the load.
+  const back = cab - 0.95,
+    span = back + L - 0.05,
+    mid = (back - L + 0.05) / 2;
+  k.box(2 * W, 0.12, span, 0x5e3b20, [0, 0.95, mid]);
+  for (const side of [-1, 1]) {
+    k.box(0.06, 1.3, span, palette.box, [side * (W - 0.03), 1.66, mid]);
+    for (let i = 0; i < 5; i++) {
+      const z = -L + 0.4 + (i * (span - 0.6)) / 4;
+      k.box(0.02, 0.9, 0.08, palette.art[i % 4], [side * (W + 0.005), 1.66, z]);
+      k.put(disc(0.16, 8), palette.art[(i + 1) % 4], [side * (W + 0.008), 1.75, z + 0.45], [0, (side * Math.PI) / 2, 0]);
+    }
+    k.box(0.02, 0.1, span, palette.art[3], [side * (W + 0.006), 2.25, mid]);
+  }
+  k.box(2 * W, 1.3, 0.06, palette.box, [0, 1.66, -L + 0.08]);
+  for (let i = 0; i < 4; i++) k.box(0.4, 0.4, 0.01, palette.art[i], [-0.75 + i * 0.5, 1.7, -L + 0.04]);
+  k.box(1.6, 0.16, 0.01, 0xf4f4ef, [0, 2.15, -L + 0.04]);
+  k.put(new T.CylinderGeometry(W - 0.05, W - 0.05, span - 0.1, 10, 1, false, Math.PI / 2, Math.PI), palette.tarp, [0, 2.3, mid], [Math.PI / 2, 0, 0], [1, 1, 0.45]);
+  for (let i = 0; i < 4; i++) k.rod([-W, 2.32, -L + 0.5 + i * 1.2], [W, 2.32, -L + 0.5 + i * 1.2], 0.012, 0xd9c79a, 3);
+  for (const side of [-1, 1]) k.box(0.22, 0.1, 0.04, 0x3a0a0a, [side * 0.85, 0.75, -L + 0.02]);
+  // a little tilt so no two trucks look loaded alike.
+  k.box(0.6, 0.3, 0.5, 0x3d9e5c, [(random() - 0.5) * 0.8, 2.55, mid + (random() - 0.5) * 2], [0, random(), 0]);
+  return k.build();
+}
+
+export const legunaPalettes = [
+  { body: 0xf2f2ee, stripe: 0x1f8a8c, canopy: 0x1f5e8c },
+  { body: 0x2f6fbf, stripe: 0xf6c312, canopy: 0x26415e },
+  { body: 0xe8e2d2, stripe: 0xd7263d, canopy: 0x2f6b4a },
+];
+
+export const legunaGeometry = { radius: 0.3, front: 1.32, rear: -1.12, track: 0.66, length: 3.9, width: 1.56 };
+
+// a "human hauler": a small pickup with a canopy, two benches facing each
+// other and a conductor hanging off the back step.
+export function leguna(palette, seed = 1) {
+  const k = kit();
+  const random = seeded(seed);
+  const { length, width } = legunaGeometry;
+  const L = length / 2,
+    W = width / 2;
+  k.box(1.2, 0.14, length - 0.2, 0x1c1c1e, [0, 0.46, 0]);
+  // the cab.
+  k.box(2 * W, 0.8, 0.95, palette.body, [0, 0.98, L - 0.5]);
+  k.taper(2 * W, 0.55, 0.9, 0.9, palette.body, [0, 1.65, L - 0.58], [0, 0, 0], 0.78);
+  k.box(2 * W - 0.18, 0.42, 0.03, 0x2d434c, [0, 1.62, L - 0.13], [-0.22, 0, 0]);
+  k.box(2 * W, 0.1, 0.03, palette.stripe, [0, 1.1, L - 0.02]);
+  k.box(2 * W + 0.04, 0.14, 0.1, 0x2b2b2b, [0, 0.58, L]);
+  for (const side of [-1, 1]) {
+    k.box(0.22, 0.14, 0.03, 0xd5d8dc, [side * 0.55, 0.9, L - 0.02]);
+    k.box(0.03, 0.36, 0.5, 0x2d434c, [side * (W + 0.005), 1.6, L - 0.55]);
+    k.box(0.02, 0.1, length - 0.3, palette.stripe, [side * (W + 0.008), 0.95, 0]);
+  }
+  // the tray, the canopy on poles and its benches with passengers.
+  const z0 = -L + 0.05,
+    z1 = L - 1.0,
+    mid = (z0 + z1) / 2;
+  k.box(2 * W, 0.08, z1 - z0, 0x3a3c40, [0, 0.6, mid]);
+  for (const side of [-1, 1]) {
+    k.box(0.04, 0.4, z1 - z0, palette.body, [side * (W - 0.02), 0.82, mid]);
+    for (const z of [z0 + 0.05, mid, z1 - 0.05]) k.rod([side * (W - 0.03), 1.0, z], [side * (W - 0.03), 2.0, z], 0.02, 0x8f949a, 4);
+    k.box(0.32, 0.08, z1 - z0 - 0.2, 0x3b2a24, [side * (W - 0.24), 0.95, mid]);
+    for (let i = 0; i < 3; i++) {
+      const z = z0 + 0.4 + i * 0.6;
+      const shirt = [0xe8e2d2, 0x3d78c4, 0xc0563b, 0x6b7f3a, 0xe0388f][Math.floor(random() * 5)];
+      k.taper(0.3, 0.44, 0.22, 1.1, shirt, [side * (W - 0.24), 1.26, z]);
+      k.ball(0.1, skin, [side * (W - 0.24), 1.6, z], [0.92, 1.05, 1]);
+      k.ball(0.104, hair, [side * (W - 0.25), 1.64, z], [0.95, 0.8, 1]);
+    }
+  }
+  k.box(2 * W + 0.06, 0.05, z1 - z0 + 0.06, palette.canopy, [0, 2.02, mid]);
+  k.box(2 * W + 0.08, 0.16, 0.04, palette.stripe, [0, 1.94, z0 - 0.02]);
+  // the conductor on the back step, one hand on the rail.
+  k.box(0.6, 0.04, 0.22, 0x55585c, [0, 0.42, -L - 0.08]);
+  k.taper(0.3, 0.46, 0.2, 1.1, 0xf2efe6, [0.12, 0.98, -L - 0.12]);
+  k.ball(0.1, skin, [0.12, 1.32, -L - 0.12], [0.92, 1.05, 1]);
+  k.ball(0.104, hair, [0.12, 1.36, -L - 0.13], [0.95, 0.8, 1]);
+  k.rod([0.22, 1.1, -L - 0.1], [W - 0.05, 1.7, z0], 0.03, skin, 4);
+  for (const side of [-1, 1]) k.rod([0.12 + side * 0.08, 0.76, -L - 0.12], [0.12 + side * 0.08, 0.44, -L - 0.1], 0.045, 0x1f4d63, 4);
+  for (const side of [-1, 1]) k.box(0.12, 0.1, 0.03, 0x3a0a0a, [side * 0.62, 0.62, -L + 0.02]);
+  return k.build();
+}
+
 // ---------------------------------------------------- the traffic adapter
 
 const spec = (length, width, front, back, spill, extra = {}) => ({
@@ -667,100 +883,251 @@ export const kinds = {
   rickshaw: spec(2.72, 1.16, [[0, 0.9, 1.105]], [[0.33, 0.45, -0.927], [-0.33, 0.45, -0.927]], false, { mass: 0.22, top: 4.4 }),
   cng: spec(2.98, 1.34, [[0, 0.92, 1.38]], [[0.5, 0.78, -1.386], [-0.5, 0.78, -1.386]], true, { mass: 0.42, top: 10.5 }),
   bus: spec(8.46, 2.4, [[0.95, 0.96, 4.245], [-0.95, 0.96, 4.245]], [[1.02, 1.0, -4.245], [-1.02, 1.0, -4.245]], true, { mass: 6.5, top: 11 }),
+  motorbike: spec(2.02, 0.8, [[0, 0.98, 0.6]], [[0, 0.88, -1.0]], true, { mass: 0.16, top: 12.5 }),
+  truck: spec(7.1, 2.36, [[0.82, 1.1, 3.53], [-0.82, 1.1, 3.53]], [[0.85, 0.75, -3.53], [-0.85, 0.75, -3.53]], true, { mass: 7.5, top: 9 }),
+  leguna: spec(4.02, 1.6, [[0.55, 0.9, 1.95], [-0.55, 0.9, 1.95]], [[0.62, 0.62, -1.95], [-0.62, 0.62, -1.95]], true, { mass: 1.4, top: 10 }),
 };
+// private cars use the shared car models; they only need a footprint here.
+const footprints = { ...kinds, car: { length: 4.6, width: 1.96, mass: 1, top: 13 } };
 
-// the share of each kind on the street. private cars use the shared car models.
-export function pick(id, cars = true) {
+// the share of each kind by road class. main roads carry buses, cngs, cars and
+// motorbikes, with few rickshaws: several avenues ban them. side roads belong
+// to rickshaws. goods trucks are held out of the city by day and come at night.
+export const MIX = {
+  any: { rickshaw: 0.38, cng: 0.25, bus: 0.1, car: 0.12, motorbike: 0.1, leguna: 0.03, truck: 0.02 },
+  main: { rickshaw: 0.05, cng: 0.25, bus: 0.17, car: 0.26, motorbike: 0.2, leguna: 0.05, truck: 0.02 },
+  side: { rickshaw: 0.57, cng: 0.15, bus: 0.02, car: 0.1, motorbike: 0.13, leguna: 0.02, truck: 0.01 },
+  lane: { rickshaw: 0.74, cng: 0.1, car: 0.02, motorbike: 0.14 },
+};
+const night = (hour) => hour < 5 || hour >= 22;
+
+export function mix(road = "any", hour = 15, cars = true) {
+  const weights = { ...MIX[road] };
+  if (night(hour)) {
+    if (weights.truck) weights.truck *= 5;
+    if (weights.bus) weights.bus *= 0.5;
+    weights.rickshaw *= 0.8;
+  }
+  if (!cars && weights.car) {
+    weights.cng = (weights.cng ?? 0) + weights.car;
+    delete weights.car;
+  }
+  const total = Object.values(weights).reduce((a, b) => a + b, 0);
+  for (const kind in weights) weights[kind] /= total;
+  return weights;
+}
+
+// a stable kind for a vehicle id on a road class and hour.
+export function pick(id, cars = true, road = "any", hour = 15) {
   const h = hash(id, 17);
-  if (h < 0.42) return "rickshaw";
-  if (h < 0.72) return "cng";
-  if (h < 0.85) return "bus";
-  return cars ? "car" : "cng";
+  let sum = 0,
+    last;
+  for (const [kind, weight] of Object.entries(mix(road, hour, cars))) {
+    sum += weight;
+    last = kind;
+    if (h < sum) return kind;
+  }
+  return last;
+}
+
+// where across its lane a vehicle drives, positive toward the left kerb.
+// rickshaws hug the kerb, motorbikes ride the lane line, buses keep near the
+// kerb for their stops, and the rest spread over the lanes of wide roads.
+export function lateral(kind, id, width = 6, one = false) {
+  const lanes = lanesOf(width, one);
+  const laneWidth = one ? width / lanes : width / (width > 13 ? 4 : 2);
+  const half = (footprints[kind]?.width ?? 1.9) / 2;
+  const room = Math.max(0, laneWidth / 2 - half - 0.15);
+  const h = hash(id, 41),
+    jitter = hash(id, 43) - 0.5;
+  if (kind === "rickshaw") return room * (0.7 + 0.3 * h);
+  if (kind === "motorbike") {
+    if (lanes > 1 && h < 0.7) return -laneWidth / 2 + 0.2 * jitter - laneWidth * Math.floor(hash(id, 47) * (lanes - 1));
+    return -Math.max(0, laneWidth / 2 - half - 0.1) * (0.6 + 0.4 * h);
+  }
+  if (kind === "bus") return room * 0.5;
+  if (lanes < 2) return room * jitter;
+  const lane = Math.min(lanes - 1, Math.floor(h * lanes + (kind === "car" ? 0.35 : 0)));
+  return -lane * laneWidth + Math.min(0.25, room) * jitter;
 }
 
 // createFleet is called by deck/traffic.js with its batch and add helpers.
 // batch(geometry, material, count) makes a hidden instanced mesh, and
 // add(mesh, tint, x, y, z, pitch, scale) places one instance in car space.
-export function createFleet({ batch, add, capacity = 32, cars = 0 }) {
+export function createFleet({ batch, add: instance, capacity = 32, cars = 0 }) {
+  // never draw past a mesh's buffer: webgl rejects the whole batch if it does.
+  const add = (mesh, ...rest) => {
+    if (!mesh.instanceMatrix || mesh.count < mesh.instanceMatrix.count) instance(mesh, ...rest);
+  };
   const body = new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.66, metalness: 0.04, side: T.DoubleSide });
   const metal = new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.42, metalness: 0.35 });
   const lamp = new T.MeshBasicMaterial({ toneMapped: false });
-  const rickshaws = rickshawPalettes.map((p, i) => batch(rickshaw(p, i + 1), body, capacity));
-  const legs = batch(riderLeg(), body, capacity * 2);
-  const cranks = batch(crank(), metal, capacity);
-  const spokes = batch(spokedWheel(rickshawGeometry.radius), metal, capacity * 3);
-  const autos = cngPalettes.map((p) => batch(cng(p), body, capacity));
-  const small = batch(solidWheel(cngGeometry.radius, 0.12, 0xc9ccd1), metal, capacity * 3);
-  const buses = busLiveries.map((l, i) => batch(bus(l, i + 11), body, capacity));
-  const large = batch(solidWheel(busGeometry.radius, 0.3, 0xd8dbe0, 8), metal, capacity * 4);
+  // instance budgets per kind: each kind is at most its busiest road share
+  // of the street, with room for a street of one kind in small tests.
+  const most = (kind) => Math.max(8, Math.ceil(capacity * Math.max(...Object.values(MIX).map((m) => m[kind] ?? 0)) * 1.6));
+  const share = (kind, n) => Math.min(capacity, Math.max(32, most(kind))) * n;
+  const rickshaws = rickshawPalettes.map((p, i) => batch(rickshaw(p, i + 1), body, share("rickshaw", 1)));
+  const legs = batch(riderLeg(), body, share("rickshaw", 2));
+  const cranks = batch(crank(), metal, share("rickshaw", 1));
+  const spokes = batch(spokedWheel(rickshawGeometry.radius), metal, share("rickshaw", 3));
+  const autos = cngPalettes.map((p) => batch(cng(p), body, share("cng", 1)));
+  const small = batch(solidWheel(cngGeometry.radius, 0.12, 0xc9ccd1), metal, share("cng", 3));
+  const buses = busLiveries.map((l, i) => batch(bus(l, i + 11), body, share("bus", 1)));
+  const large = batch(solidWheel(busGeometry.radius, 0.3, 0xd8dbe0, 8), metal, share("bus", 4) + share("truck", 4));
+  const bikes = bikePalettes.map((p) => batch(motorbike(p), body, share("motorbike", 1)));
+  const middle = batch(solidWheel(bikeGeometry.radius, 0.1, 0xb9bcc2, 4), metal, share("motorbike", 2) + share("leguna", 4));
+  const trucks = truckPalettes.map((p, i) => batch(truck(p, i + 21), body, share("truck", 1)));
+  const haulers = legunaPalettes.map((p, i) => batch(leguna(p, i + 31), body, share("leguna", 1)));
   const fronts = batch(disc(1, 10), lamp, capacity * 6);
   const backs = batch(new T.PlaneGeometry(1, 1).rotateY(Math.PI), lamp, capacity * 6);
   const amber = new T.Color(0xffa50d),
     dim = new T.Color(0x4a2a06),
     reflector = new T.Color();
-  // give each street pose its kind, footprint and pace. traffic-flow.js reads
-  // free as the desired speed and may read halfLength for spacing.
+
+  // give each street pose its kind, footprint, lane position and pace.
+  // traffic-flow.js reads free as the desired speed, halfLength and
+  // halfWidth for spacing and lateral for where across the lane it drives.
   function assign(c) {
     if (c.kind) return c.kind;
-    c.kind = pick(c.id ?? 0, cars > 0);
-    const k = kinds[c.kind];
-    if (k) {
-      c.halfLength = k.length / 2;
-      c.halfWidth = k.width / 2;
-      c.mass = k.mass;
-      if (c.free != null) c.free = Math.min(c.free, k.top * (0.82 + 0.18 * hash(c.id ?? 0, 5)));
-    }
+    const span = c.path?.spans?.[0];
+    const road = span ? roadClass(span.width, span.one) : "any";
+    c.kind = pick(c.id ?? 0, cars > 0, road, street.hour);
+    c.road = road;
+    const k = footprints[c.kind];
+    c.halfLength = k.length / 2;
+    c.halfWidth = k.width / 2;
+    c.mass = k.mass;
+    if (c.free != null) c.free = Math.min(c.free, k.top * (0.82 + 0.18 * hash(c.id ?? 0, 5)));
+    c.cruise = c.free;
+    if (span) c.lateral = c.lane = lateral(c.kind, c.id ?? 0, span.width, span.one);
     return c.kind;
   }
   function size(c) {
-    const k = kinds[assign(c)];
-    return k && [k.length / 2, k.width / 2, k.mass];
+    const k = footprints[assign(c)];
+    return [k.length / 2, k.width / 2, k.mass];
   }
-  function lamps(k, frontTint, backTint, lights, scale) {
+
+  // per frame: stop and go on jammed main roads, buses pulling in at stops,
+  // monsoon caution. every vehicle's pace is set again from its cruise speed.
+  // streets is traffic-flow.js's own list: a vehicle taken out here is gone.
+  function observe(streets, dt = 0, focus) {
+    street.vehicles = streets;
+    street.seconds += dt;
+    if (focus) street.focus = focus;
+    // a packed junction can knot into a circular wait. the shared flow lets a
+    // knot stand until 105 m away; dhaka clears it out of the player's way
+    // sooner, so fresh vehicles keep the circle moving.
+    if (focus)
+      for (let i = streets.length - 1; i >= 0; i--) {
+        const c = streets[i];
+        if (c.still > 40 && (c.x - focus.x) ** 2 + (c.z - focus.z) ** 2 > 60 * 60) streets.splice(i, 1);
+      }
+    const jam = congestion(street.demand ?? 1);
+    // wet roads slow everyone a little; a monsoon downpour slows them a lot.
+    const wet = monsoon.on ? 0.12 + 0.3 * monsoon.level : street.rain ? 0.08 : 0;
+    for (const c of streets) {
+      if (c.cruise == null || c.free == null) continue;
+      let pace = 1 - wet;
+      if (c.road === "main" && jam > 0) {
+        // stop and go: jam waves run back through the queue at about 5 m/s,
+        // one every forty seconds. in their troughs traffic all but stops.
+        const wave = 0.5 + 0.5 * Math.sin(c.s / 30 + street.seconds * 0.17 + hash(c.id ?? 0, 3) * 0.5);
+        const go = Math.min(1, Math.max(0.06, (wave - 0.3) / 0.5));
+        pace *= 1 - 0.94 * jam * (1 - go);
+      }
+      if (c.kind === "bus") pace *= busStop(c, dt);
+      c.free = c.cruise * pace;
+    }
+  }
+  // a bus stops wherever passengers wait: at a marked stop if one is near,
+  // otherwise anywhere along a main road every few hundred metres.
+  function busStop(c, dt) {
+    if (c.dwell > 0) {
+      c.dwell -= dt;
+      c.lateral = Math.min(c.lane + 0.35, (c.lateral ?? 0) + dt * 0.5);
+      c.indicator = 0;
+      if (c.dwell <= 0) c.next = c.s + 260 + 320 * hash(c.id ?? 0, Math.floor(c.s));
+      return 0;
+    }
+    if (c.lateral > c.lane) c.lateral = Math.max(c.lane, c.lateral - dt * 0.5);
+    c.next ??= c.s + 60 + 300 * hash(c.id ?? 0, 9);
+    let stop = c.s >= c.next && c.road === "main";
+    for (const p of street.stops) {
+      if (stop) break;
+      const u = p.x - c.x,
+        v = p.z - c.z,
+        ahead = u * c.dx + v * c.dz;
+      if (ahead > 0 && ahead < 3 && Math.abs(u * c.dz - v * c.dx) < 7 && p.dx * c.dx + p.dz * c.dz > 0.7 && c.s > (c.left ?? -Infinity) + 30)
+        stop = true;
+    }
+    if (stop && c.speed < 6) {
+      c.dwell = 6 + 9 * hash(c.id ?? 0, Math.floor(c.s) + 1);
+      c.left = c.s;
+      return 0;
+    }
+    return 1;
+  }
+
+  function lamps(k, frontTint, backTint, scale) {
     for (const [x, y, z] of k.front) add(fronts, frontTint, x, y, z, 0, scale[0]);
     for (const [x, y, z] of k.back) add(backs, backTint, x, y, z, 0, scale[1]);
   }
   // draw one street pose, already placed in obj by traffic.js. returns the
   // kind's spec for the shared shadow and night glow, or null for a car.
+  // far away, wheels, legs and indicators are skipped: only bodies and lamps.
   function draw(c, { seconds = 0, lights = 0, frontColor, backColor }) {
     const kind = assign(c);
     const k = kinds[kind];
     if (!k) return null;
     const variant = hash(c.id ?? 0, 29);
     const blink = c.indicator && seconds % 0.82 < 0.41;
+    const near = c.x == null || (c.x - street.focus.x) ** 2 + (c.z - street.focus.z) ** 2 < (density.budget.radius * 0.6) ** 2;
+    const roll = (R) => (c.s ?? 0) / R;
     if (kind === "rickshaw") {
       const { radius: R, front, rear, track, hip, crank: axle } = rickshawGeometry;
       add(rickshaws[Math.floor(variant * rickshaws.length)], null, 0, 0, 0);
-      const roll = (c.s ?? 0) / R;
-      const pedal = roll * 0.62;
-      add(spokes, null, 0, R, front, roll);
-      add(spokes, null, track, R, rear, roll);
-      add(spokes, null, -track, R, rear, roll);
-      add(cranks, null, axle[0], axle[1], axle[2], pedal);
-      for (const side of [-1, 1]) add(legs, null, side * hip[0], hip[1], hip[2], side * 0.24 * Math.sin(pedal) + 0.05);
+      if (near) {
+        const pedal = roll(R) * 0.62;
+        add(spokes, null, 0, R, front, roll(R));
+        add(spokes, null, track, R, rear, roll(R));
+        add(spokes, null, -track, R, rear, roll(R));
+        add(cranks, null, axle[0], axle[1], axle[2], pedal);
+        for (const side of [-1, 1]) add(legs, null, side * hip[0], hip[1], hip[2], side * 0.24 * Math.sin(pedal) + 0.05);
+      }
       // an oil lantern at the front and two reflectors behind.
       reflector.copy(backColor).multiplyScalar(0.55 + 0.45 * lights);
-      lamps(k, frontColor, reflector, lights, [0.04, 0.06]);
+      lamps(k, frontColor, reflector, [0.04, 0.06]);
     } else if (kind === "cng") {
       const { radius: R, front, rear, track } = cngGeometry;
       add(autos[Math.floor(variant * autos.length)], null, 0, 0, 0);
-      const roll = (c.s ?? 0) / R;
-      add(small, null, 0, R, front, roll);
-      add(small, null, track, R, rear, roll);
-      add(small, null, -track, R, rear, roll);
-      lamps(k, frontColor, backColor, lights, [0.095, 0.1]);
-      if (c.indicator) add(fronts, blink ? amber : dim, -c.indicator * 0.42, 1.03, 1.26, 0, 0.035);
+      if (near) {
+        add(small, null, 0, R, front, roll(R));
+        add(small, null, track, R, rear, roll(R));
+        add(small, null, -track, R, rear, roll(R));
+      }
+      lamps(k, frontColor, backColor, [0.095, 0.1]);
+      if (c.indicator && near) add(fronts, blink ? amber : dim, -c.indicator * 0.42, 1.03, 1.26, 0, 0.035);
+    } else if (kind === "motorbike") {
+      const { radius: R, front, rear } = bikeGeometry;
+      add(bikes[Math.floor(variant * bikes.length)], null, 0, 0, 0);
+      if (near) for (const z of [front, rear]) add(middle, null, 0, R, z, roll(R));
+      lamps(k, frontColor, backColor, [0.07, 0.07]);
+    } else if (kind === "leguna") {
+      const { radius: R, front, rear, track } = legunaGeometry;
+      add(haulers[Math.floor(variant * haulers.length)], null, 0, 0, 0);
+      if (near) for (const z of [front, rear]) for (const side of [-1, 1]) add(middle, null, side * track, R, z, roll(R));
+      lamps(k, frontColor, backColor, [0.07, 0.08]);
     } else {
-      const { radius: R, front, rear, track } = busGeometry;
-      add(buses[Math.floor(variant * buses.length)], null, 0, 0, 0);
-      const roll = (c.s ?? 0) / R;
-      for (const z of [front, rear]) for (const side of [-1, 1]) add(large, null, side * track, R, z, roll);
-      lamps(k, frontColor, backColor, lights, [0.09, 0.16]);
-      if (c.indicator)
+      const truckKind = kind === "truck";
+      const { radius: R, front, rear, track } = truckKind ? truckGeometry : busGeometry;
+      add(truckKind ? trucks[Math.floor(variant * trucks.length)] : buses[Math.floor(variant * buses.length)], null, 0, 0, 0);
+      if (near) for (const z of [front, rear]) for (const side of [-1, 1]) add(large, null, side * track, R, z, roll(R));
+      lamps(k, frontColor, backColor, [0.09, 0.16]);
+      if (c.indicator && near && !truckKind)
         for (const z of [4.245, -4.245])
           (z > 0 ? add(fronts, blink ? amber : dim, -c.indicator * 1.12, 0.96, z, 0, 0.06) : add(backs, blink ? amber : dim, -c.indicator * 1.02, 1.28, z, 0, 0.12));
     }
     return k;
   }
-  return { assign, size, draw, kinds };
+  return { assign, size, draw, observe, kinds };
 }

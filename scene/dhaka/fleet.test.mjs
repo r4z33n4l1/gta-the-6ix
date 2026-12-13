@@ -1,30 +1,18 @@
-// the dhaka fleet is staged flat beside deck/three.js. stage a copy of the shared
-// deck with a dhaka location in a temporary folder, as the city build does.
 import { afterAll, expect, test } from "bun:test";
-import { cpSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { stageDeck } from "./stage-deck.mjs";
 
-const deck = join(import.meta.dir, "../../deck");
-const stage = mkdtempSync(join(tmpdir(), "dhaka-fleet-"));
-for (const name of readdirSync(deck))
-  if (/\.(js|json)$/.test(name) && name !== "location.js") cpSync(join(deck, name), join(stage, name));
-cpSync(join(import.meta.dir, "deck/fleet.js"), join(stage, "fleet.js"));
-writeFileSync(
-  join(stage, "location.js"),
+// the dhaka fleet is staged beside deck/three.js, as the city build does.
+const stage = stageDeck(
+  "fleet",
   `import { createFleet } from "./fleet.js";
 export const place = { title: "Dhaka test", city: "Dhaka", plate: "DHAKA", prefixes: ["DH"], key: "dhaka-test",
   latitude: 23.81, longitude: 90.41, timeZone: "Asia/Dhaka", taxis: false, surveys: false, createFleet };`,
 );
-afterAll(() => rmSync(stage, { recursive: true, force: true }));
+afterAll(stage.dispose);
+const join = (_, file) => stage.path(file);
 
-// canvas textures need a document. a drawing context that accepts every call
-// is enough for the plates and pavement maps that traffic.js makes.
-const context = new Proxy({}, { get: (_, key) => (key === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => {}) , set: () => true });
-globalThis.document ??= { createElement: () => ({ width: 0, height: 0, getContext: () => context }) };
-
-const T = await import(join(stage, "three.js"));
-const F = await import(join(stage, "fleet.js"));
+const T = await import(stage.path("three.js"));
+const F = await import(stage.path("fleet.js"));
 
 function box(geometry) {
   geometry.computeBoundingBox();
@@ -246,7 +234,7 @@ test("shared traffic draws the dhaka fleet through place.createFleet", async () 
   for (let i = 0; i < 30; i++) traffic.update(pose, 0.25, null, 20, [], [], false);
   expect(traffic.count).toBeGreaterThan(4);
   const kinds = new Set(traffic.fleet.map((c) => c.kind));
-  expect([...kinds].every((k) => ["rickshaw", "cng", "bus"].includes(k))).toBe(true);
+  expect([...kinds].every((k) => ["rickshaw", "cng", "bus", "motorbike", "leguna", "truck"].includes(k))).toBe(true);
   for (const c of traffic.fleet) if (c.kind === "rickshaw") expect(c.free).toBeLessThan(4.5);
   const root = scene.getObjectByName("traffic");
   const drawn = root.children.filter((m) => m.visible && m.count > 0);

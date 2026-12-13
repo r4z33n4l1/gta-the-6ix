@@ -61,6 +61,10 @@ export function pauseMenu(world, view, { signal, focus, ready, info, change }) {
   const find = selector => dialog.querySelector(selector);
   const restart = find(".pause-restart");
   find(".pause-city").textContent = place.city;
+  // a city may add its own settings below the actions.
+  const extra = place.pauseSettings?.(document);
+  if (extra) find(".pause-actions").append(extra);
+  signal.addEventListener("abort", () => extra?.dispose?.(), { once: true });
   document.body.append(dialog);
 
   function open() {

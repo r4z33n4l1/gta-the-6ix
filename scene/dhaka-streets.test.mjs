@@ -139,7 +139,9 @@ test("horn calls quicken with traffic, jams and rain, across an original mix of 
   expect(hornRate(1.5, 0)).toBeGreaterThan(hornRate(0.5, 0));
   expect(hornRate(1, 3)).toBeGreaterThan(hornRate(1, 0));
   expect(hornRate(1, 1, 1)).toBeGreaterThan(hornRate(1, 1, 0));
-  expect(hornRate(9, 9, 1)).toBeLessThanOrEqual(3.4 * 1.25);
+  // a dense jam keeps adding horns beyond the first few waiting vehicles.
+  expect(hornRate(1, 12)).toBeGreaterThan(hornRate(1, 4) + 1);
+  expect(hornRate(9, 30, 1)).toBeLessThanOrEqual(4.6 * 1.25);
   const seen = new Set();
   for (let r = 0; r < 1; r += 0.01) seen.add(pickVoice(r));
   expect([...seen].sort()).toEqual(Object.keys(hornVoices).sort());
