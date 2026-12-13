@@ -1,6 +1,7 @@
 import * as T from "./three.js";
 import { place } from "./location.js";
 import { canvasMap } from "./surfaces.js";
+import * as signage from "./signs.js";
 import { sunlight } from "./time.js";
 
 const dubai = place.key === "dubai-drive",
@@ -10,7 +11,11 @@ const dubai = place.key === "dubai-drive",
   dhaka = place.key === "dhaka-drive",
   keep = dhaka ? -1 : 1,
   usa = ny || sf;
-const stores = sf
+// a city whose signs.js names its places in a local script draws its own boards.
+const local = signage.placeNames ? signage : null;
+const stores = local
+  ? local.roadStores
+  : sf
   ? ["GOLDEN GATE   BAKERY", "PACIFIC   COFFEE", "NORTH BEACH   PIZZA", "BAYVIEW   MARKET"]
   : ny
     ? ["FIFTH & FINCH   DELI", "ORCHARD   COFFEE", "EAST RIVER   PIZZA", "STATION   DRUGS"]
@@ -48,21 +53,25 @@ const arabic = {
 // a single atlas keeps all destination boards and windows in one draw call.
 function storefronts(places) {
   const rows = Math.ceil((places.length + stores.length) / 4);
-  const map = canvasMap(1536, rows * 128, (c) => {
+  const paint = (c) => {
     const signs = [...stores, ...places.map((p) => p[0])];
     signs.forEach((name, i) => {
       c.save();
       c.translate((i % 4) * 384, Math.floor(i / 4) * 128);
       c.textBaseline = "middle";
       c.textAlign = "center";
-      if (i < stores.length) {
+      if (local && i >= stores.length) local.drawPlaceBoard(c, name);
+      else if (i < stores.length) {
         c.fillStyle = "#241e1b";
         c.fillRect(0, 0, 384, 128);
-        c.fillStyle = ["#9c3527", "#1b5258", "#264266", "#435e39"][i];
-        c.fillRect(3, 3, 378, 40);
-        c.fillStyle = "#fff4c8";
-        c.font = "bold 21px Arial";
-        c.fillText(name, 192, 23, 340);
+        if (local) local.drawStoreStrip(c, i);
+        else {
+          c.fillStyle = ["#9c3527", "#1b5258", "#264266", "#435e39"][i];
+          c.fillRect(3, 3, 378, 40);
+          c.fillStyle = "#fff4c8";
+          c.font = "bold 21px Arial";
+          c.fillText(name, 192, 23, 340);
+        }
         for (let b = 0; b < 5; b++) {
           const x = 7 + b * 75;
           const glass = c.createLinearGradient(0, 46, 0, 126);
@@ -112,6 +121,15 @@ function storefronts(places) {
       }
       c.restore();
     });
+  };
+  const map = canvasMap(1536, rows * 128, paint);
+  // repaint once the bundled local-script face has loaded so no board keeps fallback glyphs.
+  local?.fontReady?.then((fresh) => {
+    if (!fresh) return;
+    const c = map.image.getContext("2d");
+    c.clearRect(0, 0, map.image.width, map.image.height);
+    paint(c);
+    map.needsUpdate = true;
   });
   const material = new T.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff, roughness: 0.68 });
   return { material, rows, map };

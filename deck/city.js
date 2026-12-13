@@ -79,7 +79,8 @@ function mount(world) {
   const camera = new T.PerspectiveCamera(86, 1, 0.15, 1900);
   const events = new AbortController();
   const { signal } = events;
-  place.setupHud?.(world, signal);
+  const detachHud = place.setupHud?.(world);
+  if (detachHud) signal.addEventListener("abort", detachHud, { once: true });
   const sound = createAudio(el(".sound"), signal);
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
   let initialTrip, pendingArrival, online;

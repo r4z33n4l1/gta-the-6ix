@@ -1,4 +1,5 @@
 import * as courses from "./courses.js";
+import { setupHud } from "./hud.js";
 import { citySigns } from "./signs.js";
 import { createFleet } from "./fleet.js";
 import { addLandmarks } from "./landmarks.js";
@@ -41,6 +42,7 @@ export const place = {
   surveys: false,
   ghosts: false,
   citySigns,
+  setupHud,
   addLandmarks,
   createFleet,
   drawNumberPlate,
@@ -54,7 +56,7 @@ export const place = {
     ctx.translate(107, 244);
     ctx.rotate(-Math.PI / 2);
     ctx.fillStyle = "#fff6d8";
-    ctx.font = "bold 76px 'Noto Sans Bengali', sans-serif";
+    ctx.font = "bold 76px 'Dhaka Bangla', sans-serif";
     ctx.fillText("ঢাকা", 0, 0, 195);
   },
 };

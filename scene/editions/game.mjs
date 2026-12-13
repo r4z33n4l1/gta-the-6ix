@@ -94,7 +94,7 @@ export async function stageGame(repo, root, city) {
   if (dhaka) assert.ok(extras.includes("dhaka.css"), "Missing Dhaka stylesheet");
   await copy(join(import.meta.dir, "../lebanon/terrain.js"), "deck/terrain.js");
   const credits = [
-    ...(dhaka ? [] : [join(import.meta.dir, "activity/README.md")]),
+    ...(dhaka ? [source("deck/dhaka-bangla-OFL.txt")] : [join(import.meta.dir, "activity/README.md")]),
     source(city === "nyc" ? "README.md" : "README-sources.md"),
     source(city === "nyc" ? "region/README.md" : "region/README-sources.md"),
   ];

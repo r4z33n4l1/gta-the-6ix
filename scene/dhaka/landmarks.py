@@ -36,7 +36,7 @@ def shop(b, origin, along, out, width, key):
         )
         b.wall(paint, shade + start, shade + end, 2.58, 2.82)
     board = face + out * 0.13
-    b.wall("shop" + str(key % 4), board - half, board + half, 3.15, 4.28, fit=True)
+    b.wall("shop" + str(key % 8), board - half, board + half, 3.15, 4.28, fit=True)
     b.wall("dark", board - half, board + half, 4.28, 4.39)
 
 
