@@ -191,7 +191,9 @@ function mount(world) {
     }
     regional?.position(driver);
     if (regional) {
-      regional.update(driver, dt, hour, flight, liveAir(flight, dt, conditions.planes));
+      // a city's transit may carry the player away from the parked car (dhaka's
+      // boats); stream the regional world around the rider instead.
+      regional.update(transit.rider || driver, dt, hour, flight, liveAir(flight, dt, conditions.planes));
     } else if (place.flight) {
       airfield(flight, dt, hour);
       airTraffic(flight, dt, liveAir(flight, dt, conditions.planes));
