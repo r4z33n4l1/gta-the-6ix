@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 const [city, mode = "tour"] = process.argv.slice(2);
 const [port, code, destination] = {
   dubai: [8795, "DXB", "Marina"],
+  dhaka: [8815, "DAC", "Dhanmondi"],
   beirut: [8785, "BEY", "Cedars"],
   sf: [8805, "SFO", "Berkeley"],
   nyc: [8775, "JFK", "Brooklyn"],

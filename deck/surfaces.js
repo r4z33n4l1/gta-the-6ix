@@ -488,8 +488,8 @@ export function applyMaterials(model, maps, citySigns) {
     settings[key] = { map: windows(key), metalness: 0.65, roughness: 0.115, envMapIntensity: 1.15 };
   }
   const sprayTime = { value: 0 };
-  if (citySigns) citySigns(settings);
-  else {
+  const streetSign = citySigns?.(settings);
+  if (!citySigns) {
     Object.assign(settings, nathanPhillipsMaterials(model));
     Object.assign(settings, waterfrontMaterials(canvasMap, randomStream));
     Object.assign(settings, distilleryMaterials(canvasMap, randomStream, surface));
@@ -595,7 +595,7 @@ export function applyMaterials(model, maps, citySigns) {
         .replace("Street", "St")
         .replace("Avenue", "Av")
         .replace(/(\d+)(th|rd|nd|st) /, "$1 ");
-      settings[name] = { map: lettering([label, "#fff", "#006344", 4.6], 96) };
+      settings[name] = { map: typeof streetSign === "function" ? streetSign(name.slice(7)) : lettering([label, "#fff", "#006344", 4.6], 96) };
     }
     if (!settings[name]) throw new Error("Missing surface " + name);
     mesh.material.dispose();

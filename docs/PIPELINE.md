@@ -39,7 +39,7 @@ Open [the game](http://127.0.0.1:8815/). To use the separate start page, run `bu
 | Rust gameplay, Contract, route, atlas, JS models, fonts, CSS, signs, packaged landing page | `./play-city dhaka --refresh --build-only` |
 | Standalone start page | Restart `bun scene/dhaka/landing/serve.mjs` |
 
-Start at Gulshan 1 Circle. Use **W/S** for throttle and brake, **A/D** to steer, **Space** for the handbrake, **E** to walk or get back in and **C** for the camera. Keep left. **M** opens district routes and events. **O** opens the regional atlas. Select a destination and choose **Drive here**. Use **N** to set the clock or toggle **Monsoon**. Turn on sound for horns, rickshaw bells and rain. **Z** sounds the horn and **Shift+O** opens the local radio.
+Start at Gulshan 1 Circle. Use **W/S** for throttle and brake, **A/D** to steer, **Space** for the handbrake, **E** to walk or get back in and **C** for the camera. Keep left. **M** opens district routes and events. **O** opens the regional atlas. Select a destination and choose **Drive here**. Click the clock to set the time or toggle **Monsoon**. **N** cycles time presets. Turn on sound for horns, rickshaw bells and rain. **Z** sounds the horn and **Shift+O** opens the local radio.
 
 ## From the map to the game
 

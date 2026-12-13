@@ -221,3 +221,15 @@ test("setupHud names the district and keeps the osm credit whole", async () => {
   expect(link.parentNode).toBe(view);
   expect(world.dataset.edition).toBeUndefined();
 });
+
+test("signal blades use the full mapped name and Bengali when known", () => {
+  const paint = signs.citySigns({});
+  for (const [name, bn] of [["Banani Road 11", "বনানী রোড ১১"], ["Road No. 27", "রোড ২৭"], ["Gulshan Avenue", "গুলশান এভিনিউ"]]) {
+    drawn.length = 0;
+    paint(name);
+    expect(drawn.map(glyph => glyph.text)).toEqual([bn, name]);
+  }
+  drawn.length = 0;
+  paint("Unnamed Lane");
+  expect(drawn.map(glyph => glyph.text)).toEqual(["Unnamed Lane"]);
+});

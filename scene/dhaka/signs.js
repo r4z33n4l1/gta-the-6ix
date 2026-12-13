@@ -303,6 +303,45 @@ export function shopfrontAtlas(make = canvasMap) {
   return base;
 }
 
+// These blades are mounted on traffic lights in the detailed district.
+// Keep unknown OSM names whole rather than guessing their translation.
+const avenues = {
+  "gulshan avenue": "গুলশান এভিনিউ",
+  "gulshan north avenue": "গুলশান উত্তর এভিনিউ",
+  "gulshan south avenue": "গুলশান দক্ষিণ এভিনিউ",
+  "gulshan link road": "গুলশান লিংক রোড",
+  "gulshan-badda link road": "গুলশান-বাড্ডা লিংক রোড",
+  "bir uttam ak khandakar road": "বীর উত্তম এ কে খন্দকার সড়ক",
+  "kamal ataturk avenue": "কামাল আতাতুর্ক এভিনিউ",
+  "kemal ataturk avenue": "কামাল আতাতুর্ক এভিনিউ",
+  "banani lake road": "বনানী লেক রোড",
+  "airport road": "বিমানবন্দর সড়ক",
+  "madani avenue": "মাদানী এভিনিউ",
+  "pragati sarani": "প্রগতি সরণি",
+  "progati sarani": "প্রগতি সরণি",
+};
+export function streetName(name) {
+  const number = fold(name).match(/^(?:(gulshan|banani) )?road(?: no)?[ -]*(\d+)$/);
+  if (!number) return avenues[fold(name)] ?? folded.get(fold(name));
+  const area = number[1] ? folded.get(number[1]) + " " : "";
+  return area + "রোড " + number[2].replace(/\d/g, d => "০১২৩৪৫৬৭৮৯"[d]);
+}
+
+function streetSign(name) {
+  return signMap(552, 120, (c, w, h) => {
+    const bn = streetName(name);
+    c.fillStyle = palette.petrol;
+    c.fillRect(0, 0, w, h);
+    c.fillStyle = palette.marigold;
+    c.fillRect(0, 0, 12, h);
+    c.fillStyle = palette.cream;
+    c.textAlign = "center";
+    c.textBaseline = "middle";
+    if (bn) fitText(c, bn, 282, 37, 506, 47, 23, `700 {}px ${banglaStack}`);
+    fitText(c, name, 282, bn ? 91 : 60, 510, bn ? 37 : 50, 18, `600 {}px ${banglaStack}`);
+  });
+}
+
 export function citySigns(material) {
   material.plaster = { ...material.concrete, color: 0xe6d6b8, roughness: 0.9 };
   material.terracotta = { ...material.concrete, color: 0xb0603f, roughness: 0.86 };
@@ -324,4 +363,5 @@ export function citySigns(material) {
     metalness: 0.14,
     roughness: 0.29,
   };
+  return streetSign;
 }

@@ -7,6 +7,7 @@ const builds = [
   [8785, "beirut-drive"],
   [8795, "dubai-drive"],
   [8805, "sf-drive"],
+  ...(process.argv.includes("--dhaka") ? [[8815, "dhaka-drive"]] : []),
 ];
 const hashes = new Map();
 for (const [port, name] of builds) {
@@ -17,6 +18,11 @@ for (const [port, name] of builds) {
   const includes = (pattern) => assets.some((asset) => pattern.test(asset.name));
   assert.equal(includes(/\/(?:beirut-|lebanon-)/), name === "beirut-drive");
   assert.equal(includes(/\/(?:subway|streetcars|region|airports)\.json$/), name === "toronto-drive");
+  if (name === "dhaka-drive") {
+    assert.ok(includes(/\/dhaka-bangla-700\.woff2$/));
+    assert.ok(includes(/\/fleet\.js$/));
+    assert.ok(!includes(/\/(?:radio|ambience)\/|vector-gt\.glb$/));
+  }
   const regional = name !== "toronto-drive";
   assert.equal(includes(/\/toronto-lamps\.bin$/), !regional);
   assert.ok(includes(/\/aerial-lights\.js$/));

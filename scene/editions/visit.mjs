@@ -5,6 +5,7 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 const city = process.argv[2];
 const [port, pin] = {
+  dhaka: [8815, "Dhanmondi"],
   beirut: [8785, "Tripoli"],
   dubai: [8795, "Marina"],
   sf: [8805, "Berkeley"],

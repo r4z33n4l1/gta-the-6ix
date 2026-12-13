@@ -110,7 +110,7 @@ test("direct gardiner hits follow each deck, including at the entrance and exit"
 });
 
 // audit the result independently using the simulator's three disc positions.
-function legalLane({ roads }, p) {
+function legalLane({ roads }, p, leftHandTraffic) {
   const fx = Math.sin(p.heading),
     fz = -Math.cos(p.heading);
   return roads.some(({ name, width, one, points }) => {
@@ -128,7 +128,7 @@ function legalLane({ roads }, p) {
         along >= Math.min(0, travel) - 1e-6 &&
         along <= Math.max(0, travel) + 1e-6 &&
         Math.abs(side) + 0.98 < width / 2 &&
-        (one || side >= 0)
+        (one || (leftHandTraffic ? side <= 0 : side >= 0))
       );
     });
   });
@@ -150,7 +150,7 @@ function blocked(poly, x, z) {
   return inside;
 }
 
-function audit(data) {
+function audit(data, leftHandTraffic = false) {
   const [n, e, s, w] = data.bounds;
   const polygons = [...data.buildings, ...data.water].map((poly) => {
     const xs = poly.map(([x]) => x),
@@ -164,7 +164,7 @@ function audit(data) {
     };
   });
   const marks = [...data.obstacles, ...data.props.map(({ x, z }) => [x, z, 0.2])];
-  const arrive = districtArrivals(data);
+  const arrive = districtArrivals(data, [], leftHandTraffic);
   for (let i = 0; i < 32; i++) {
     const road = data.roads[Math.floor((i * data.roads.length) / 32)];
     const [x, z] = road.points[Math.floor(road.points.length / 2)];
@@ -172,7 +172,7 @@ function audit(data) {
     expect(p).not.toBeNull();
     expect(p.distance).toBeCloseTo(Math.hypot(p.x - x, p.z - z), 6);
     expect(p.distance).toBeLessThanOrEqual(100);
-    expect(legalLane(data, p)).toBe(true);
+    expect(legalLane(data, p, leftHandTraffic)).toBe(true);
     for (const axle of [-1.26, 0, 1.26, 2.52, 3.78]) {
       const u = p.x + Math.sin(p.heading) * axle,
         v = p.z - Math.cos(p.heading) * axle;
@@ -194,10 +194,11 @@ for (const [name, output] of [
   ["midtown", process.env.MIDTOWN_OUTPUT],
   ["beirut", process.env.BEIRUT_OUTPUT],
   ["dubai", process.env.DUBAI_OUTPUT],
+  ["dhaka", process.env.DHAKA_OUTPUT],
 ]) {
   const file = Bun.file(join(output || join(builds, name + "-drive"), "deck/district.json"));
   test.skipIf(!output && !(await file.exists()))(
     name + " district arrivals clear the staged geometry",
-    async () => audit(await file.json()),
+    async () => audit(await file.json(), name === "dhaka"),
   );
 }

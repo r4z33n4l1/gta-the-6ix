@@ -8,8 +8,9 @@ const url = {
   beirut: "http://127.0.0.1:8785/",
   dubai: "http://127.0.0.1:8795/",
   sf: "http://127.0.0.1:8805/",
+  dhaka: "http://127.0.0.1:8815/",
 }[city];
-assert.ok(url, "expected beirut, dubai or sf");
+assert.ok(url, "expected beirut, dubai, sf or dhaka");
 const { start, heading } = await import("../" + city + "/courses.js");
 const browser = await chromium.launch({
   headless: true,
@@ -122,7 +123,7 @@ try {
   assert.ok(storage.includes(city + "-drive/v1/clock"));
   assert.ok(
     !storage.some(
-      (key) => /^(toronto|midtown|beirut|dubai|sf)-drive/.test(key) && !key.startsWith(city + "-drive"),
+      (key) => /^(toronto|midtown|beirut|dubai|sf|dhaka)-drive/.test(key) && !key.startsWith(city + "-drive"),
     ),
   );
   await desktop.close();
