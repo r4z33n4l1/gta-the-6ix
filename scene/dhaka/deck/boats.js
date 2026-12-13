@@ -405,10 +405,10 @@ export function createBoatKit() {
           z1 = length * 0.35 - u1 * reach;
         const w0 = beam * 0.45 + u0 * reach * spread,
           w1 = beam * 0.45 + u1 * reach * spread;
-        const t0 = 0.6 + u0 * 2.6,
-          t1 = 0.6 + u1 * 2.6;
-        const a0 = 0.42 * (1 - u0) ** 1.5,
-          a1 = 0.42 * (1 - u1) ** 1.5;
+        const t0 = 0.4 + u0 * 1.4,
+          t1 = 0.4 + u1 * 1.4;
+        const a0 = 0.3 * (1 - u0) ** 1.5,
+          a1 = 0.3 * (1 - u1) ** 1.5;
         const p = (w, z) => [side * w, 0, z];
         push(p(w0, z0), a0), push(p(w1 + t1, z1), 0), push(p(w1, z1), a1);
         push(p(w0, z0), a0), push(p(w0 + t0, z0), 0), push(p(w1 + t1, z1), 0);
@@ -416,11 +416,11 @@ export function createBoatKit() {
     }
     // the churned water straight astern.
     const z0 = -length / 2,
-      z1 = -length / 2 - reach * 0.6,
+      z1 = -length / 2 - reach * 0.45,
       w = beam * 0.35;
     for (const [p, a] of [
-      [[w, 0, z0], 0.5], [[-w, 0, z1], 0], [[-w, 0, z0], 0.5],
-      [[w, 0, z0], 0.5], [[w * 1.6, 0, z1], 0], [[-w, 0, z1], 0],
+      [[w, 0, z0], 0.3], [[-w * 1.6, 0, z1], 0], [[-w, 0, z0], 0.3],
+      [[w, 0, z0], 0.3], [[w * 1.6, 0, z1], 0], [[-w * 1.6, 0, z1], 0],
     ])
       push(p, a);
     const g = new T.BufferGeometry();
@@ -446,6 +446,7 @@ export function createBoatKit() {
       vertexColors: true,
       transparent: true,
       depthWrite: false,
+      side: T.DoubleSide,
       opacity: 0,
       polygonOffset: true,
       polygonOffsetFactor: -4,
@@ -512,9 +513,69 @@ export function createBoatKit() {
     mesh.renderOrder = 1;
     return mesh;
   }
+  // a floating pontoon beside each berth, a gangway to the bank and a
+  // small shelter. jetties: [{ berth, landing, large }] in world metres.
+  function jetties(list) {
+    const parts = new Parts(),
+      lit = new Parts();
+    for (const j of list) {
+      const [bx, bz] = j.berth,
+        [lx, lz] = j.landing;
+      const d = Math.hypot(lx - bx, lz - bz) || 1;
+      const ux = (lx - bx) / d,
+        uz = (lz - bz) / d;
+      const beam = j.large ? KINDS.launch.beam : KINDS.taxi.beam;
+      const w = j.large ? 7 : 3.6,
+        l = j.large ? 30 : 12;
+      const off = beam / 2 + 0.4 + w / 2;
+      const cx = bx + ux * off,
+        cz = bz + uz * off;
+      const yaw = Math.atan2(ux, uz);
+      const frame = (x, y, z) => at(cx + Math.sin(yaw) * z + Math.cos(yaw) * x, y, cz + Math.cos(yaw) * z - Math.sin(yaw) * x, yaw);
+      parts.add(new T.BoxGeometry(l, 0.7, w), tone.steel, frame(0, WATER + 0.05, 0));
+      parts.add(new T.BoxGeometry(l - 0.3, 0.06, w - 0.3), tone.grey, frame(0, WATER + 0.42, 0));
+      // rails on the shore side and the ends, open along the berth.
+      parts.add(new T.BoxGeometry(l, 0.08, 0.08), tone.yellow, frame(0, WATER + 1.4, w / 2 - 0.1));
+      for (let x = -l / 2 + 0.2; x <= l / 2; x += 2) parts.add(new T.BoxGeometry(0.06, 1, 0.06), tone.grey, frame(x, WATER + 0.9, w / 2 - 0.1));
+      // a shelter roof on four posts.
+      const roof = Math.min(l * 0.6, 14);
+      for (const x of [-roof / 2 + 0.3, roof / 2 - 0.3])
+        for (const z of [-w / 2 + 0.4, w / 2 - 0.4]) parts.add(new T.CylinderGeometry(0.06, 0.06, 2.4, 6), tone.grey, frame(x, WATER + 1.65, z));
+      parts.add(new T.BoxGeometry(roof + 0.6, 0.12, w + 0.4), j.large ? tone.red : "#0f7c8c", frame(0, WATER + 2.9, 0));
+      lit.add(new T.BoxGeometry(0.5, 0.08, 0.3), "#fff2cf", frame(0, WATER + 2.82, 0));
+      // the gangway climbs from the pontoon to the bank.
+      const reach = Math.min(22, Math.max(4, d - off - w / 2));
+      const g0 = [cx + ux * (w / 2), WATER + 0.45, cz + uz * (w / 2)],
+        g1 = [g0[0] + ux * reach, 0.35, g0[2] + uz * reach];
+      const mid = [(g0[0] + g1[0]) / 2, (g0[1] + g1[1]) / 2, (g0[2] + g1[2]) / 2];
+      const pitch = Math.atan2(g1[1] - g0[1], reach);
+      parts.add(new T.BoxGeometry(1.6, 0.12, reach), tone.grey, at(mid[0], mid[1], mid[2], yaw, -pitch));
+      for (const side of [1, -1]) {
+        const sx = Math.cos(yaw) * 0.8 * side,
+          sz = -Math.sin(yaw) * 0.8 * side;
+        parts.strut(tone.yellow, [g0[0] + sx, g0[1] + 1, g0[2] + sz], [g1[0] + sx, g1[1] + 1, g1[2] + sz], 0.04);
+      }
+    }
+    const group = new T.Group();
+    group.name = "dhaka-jetties";
+    for (const [bucket, material] of [
+      [parts, materials.solid],
+      [lit, materials.glow],
+    ]) {
+      const geometry = bucket.merge();
+      if (!geometry) continue;
+      const mesh = new T.Mesh(geometry, material);
+      mesh.castShadow = material === materials.solid;
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      group.add(mesh);
+    }
+    return group;
+  }
   return {
     create,
     surface,
+    jetties,
     model,
     materials,
     dispose() {

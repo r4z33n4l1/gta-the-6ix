@@ -6,21 +6,23 @@
 
 export const clamp = (x, min, max) => Math.max(min, Math.min(max, x));
 
-// the water surface the boats sit on, just above the regional terrain (-0.22).
-export const WATER = -0.2;
+// the water surface the boats sit on: a tenth of a metre over the regional
+// terrain (-0.22), enough to win the depth test at a grazing angle, still under
+// the streets at grade.
+export const WATER = -0.12;
 
-// vessel classes. lengths, beams and heights in metres above the waterline;
+// vessel classes. lengths, beams and heights (to the masthead light) in metres;
 // speeds in m/s; dwell in seconds at a jetty. keep is the lateral offset from
 // the mapped fairway: boats pass port to port, each keeping to its starboard
 // side (inland rules of the road, unlike dhaka's left-hand streets).
 export const KINDS = {
-  taxi: { length: 12.6, beam: 3.2, height: 2.6, cruise: 6.2, accel: 0.55, brake: 0.8, dwell: 16, keep: 4.5, spacing: 1300 },
-  launch: { length: 34, beam: 7.6, height: 8.6, cruise: 3.6, accel: 0.18, brake: 0.3, dwell: 28, keep: 12, spacing: 1200 },
+  taxi: { length: 12.6, beam: 3.2, height: 3.3, cruise: 6.2, accel: 0.55, brake: 0.8, dwell: 16, keep: 4.5, spacing: 1300 },
+  launch: { length: 34, beam: 7.6, height: 13, cruise: 3.6, accel: 0.18, brake: 0.3, dwell: 28, keep: 12, spacing: 1200 },
   crossing: { length: 8.4, beam: 2.2, height: 1.9, cruise: 1.9, accel: 0.35, brake: 0.45, dwell: 12, keep: 0, spacing: 260 },
 };
 
 // a boat slows to this under any bridge and stays this far below its soffit.
-const BRIDGE_SPEED = 2.4;
+const BRIDGE_SPEED = 4;
 const HEADROOM = 0.35;
 
 export function measure(points) {
@@ -88,11 +90,11 @@ export function crossings(points, sites, soffit, kind) {
 export function waterLine(spec, jetties, bridges = []) {
   const trace = tracer(spec.points);
   const kind = KINDS[spec.kind];
-  const stops = (spec.stops ?? []).map(([s, id]) => ({ s, jetty: jetties.find((j) => j.id === id) }));
+  const stops = (spec.stops ?? []).map(([s, id]) => ({ s: clamp(s, 0, trace.length), jetty: jetties.find((j) => j.id === id) }));
   // how far a boat must sink below the surface to pass each bridge: none for
   // the humped footbridges, the full height of the boat for the at-grade road
   // decks (see water.md). the drop eases in over a boat length.
-  const ease = kind.length;
+  const ease = kind.length * 0.5;
   function dip(s) {
     let drop = 0;
     for (const b of bridges) {

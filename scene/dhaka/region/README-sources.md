@@ -10,8 +10,23 @@ Destinations include Gulshan 1 and 2 Circles, Banani Road 11, Hatirjheel and fou
 - [world.webp](world.webp) is an original 3,413 × 4,096 north-up map texture at 5.86 m per pixel. It is painted only from the same OpenStreetMap water, land use, building, rail and road geometry, over a procedural ground pattern. It contains no satellite or aerial imagery and no third-party map tiles. As a work produced from the database, it carries the same © OpenStreetMap contributors attribution.
 - [world.bin](world.bin) is a 513 × 513 grid of signed little-endian metres. It is flat, with every sample at 0 m. Dhaka lies on a low river plain, and one datum keeps the district, bridges and airfield level. No elevation data is used.
 - The DAC runway endpoints come from the mapped 14/32 centreline inside the Shahjalal aerodrome outline. Runway 14 is listed first. Ground access is the reachable road node nearest the largest mapped passenger terminal. Airport geometry and flight behaviour are game approximations and must not be used for navigation.
-- Transit is Dhaka Metro Rail Line 6 (Uttara North to Motijheel), taken from its route relation. The `elevated` list holds its viaduct ways. MRT Line 5 is skipped because it is mapped under construction. Timetables are simulated. The Hatirjheel water taxi and river launches have no transit mode in the shared game, so ferries are not exported. The lake and rivers appear on the map texture.
+- Transit is Dhaka Metro Rail Line 6 (Uttara North to Motijheel), taken from its route relation. The `elevated` list holds its viaduct ways. MRT Line 5 is skipped because it is mapped under construction. Timetables are simulated. The lake and rivers appear on the map texture. Ferries are not in `world.json.gz`; the boats have their own pack, described under Water transit below.
 - Parliament House (way 24448328) and Bashundhara City (way 24448713) are drawn by the landmark models in [landmarks.js](../deck/landmarks.js). Their outlines are left out of the regional buildings and roof texture. Any other box that a landmark footprint touches is also dropped. The landmark names, outlines and footprints are read through [sites.mjs](sites.mjs).
+
+## Water transit
+
+[water-routes.js](../deck/water-routes.js) holds Dhaka's boat services, collected from the same Geofabrik extract by [water/collect.py](../water/collect.py). It is © OpenStreetMap contributors, licensed under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/), like the rest of this pack, and the same attribution applies.
+
+- Routes are `route=ferry` ways, pinned by id: the Hatirjheel water taxi (ways 604886517 and 1260771418 from FDC through Police Plaza to Gulshan Lake, and way 604883278 from Police Plaza to Rampura), the Buriganga launch from Babu Bazar past Sadarghat to Lalkuthi (ways 661285938, 332502218 and 991040943), the Zinzira crossing (ways 859921889 and 859921891) and, as scenery only, the Dhaka–Chandpur launch way 332502218 as far as the regional boundary. Joining ways into lines, and running each line out and back, is the game's choice. Timetables, fleets and speeds are simulated.
+- Jetties are the mapped `amenity=ferry_terminal` features. Bengali names come from `name` or `name:bn`. "বাবুবাজার ঘাট" and "জিনজিরা ফেরিঘাট" are editorial spellings for terminals mapped with an English name only. When a route passes a terminal out in the stream, the collector adds a berthing call to the nearest bank, 9 m off the mapped shore. A terminal mapped as a building berths at its waterside corner.
+- Water areas are the mapped `natural=water` or `waterway=riverbank` polygons that the routes cross (Hatirjheel Lake, Gulshan-Badda Lake and the Buriganga), clipped to 300 m around the routes. Every route sample must fall inside them, except within 70 m of a berth.
+- Each jetty's landing is the kerb of the nearest dry surface street in `world.json.gz`, faced along the street with the jetty on the left, as Dhaka drives.
+- The boats, pontoons and gangways are original models in [boats.js](../deck/boats.js), built from primitives. No vessel livery, logo or photograph is used.
+
+```sh
+uv run scene/dhaka/water/collect.py "$cache/bangladesh.osm.pbf" "$cache"  # deck/water-routes.js, about 40 seconds
+bun test scene/dhaka/water.test.mjs
+```
 
 ## Rebuilding
 
