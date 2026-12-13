@@ -25,6 +25,10 @@ function replace(text, find, value) {
   return text.replace(find, value);
 }
 
+// The finely simplified core in survey metres (south, east); other cities keep the shared one.
+// Dhaka's covers Gulshan 1 and 2, Banani Road 11 and Gulshan Lake.
+const cores = { dhaka: "box(-1800, -1300, 700, 1100)" };
+
 if (phase === "geometry") {
   const district = replace(
     await read("scene/district.py"),
@@ -35,7 +39,7 @@ ROOT = SOURCE.parent
 data = json.loads((SOURCE / "survey.json").read_text())
 features = {}
 area = box(*data["bounds"])
-core = box(-1250, -3200, 1100, 1600)
+core = ${cores[city] ?? "box(-1250, -3200, 1100, 1600)"}
 extent = area.buffer(95, join_style="mitre")
 landmarks = set()
 
