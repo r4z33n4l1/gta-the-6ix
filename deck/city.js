@@ -875,6 +875,8 @@ function mount(world) {
       scene, district, renderer, crowdActivity(activity.sites), footways,
       streetClearance(district, { parking, radius: 0.28 }),
     );
+    // a city may add its own crowd around the shared walkers.
+    walkers = place.createCrowd?.(walkers, { scene, district, footways, view }) ?? walkers;
     transit = cityTransit(view, scene, renderer, cars, district, transitAssets, {
       signal,
       focus,

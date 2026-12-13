@@ -11,8 +11,12 @@ export const street = {
   focus: { x: 0, z: 0 },
   // bus stops on the main roads: { x, z, dx, dz } with (dx, dz) along the kerb.
   stops: [],
-  // people on the carriageway this frame, for traffic to yield to.
+  // people crossing mid-block this frame, for traffic to yield to.
   crossers: [],
+  // the evening rush: the hour's traffic activity, as traffic-flow.js reads it.
+  demand: 1,
+  // whether it is raining, from the weather panel.
+  rain: false,
 };
 
 // the main roads are the divided avenues, multi-lane one-way carriageways and

@@ -227,6 +227,31 @@ body:has(a[href^="/__dev/open"]) .road-view .dhaka-credit {
   color: #3b2a08;
   border-color: #3b2a0852;
 }
+/* street density: three segments under the pause actions. */
+:root .game-pause .pause-density {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+:root .game-pause .pause-density legend {
+  padding: 0 0 6px 4px;
+  color: var(--dhaka-muted);
+  font-size: 13px;
+  font-weight: 590;
+}
+:root .game-pause .pause-density button {
+  justify-content: center;
+  height: 40px;
+  padding: 0 8px;
+}
+:root .game-pause .pause-density button[aria-pressed="true"] {
+  background: var(--dhaka-marigold);
+  color: #1d1406;
+}
 
 /* regional atlas */
 :root .road-view .journey-dock,
