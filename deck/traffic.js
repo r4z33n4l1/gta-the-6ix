@@ -247,7 +247,8 @@ const crossover = [0xc12a30, 0x9aacbc, 0x272a30, 0xecdfba, 0x1b4263, 0xa2221d].m
 
 export function createTraffic(scene, district, cars, trafficData, services) {
   let fleet = [];
-  const streetCapacity = place.createFleet ? 48 : 32;
+  // a city with its own fleet may ask for a denser street, sized once here.
+  const streetCapacity = place.streetCapacity ?? (place.createFleet ? 48 : 32);
   const elevatedCapacity = place.key === "toronto-drive" ? 32 : 0;
   const expressway = elevatedCapacity && gardinerFlow(elevatedCapacity);
   const capacity = streetCapacity + elevatedCapacity;
@@ -321,6 +322,7 @@ export function createTraffic(scene, district, cars, trafficData, services) {
   function update(pose, dt, flight, hour, people, trams, closedRoad, camera) {
     seconds += dt;
     const streets = closedRoad ? [] : flow.update(pose, dt, flight, hour, people, trams);
+    custom?.observe?.(streets, dt, flight || pose);
     if (dt > 0)
       transfer(
         flight || pose.spectating || pose.replay ? null : pose,

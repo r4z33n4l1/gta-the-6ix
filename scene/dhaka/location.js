@@ -4,6 +4,8 @@ import { citySigns } from "./signs.js";
 import { createFleet } from "./fleet.js";
 import { addLandmarks } from "./landmarks.js";
 import { drawNumberPlate } from "./number-plate.js";
+import { MAX, trafficTarget } from "./density.js";
+import { street } from "./street.js";
 
 export const place = {
   ...courses,
@@ -45,6 +47,13 @@ export const place = {
   setupHud,
   addLandmarks,
   createFleet,
+  // street vehicles are sized for the busiest density; the setting and the
+  // hour pick how many of them are on the road.
+  streetCapacity: MAX.vehicles,
+  trafficTarget(capacity, demand) {
+    street.demand = demand;
+    return trafficTarget(capacity, demand);
+  },
   drawNumberPlate,
   banner(ctx, width, height) {
     ctx.fillStyle = "#005848";
