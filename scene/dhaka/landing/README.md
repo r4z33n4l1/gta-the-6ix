@@ -30,3 +30,7 @@ The sunset skyline, bus, CNG auto-rickshaw, pedal rickshaw, route diagram, distr
 The page credits the original open-source game by Rami Maalouf (MIT) and © OpenStreetMap contributors under the Open Database License 1.0, which will cover the Dhaka map data. See [NOTICES.md](../../../NOTICES.md).
 
 Everything on the page beyond the credits describes planned features: the Gulshan 1 Circle to Banani Road 11 drive, the atlas destinations (Hatirjheel, Tejgaon, Dhanmondi, Old Dhaka), monsoon weather, Bangla signs, buses, CNGs and pedal rickshaws. Update the copy as each one ships.
+
+## Hosted version
+
+The `<!-- hosted:status -->`, `hosted:actions`, `hosted:run` and `hosted:credits` comments mark the regions that the public site replaces. That site has a Play link to `/play/`, the trailer, a controls summary and full credits. See [`../site/README.md`](../site/README.md). Keep each marker exactly once when editing this page. `bun test scene/dhaka/site` fails if one goes missing.
