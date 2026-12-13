@@ -139,6 +139,11 @@
   @keyframes shimmer { from { opacity: .45; } to { opacity: .9; } }
   @media (prefers-reduced-motion: reduce) {
     .drive, .wheel, .kite, .birds, .shimmer, .rain line { animation: none !important; }
+    .drive.bus { transform: translateX(650px); }
+    .drive.cng { transform: translateX(1170px); }
+    .drive.rick { transform: translateX(355px); }
+    .drive.rick2 { transform: translateX(1400px); }
+    .drive.back { transform: translateX(145px); }
     html { scroll-behavior: auto; }
   }
 
@@ -412,7 +417,7 @@
         <rect x="954" y="590" width="10" height="70" fill="#163130"/>
         <rect x="1110" y="590" width="10" height="70" fill="#163130"/>
         <rect x="934" y="520" width="206" height="76" rx="4" fill="#0b3a40" stroke="#f2a516" stroke-width="3"/>
-        <text x="1037" y="566" text-anchor="middle" font-size="34" font-weight="700" fill="#f4ead5" lang="bn" font-family="Kohinoor Bangla, Bangla Sangam MN, Noto Sans Bengali, sans-serif">স্বাগতম ঢাকা</text>
+        <text x="1037" y="566" text-anchor="middle" font-size="28" font-weight="700" fill="#f4ead5" lang="bn" font-family="Kohinoor Bangla, Bangla Sangam MN, Noto Sans Bengali, sans-serif">ঢাকায় স্বাগতম</text>
         <text x="1037" y="588" text-anchor="middle" font-size="11" letter-spacing="3" fill="#f2a516" font-family="Avenir Next, system-ui, sans-serif">WELCOME TO DHAKA</text>
       </g>
 
@@ -476,7 +481,7 @@
   <div class="hero-copy">
     <p class="eyebrow">A fan-built city edition</p>
     <h1><span class="gta">GTA:</span><span class="city">The Dhaka <span class="bn" lang="bn">ঢাকা</span></span></h1>
-    <p class="lede">Golden hour over Gulshan. Buses lean into the circle, a green CNG threads the gap and a painted rickshaw takes its time. A drivable Dhaka is coming together, one street at a time.</p>
+    <p class="lede">Catch the last light over Gulshan Lake. Take the wheel at Gulshan 1 Circle and follow the evening traffic to Banani Road 11.</p>
     <div class="actions">
       <a class="btn btn-play" href="/play/">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 3 L17 10 L5 17 Z" fill="currentColor"/></svg>
@@ -484,7 +489,7 @@
       </a>
       <a class="btn btn-ghost" href="#run">Run it on your Mac</a>
     </div>
-    <p class="local-note">Play opens your local build at 127.0.0.1:8815</p>
+    <p class="local-note">Private preview · 127.0.0.1:8815</p>
   </div>
 </header>
 
@@ -494,16 +499,16 @@
       <div>
         <p class="kicker">The first drive</p>
         <h2 id="route-title">Gulshan 1 Circle to Banani Road 11<span class="bn" lang="bn">গুলশান ১ থেকে বনানী রোড ১১</span></h2>
-        <p class="intro">The opening district is planned around one short, busy run: start at the roundabout, merge with the evening traffic and find your way into Banani's side streets.</p>
+        <p class="intro">Start at the roundabout, merge into traffic and find your way through Banani’s side streets.</p>
         <ol class="legs">
           <li><i>01</i><div><b>Start at Gulshan 1 Circle</b><span>Spawn at the roundabout among buses, CNGs and rickshaws.</span></div></li>
-          <li><i>02</i><div><b>Follow the route</b><span>A teal line guides you through the turns, as in the other editions.</span></div></li>
+          <li><i>02</i><div><b>Follow the route</b><span>A teal line guides you through the turns, all the way to Road 11.</span></div></li>
           <li><i>03</i><div><b>Arrive at Banani Road 11</b><span>Park, step out and walk the block.</span></div></li>
         </ol>
       </div>
       <figure class="route-card" style="margin:0">
         <svg viewBox="0 0 640 480" role="img" aria-labelledby="route-svg-title">
-          <title id="route-svg-title">Stylized planned route from Gulshan 1 Circle to Banani Road 11, not to scale</title>
+          <title id="route-svg-title">Illustrated route from Gulshan 1 Circle to Banani Road 11, not to scale</title>
           <defs>
             <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0 H0 V32" fill="none" stroke="rgba(244,234,213,.06)"/></pattern>
           </defs>
@@ -536,7 +541,7 @@
     <div class="wrap">
       <p class="kicker">Regional atlas</p>
       <h2 id="atlas-title">Beyond the circle<span class="bn" lang="bn">শহরজুড়ে</span></h2>
-      <p class="intro">Press <b>O</b> for the atlas and route across the city. These destinations are on the plan for the Dhaka edition.</p>
+      <p class="intro">Press <b>O</b> for the atlas and route across the city. Pick a destination to see directions or jump to a nearby road.</p>
       <div class="places">
         <article class="place">
           <svg viewBox="0 0 300 180" aria-hidden="true" preserveAspectRatio="xMidYMid slice">
@@ -594,7 +599,7 @@
     <div class="wrap">
       <p class="kicker">Street life</p>
       <h2 id="life-title">Every lane has its own rhythm<span class="bn" lang="bn">রাস্তার ছন্দ</span></h2>
-      <p class="intro">The plan for the Dhaka edition. None of this is finished yet; each piece lands as it is built and tested.</p>
+      <p class="intro">Keep left and listen for horns. To change the weather, open the clock and choose Monsoon.</p>
       <div class="life-grid">
         <article class="tile wide">
           <svg viewBox="0 0 560 200" aria-hidden="true">
