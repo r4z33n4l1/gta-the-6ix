@@ -21,7 +21,12 @@ for flag in "$@"; do
     *) echo "unknown option: $flag" >&2; exit 1 ;;
   esac
 done
-if [[ -f /Volumes/Exact/env.sh ]]; then
+if [[ "$city" == dhaka ]]; then
+  export EXACT_FEEDBACK=0
+  if [[ -z "${EXACT:-}" && -d "$PWD/../expo-exact" ]]; then export EXACT="$PWD/../expo-exact"; fi
+  if [[ -x "$HOME/.cargo/bin/rustup" ]]; then export PATH="$HOME/.cargo/bin:$PATH"; fi
+  if [[ -z "${BUN:-}" && -x "$HOME/.bun-1.4.2/bin/bun" ]]; then export PATH="$HOME/.bun-1.4.2/bin:$PATH"; fi
+elif [[ -f /Volumes/Exact/env.sh ]]; then
   source /Volumes/Exact/env.sh
   export EXACT="$EXACT2" UV_CACHE_DIR=/Volumes/Exact/cache/uv
 fi
@@ -31,16 +36,9 @@ export CARGO_INCREMENTAL=0
 dir="$DRIVE_BUILDS/$city-drive"
 site="$dir/target/web-dist"
 # dhaka is served on loopback only, without the phone relay or live air traffic.
-services=yes
-if [[ "$city" == dhaka ]]; then services=no; fi
-if [[ "$services" == yes ]]; then
+if [[ "$city" != dhaka ]]; then
   source scene/phone-launch.sh
   source scene/air-launch.sh
-else
-  phone_build_current() { true; }
-  start_phone() { :; }
-  start_air() { :; }
-  wait_for_services() { :; }
 fi
 for path in "$dir" "$dir/target" "$site" "$dir/deck" "$dir/.shells"; do
   if [[ -L "$path" ]]; then
@@ -48,7 +46,9 @@ for path in "$dir" "$dir/target" "$site" "$dir/deck" "$dir/.shells"; do
     exit 1
   fi
 done
-if [[ "$build" == auto && -f "$site/index.html" ]] && { [[ ! -f "$site/deck/world.json.gz" ]] || ! phone_build_current "$site"; }; then build=code; fi
+if [[ "$build" == auto && -f "$site/index.html" ]]; then
+  if [[ ! -f "$site/deck/world.json.gz" ]] || { [[ "$city" != dhaka ]] && ! phone_build_current "$site"; }; then build=code; fi
+fi
 if [[ "$build" != auto || ! -f "$site/index.html" || ! -f "$site/deck/bremner.glb" ]]; then
   if [[ "$build" != code || ! -f "$dir/deck/footways.json" || ! -f "$dir/deck/bremner.glb" ]]; then
     bun scene/editions/stage.mjs "$city" geometry
@@ -63,8 +63,10 @@ bun -e '
   if (app.id !== "com.exact." + city + "-drive") throw Error("Unexpected city in " + path);
 ' "$site/exact.json" "$city"
 if [[ "$launch" == build ]]; then exit 0; fi
-start_phone
-start_air
+if [[ "$city" != dhaka ]]; then
+  start_phone
+  start_air
+fi
 cd "$dir"
 url="http://127.0.0.1:$port/"
 ready() {
@@ -73,7 +75,7 @@ ready() {
 if ready; then
   echo "Already running at $url"
   if [[ "$launch" == yes ]]; then open "$url"; fi
-  wait_for_services
+  if [[ "$city" != dhaka ]]; then wait_for_services; fi
   exit 0
 fi
 if [[ "$launch" == yes ]]; then

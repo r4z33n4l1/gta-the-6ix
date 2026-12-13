@@ -91,10 +91,10 @@ export async function stageGame(repo, root, city) {
     if (staged.test(name)) await copy(source("deck/" + name), "deck/" + name);
     if (name.endsWith(".bin")) await copy(source("deck/" + name), "logic/src/" + name);
   }
-  if (dhaka && !extras.includes("dhaka.css")) console.warn("scene/dhaka/deck/dhaka.css is missing; the page links it");
+  if (dhaka) assert.ok(extras.includes("dhaka.css"), "Missing Dhaka stylesheet");
   await copy(join(import.meta.dir, "../lebanon/terrain.js"), "deck/terrain.js");
   const credits = [
-    join(import.meta.dir, "activity/README.md"),
+    ...(dhaka ? [] : [join(import.meta.dir, "activity/README.md")]),
     source(city === "nyc" ? "README.md" : "README-sources.md"),
     source(city === "nyc" ? "region/README.md" : "region/README-sources.md"),
   ];
@@ -123,8 +123,7 @@ export async function stageGame(repo, root, city) {
   await geography(city, root, source, place);
   await $`bun scene/airspace.mjs --regional`.cwd(root);
   if (dhaka) {
-    const { problems, branding } = await auditDhaka(root, new Set(extras.filter((name) => name.endsWith(".woff2"))));
+    const { problems } = await auditDhaka(root, new Set(extras.filter((name) => name.endsWith(".woff2"))));
     if (problems.length) throw Error("Dhaka build holds assets it must not ship:\n" + problems.join("\n"));
-    if (branding.length) console.warn("Shared scripts with Toronto branding, replaced at runtime: " + branding.join(", "));
   }
 }

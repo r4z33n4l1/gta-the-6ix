@@ -1,6 +1,6 @@
 // dhaka ships only shared code plus independently licensed cc0 media. the
 // project's standalone art, audio, video and branding never enter its build.
-import { copyFile, mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 
 export const DHAKA = { key: "dhaka-drive", title: "GTA: The Dhaka", port: 8815, id: "com.exact.dhaka-drive" };
@@ -57,6 +57,12 @@ export async function stageDhakaMedia(repo, root) {
     for (const name of await readdir(deck(dir)))
       if (isPolyHaven(name)) await copyFile(deck(dir + "/" + name), out(dir + "/" + name));
   await writeFile(out("vehicle-credits.txt"), CREDITS);
+  await copyFile(join(repo, "LICENSE"), out("software-license.txt"));
+  // The standalone page normally redirects via port 8816. Inside the game
+  // its play button returns directly to this same build, even in a CI run.
+  const page = await Bun.file(join(repo, "scene/dhaka/landing/index.html")).text();
+  await mkdir(out("landing"), { recursive: true });
+  await writeFile(out("landing/index.html"), page.replace('href="/play/"', 'href="../../"'));
 }
 
 async function* walk(dir) {
@@ -68,14 +74,13 @@ async function* walk(dir) {
 }
 
 const MEDIA = /\.(mp3|m4a|ogg|wav|aac|flac|mp4|webm|mov|m4v|gif|png|jpe?g|webp|svg|avif|hdr|exr|ktx2|glb|gltf|woff2?|ttf|otf)$/i;
-const BRAND = /6ix|maalouf/i;
+const BRAND = /6ix/i;
 
 // list everything in the staged deck that is not code, data or allowed media.
 // cityMedia holds files the city's own deck supplies, which it licenses itself.
 export async function auditDhaka(root, cityMedia = new Set()) {
   const deck = join(root, "deck");
   const problems = [];
-  const branding = [];
   for await (const path of walk(deck)) {
     const name = relative(deck, path);
     const base = name.split("/").at(-1);
@@ -89,11 +94,9 @@ export async function auditDhaka(root, cityMedia = new Set()) {
       const generated = ["world.webp", "bremner.glb"].includes(name);
       if (!generated && !CARS.includes(name) && !cityMedia.has(name)) problems.push(name + ": unlisted media");
     }
-    // credits and styles are shipped as written. shared scripts are replaced at runtime by the game code.
-    if (/\.(txt|css|html)$/.test(name) && BRAND.test(await Bun.file(path).text()))
+    // Attribution to the software author is required, separate from game branding.
+    if (/\.(js|txt|css|html)$/.test(name) && BRAND.test(await Bun.file(path).text()))
       problems.push(name + ": project branding");
-    else if (name.endsWith(".js") && (await stat(path)).size < 8e6 && BRAND.test(await Bun.file(path).text()))
-      branding.push(name);
   }
-  return { problems, branding };
+  return { problems };
 }
