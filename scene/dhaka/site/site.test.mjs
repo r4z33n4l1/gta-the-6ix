@@ -1,0 +1,222 @@
+import { afterAll, describe, expect, test } from "bun:test";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { CONTROLS, HOSTED_CSP, MEDIA, hostedLanding } from "./landing.mjs";
+import { auditSite, KNOWN_HOSTS, REPO, routed, stage } from "./stage.mjs";
+import { createWorker } from "./serve.js";
+
+const here = import.meta.dir;
+const local = await Bun.file(join(REPO, "scene/dhaka/landing/index.html")).text();
+const scratch = await mkdtemp(join(tmpdir(), "dhaka-site-"));
+afterAll(() => rm(scratch, { recursive: true, force: true }));
+
+const fetchedRefs = (html) =>
+  [...html.matchAll(/\b(?:src|poster|srcset)\s*=\s*"([^"]*)"/g)].map((m) => m[1]);
+
+describe("hosted landing page", () => {
+  const page = hostedLanding(local);
+
+  test("the local page marks each hosted region exactly once", () => {
+    for (const name of ["status", "actions", "run", "credits"]) {
+      expect(local.split(`<!-- hosted:${name} -->`)).toHaveLength(2);
+      expect(local.split(`<!-- /hosted:${name} -->`)).toHaveLength(2);
+    }
+  });
+
+  test("Play opens the hosted game, with no loopback address anywhere", () => {
+    expect(page).toContain('<a class="btn btn-play" href="/play/">');
+    expect(page).not.toMatch(/127\.0\.0\.1|localhost|8815|8816|serve\.mjs|play-city/);
+    expect(page).not.toContain("hosted:");
+  });
+
+  test("credits the original game, OpenStreetMap and the fonts, and says it is unofficial", () => {
+    expect(page).toContain("Rami Maalouf, released under the MIT License");
+    expect(page).toContain("© OpenStreetMap contributors");
+    expect(page).toContain("Open Database License (ODbL) 1.0");
+    expect(page).toContain("SIL Open Font License");
+    expect(page).toContain("Unofficial fan project. Not affiliated with");
+  });
+
+  test("summarises the controls", () => {
+    for (const [key, action] of CONTROLS) expect(page).toContain(`<kbd>${key}</kbd><span>${action}</span>`);
+  });
+
+  test("loads only same-origin media, fonts and inline styles", () => {
+    expect(page).toContain(`content="${HOSTED_CSP}"`);
+    expect(page).not.toMatch(/<script|<iframe|@import|<link rel="(?:stylesheet|preconnect|preload)"/i);
+    const refs = fetchedRefs(page);
+    expect(refs).toEqual(expect.arrayContaining([MEDIA.loop, MEDIA.poster, MEDIA.trailer]));
+    for (const ref of refs) expect(ref).toMatch(/^(?:\/[\w./-]+|data:)/);
+    for (const [, url] of page.matchAll(/url\(\s*["']?([^"')]+)/g)) expect(url).toMatch(/^(?:\/deck\/dhaka-bangla-\d+\.woff2|#|data:)/);
+  });
+
+  test("hides the hero loop for reduced motion and keeps the original art", () => {
+    expect(page).toMatch(/prefers-reduced-motion: reduce\) \{ \.scene video \{ display: none; \}/);
+    expect(page).not.toMatch(/6ix|playthe6ix|launch\/public|CN Tower|Toronto/i);
+  });
+
+  test("without a trailer there is no video", () => {
+    const bare = hostedLanding(local, { trailer: false });
+    expect(bare).not.toMatch(/<video|\/media\//);
+    expect(bare).toContain('href="/play/"');
+  });
+
+  test("refuses a landing page that lost a region", () => {
+    expect(() => hostedLanding(local.replace("<!-- hosted:run -->", ""))).toThrow(/hosted:run/);
+  });
+});
+
+describe("worker config", () => {
+  const text = Bun.file(join(here, "wrangler.jsonc")).text();
+  test("is a public workers.dev site with no routes, bindings beyond assets, or telemetry", async () => {
+    const config = JSON.parse((await text).replace(/^\s*\/\/.*$/gm, ""));
+    expect(config.name).toBe("gta-the-dhaka");
+    expect(config.workers_dev).toBe(true);
+    expect(config.observability).toEqual({ enabled: false });
+    for (const key of ["routes", "route", "d1_databases", "durable_objects", "kv_namespaces", "r2_buckets", "vars", "send_email", "ratelimits"]) {
+      expect(config[key]).toBeUndefined();
+    }
+    expect(config.assets.directory).toBe("./.build/assets");
+    expect(config.assets.run_worker_first).toEqual(["/media/*", "/deck/bremner.glb", "/_parts/*"]);
+  });
+
+  test("routes only chunked media to the Worker", () => {
+    for (const path of ["/media/trailer.mp4", "/deck/bremner.glb", "/_parts/a.bin"]) expect(routed(path)).toBe(true);
+    for (const path of ["/", "/play/", "/app.wasm", "/deck/bremner.glb.x", "/deck/city.js"]) expect(routed(path)).toBe(false);
+  });
+});
+
+describe("worker", () => {
+  const bytes = new Uint8Array(10).map((_, i) => i);
+  const parts = { "/_parts/a.bin": bytes.slice(0, 4), "/_parts/b.bin": bytes.slice(4, 8), "/_parts/c.bin": bytes.slice(8) };
+  const assets = {
+    async fetch(request) {
+      const { pathname } = new URL(request.url);
+      if (parts[pathname]) return new Response(parts[pathname]);
+      return new Response("asset " + pathname);
+    },
+  };
+  const media = { "/media/trailer.mp4": { type: "video/mp4", size: 10, etag: '"x"', partSize: 4, parts: Object.keys(parts) } };
+  const worker = createWorker(media);
+  const get = (path, headers) => worker.fetch(new Request("https://gta-the-dhaka.example.workers.dev" + path, { headers }), { ASSETS: assets });
+
+  test("serves chunked media whole and by range", async () => {
+    const whole = await get("/media/trailer.mp4");
+    expect(whole.status).toBe(200);
+    expect(whole.headers.get("content-type")).toBe("video/mp4");
+    expect(whole.headers.get("cache-control")).toContain("public");
+    expect([...new Uint8Array(await whole.arrayBuffer())]).toEqual([...bytes]);
+    const part = await get("/media/trailer.mp4", { Range: "bytes=3-8" });
+    expect(part.status).toBe(206);
+    expect(part.headers.get("content-range")).toBe("bytes 3-8/10");
+    expect([...new Uint8Array(await part.arrayBuffer())]).toEqual([3, 4, 5, 6, 7, 8]);
+  });
+
+  test("hides the parts and passes everything else to the assets", async () => {
+    expect((await get("/_parts/a.bin")).status).toBe(404);
+    expect((await get("/media/%2e%2e%2fexact.json")).status).toBe(404);
+    expect(await (await get("/media/other.mp4")).text()).toBe("asset /media/other.mp4");
+  });
+});
+
+async function fakeGame(root, extra = {}) {
+  const files = {
+    "exact.json": JSON.stringify({ app: { id: "com.exact.dhaka-drive" } }),
+    "index.html": '<!doctype html><base href="/"><script type="module" src="./glue.js"></script>',
+    "glue.js": "export const x = 1;",
+    "app.wasm": "wasm",
+    "bake.json": "{}",
+    ".exact-build.json": "{}",
+    "deck/city.js": 'fetch("https://api.open-meteo.com/v1/forecast")',
+    "deck/landing/index.html": '<a href="../../">Play</a>',
+    "deck/dhaka-bangla-600.woff2": "font",
+    "deck/map-sources.txt": "© OpenStreetMap contributors https://download.geofabrik.de/",
+    ...extra,
+  };
+  for (const [name, body] of Object.entries(files)) {
+    await mkdir(dirname(join(root, name)), { recursive: true });
+    await writeFile(join(root, name), body);
+  }
+  // over the 20 MB part size, so the stage must chunk it behind the Worker.
+  await writeFile(join(root, "deck/bremner.glb"), new Uint8Array(21 * 1024 * 1024).fill(7));
+}
+
+async function fakeMedia(dir) {
+  await mkdir(dir, { recursive: true });
+  for (const name of ["trailer.mp4", "hero-loop.mp4", "poster.jpg"]) await writeFile(join(dir, name), "media " + name);
+}
+
+describe("stage", () => {
+  test("assembles the landing, the game under /play/ and chunked media", async () => {
+    const game = join(scratch, "game");
+    const media = join(scratch, "media");
+    const build = join(scratch, "build");
+    await fakeGame(game);
+    await fakeMedia(media);
+    const { assets, media: chunked, before } = await stage({ game, media, build, log: () => {} });
+    const read = (name) => Bun.file(join(assets, name));
+    expect(await read("play/index.html").text()).toContain('<base href="/">');
+    expect(await read("index.html").text()).toContain('href="/play/"');
+    expect(await read("deck/landing/index.html").text()).toBe(await read("index.html").text());
+    expect(await read("_headers").text()).toContain("X-Content-Type-Options: nosniff");
+    for (const name of ["bake.json", ".exact-build.json", "deck/bremner.glb", "media/trailer.mp4"]) expect(await read(name).exists()).toBe(false);
+    expect(Object.keys(chunked).sort()).toEqual(["/deck/bremner.glb", "/media/hero-loop.mp4", "/media/trailer.mp4"]);
+    expect(chunked["/deck/bremner.glb"].parts).toHaveLength(2);
+    expect((await readdir(join(assets, "_parts"))).length).toBeGreaterThan(2);
+    expect(await read("media/poster.jpg").exists()).toBe(true);
+    expect(await Bun.file(join(build, "media.json")).json()).toEqual(chunked);
+    expect(before.groups["trailer media"].files).toBe(3);
+  });
+
+  test("refuses a build that is not Dhaka, or a missing trailer", async () => {
+    const other = join(scratch, "other");
+    await fakeGame(other, { "exact.json": JSON.stringify({ app: { id: "com.exact.toronto-drive" } }) });
+    await expect(stage({ game: other, build: join(scratch, "b2"), log: () => {} })).rejects.toThrow(/not a Dhaka web build/);
+    const game = join(scratch, "game2");
+    await fakeGame(game);
+    await expect(stage({ game, media: join(scratch, "none"), build: join(scratch, "b3"), log: () => {} })).rejects.toThrow(/trailer\.mjs/);
+    const { assets, media } = await stage({ game, trailer: false, build: join(scratch, "b4"), log: () => {} });
+    expect(await auditSite(assets, { trailer: false, chunked: media })).toEqual([]);
+  });
+
+  test("the audit names upstream branding, media, loopback pages and unknown hosts", async () => {
+    const game = join(scratch, "bad");
+    await fakeGame(game, {
+      "deck/radio/track.mp3": "x",
+      "deck/hud.js": "const brand = 'the " + "6" + "ix';",
+      "intro.mp4": "x",
+      "deck/tracker.js": 'fetch("https://tracker.example.com/beacon")',
+    });
+    await fakeMedia(join(game, "media"));
+    const problems = await auditSite(game);
+    const text = problems.join("\n");
+    expect(text).toContain("radio/track.mp3: toronto audio");
+    expect(text).toContain("deck/hud.js: project branding");
+    expect(text).toContain("intro.mp4: media outside deck/ and media/");
+    expect(text).toContain("unreviewed external host tracker.example.com");
+    expect(text).toContain("index.html: missing");
+    expect(KNOWN_HOSTS.has("tracker.example.com")).toBe(false);
+  });
+
+  test("the audit rejects a hosted page with loopback links or no credits", async () => {
+    const root = join(scratch, "pages");
+    await fakeGame(root);
+    await mkdir(join(root, "play"), { recursive: true });
+    await writeFile(join(root, "play/index.html"), '<base href="/">');
+    const page = hostedLanding(local, { trailer: false });
+    await writeFile(join(root, "index.html"), page.replace('href="/play/"', 'href="http://127.0.0.1:8815/"'));
+    await writeFile(join(root, "deck/landing/index.html"), page.replaceAll("© OpenStreetMap contributors", "OSM"));
+    const problems = (await auditSite(root, { trailer: false })).join("\n");
+    expect(problems).toContain("index.html: loopback address in a hosted page");
+    expect(problems).toContain("index.html: Play does not open /play/");
+    expect(problems).toContain("deck/landing/index.html: missing the OpenStreetMap credit");
+  });
+});
+
+const built = process.env.DHAKA_WEB_DIST;
+test.skipIf(!built)("the real Dhaka build stages and passes the audit", async () => {
+  const { after, media } = await stage({ game: built, trailer: false, build: join(scratch, "real"), log: () => {} });
+  expect(Object.keys(media)).toContain("/deck/bremner.glb");
+  expect(after.files).toBeLessThan(20000);
+}, 120000);

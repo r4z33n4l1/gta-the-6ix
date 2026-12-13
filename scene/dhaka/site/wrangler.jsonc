@@ -1,0 +1,20 @@
+// GTA: The Dhaka, a public static site on workers.dev. Separate from hosting/,
+// which is the Toronto Worker with sign-in, D1 and rooms: nothing here is shared
+// with it except the byte-range media handler. Stage first (see README.md).
+{
+  "$schema": "https://unpkg.com/wrangler@4.37.1/config-schema.json",
+  "name": "gta-the-dhaka",
+  "main": "worker.js",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "assets": {
+    "directory": "./.build/assets",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none",
+    // only chunked media runs the Worker; every other file is a plain static asset.
+    "run_worker_first": ["/media/*", "/deck/bremner.glb", "/_parts/*"]
+  }
+}
