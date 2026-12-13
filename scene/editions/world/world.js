@@ -83,7 +83,10 @@ export async function loadWorld(signal) {
       schedule();
     };
     const drawBase = createMapLayer(data, roads, terrain.image);
-    const pickRoad = (p) => (roads.gap(p.x, p.z) < 0 ? context.localArrival(p) : pinArrival(data, roads, p));
+    // dhaka keeps left. every other regional city keeps right.
+    const keep = place.key === "dhaka-drive" ? -1 : 1;
+    const pickRoad = (p) =>
+      roads.gap(p.x, p.z) < 0 ? context.localArrival(p) : pinArrival(data, roads, p, keep);
     const options = {
       drawBase,
       pickRoad,
@@ -93,7 +96,7 @@ export async function loadWorld(signal) {
       travel,
       nearest: roads.nearest,
       cityKey: place.key,
-      arrival: (p) => highways?.arrival?.(p) ?? driveArrival(data, roads, p),
+      arrival: (p) => highways?.arrival?.(p) ?? driveArrival(data, roads, p, keep),
       image: terrain.image,
       onRoute: landscape.onRoute,
     };

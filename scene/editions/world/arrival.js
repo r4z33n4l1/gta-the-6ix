@@ -129,7 +129,8 @@ function straight(outgoing, edge, x, z) {
   return along;
 }
 
-export function driveArrival(data, index, place) {
+// keep is 1 for right-hand traffic and -1 where cars keep left, as in dhaka.
+export function driveArrival(data, index, place, keep = 1) {
   const { outgoing, blocks } = nearby(data, index, place);
   let best = Infinity,
     result = place;
@@ -138,7 +139,8 @@ export function driveArrival(data, index, place) {
       const { r, k, name, layer, width, dx, dz, length, one } = edge;
       if (length < 4) continue;
       const projection = (place.x - edge.x) * dx + (place.z - edge.z) * dz;
-      const lane = one && width < 6.6 ? 0 : Math.min(2.25, width * 0.25, width / 2 - halfCar - 0.05);
+      const lane =
+        (one && width < 6.6 ? 0 : Math.min(2.25, width * 0.25, width / 2 - halfCar - 0.05)) * keep;
       const nearest = Math.max(3, Math.min(length - 0.5, projection));
       // move back along the same street if its nearest point is near the end.
       for (let s = nearest; ; s = Math.max(3, s - 5)) {
@@ -179,7 +181,7 @@ export function driveArrival(data, index, place) {
 
 // a dropped pin selects a particular piece of road, even on a tight curve.
 // adjust along that segment for bumper clearance, never across to another road.
-export function pinArrival(data, index, point) {
+export function pinArrival(data, index, point, keep = 1) {
   if (!Number.isFinite(point.x) || !Number.isFinite(point.z)) return null;
   const road = index.nearest(point.x, point.z);
   if (!road || !Number.isFinite(road.distance) || road.distance > 120) return null;
@@ -191,7 +193,7 @@ export function pinArrival(data, index, point) {
   if (!(length > 0) || width < 2 * halfCar) return null;
   const { blocks } = nearby(data, index, road, true);
   const lane = one && width < 6.6 ? 0 : Math.min(2.25, width * 0.25, width / 2 - halfCar);
-  const lanes = lane === 0 ? [0] : one ? [lane, -lane, 0] : [lane, 0];
+  const lanes = lane === 0 ? [0] : one ? [lane, -lane, 0] : [lane * keep, 0];
   let best = Infinity,
     result = null;
   for (const sign of one ? [1] : [1, -1]) {

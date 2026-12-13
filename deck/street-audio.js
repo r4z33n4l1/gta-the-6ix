@@ -1,6 +1,11 @@
+import { place } from "./location.js";
+import { synthStreet } from "./street-synth.js";
+
 // short local recordings share the effects bus. decode at their native rate
 // to keep the three buffers together below 12 mb on a 48 khz phone.
+// dhaka never fetches these toronto recordings: its street is synthesized live.
 export function streetAudio(context, output, signal) {
+  if (place.key === "dhaka-drive") return synthStreet(context, output);
   const filter = context.createBiquadFilter();
   filter.type = "lowpass";
   filter.Q.value = -3;

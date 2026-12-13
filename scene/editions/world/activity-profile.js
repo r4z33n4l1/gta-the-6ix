@@ -45,6 +45,15 @@ const profiles = {
     walking: [0.61, 0.43, 0.31, 0.24, 0.2, 0.28, 0.48, 0.69, 0.78, 0.75, 0.69, 0.61,
               0.56, 0.49, 0.46, 0.5, 0.59, 0.72, 0.86, 0.97, 1, 0.98, 0.9, 0.76],
   },
+  // authored, not measured. dhaka's streets stay saturated from the morning
+  // office rush until late evening, with the longest jams after work. goods
+  // trucks enter the city overnight, so the small hours never empty out.
+  Dhaka: {
+    traffic: [0.66, 0.54, 0.47, 0.44, 0.46, 0.62, 0.94, 1.3, 1.48, 1.5, 1.42, 1.34,
+              1.3, 1.32, 1.36, 1.42, 1.5, 1.58, 1.6, 1.52, 1.4, 1.24, 1.02, 0.82],
+    walking: [0.34, 0.25, 0.21, 0.2, 0.28, 0.47, 0.7, 0.86, 0.94, 0.93, 0.9, 0.88,
+              0.85, 0.84, 0.86, 0.9, 0.96, 1, 1, 0.97, 0.9, 0.77, 0.6, 0.45],
+  },
 };
 
 // each hourly bin represents its midpoint. interpolate over midnight too.

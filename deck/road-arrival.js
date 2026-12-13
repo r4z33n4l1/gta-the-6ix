@@ -1,3 +1,4 @@
+import { place } from "./location.js";
 import { spatialGrid } from "./spatial.js";
 
 const range = 100;
@@ -169,7 +170,9 @@ export function districtArrivals(district, carriageways = []) {
       for (let lane = 0; lane < lanes; lane++) {
         // positive offsets point right, looking in digitized road order.
         const side = clamp(((lane + 0.5) / lanes - 0.5) * width, radius - width / 2, width / 2 - radius);
-        const sign = !one && side < 0 ? -1 : 1;
+        // two-way lanes face the way their side of the road travels. dhaka keeps left.
+        const keep = place.key === "dhaka-drive" ? -1 : 1;
+        const sign = !one && side * keep < 0 ? -1 : 1;
         const fx = dx * sign,
           fz = dz * sign;
         const a = edge.x - side * dz,

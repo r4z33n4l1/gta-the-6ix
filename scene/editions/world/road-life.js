@@ -6,6 +6,9 @@ import { sunlight } from "./time.js";
 const dubai = place.key === "dubai-drive",
   ny = place.key === "midtown-drive",
   sf = place.key === "sf-drive",
+  // dhaka keeps left and packs every lane; the other regional cities keep right.
+  dhaka = place.key === "dhaka-drive",
+  keep = dhaka ? -1 : 1,
   usa = ny || sf;
 const stores = sf
   ? ["GOLDEN GATE   BAKERY", "PACIFIC   COFFEE", "NORTH BEACH   PIZZA", "BAYVIEW   MARKET"]
@@ -374,7 +377,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
       const start = ((s.id * 13) % 23) + 4;
       for (let d = start; d < s.length - 1 && sites.length < 165; d += 20) {
         const seed = (s.id * 73 + Math.floor(d) * 7919) % 65521;
-        const side = s.one ? 1 : seed % 2 ? 1 : -1;
+        const side = s.one ? keep : seed % 2 ? 1 : -1;
         const direction = seed % 4 === 0 && width > 8 && signs < 10;
         const offset = (width / 2 + (direction ? 3.45 : 1.55)) * side;
         const x = s.x + d * dx - dz * offset,
@@ -532,12 +535,14 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
   function point(lane, d) {
     const { s, dir, dx, dz } = lane;
     const t = dir === 1 ? d : s.length - d;
-    const offset = Math.min(3.3, s.width * 0.24) * (s.one && s.width < 6.4 ? 0 : 1);
+    const offset = Math.min(3.3, s.width * 0.24) * (s.one && s.width < 6.4 ? 0 : keep);
     return { x: s.x + t * s.dx - dz * offset, z: s.z + t * s.dz + dx * offset, t: t / s.length };
   }
   function cruise(lane, d, id) {
     const s = lane.s;
-    const pace = s.trafficSpeed ?? (s.width > 13 ? 19 : s.width > 8 ? 13 : 9);
+    const pace =
+      s.trafficSpeed ??
+      (dhaka ? (s.width > 13 ? 11 : s.width > 8 ? 8 : 5.5) : s.width > 13 ? 19 : s.width > 8 ? 13 : 9);
     const factor = 0.88 + 0.05 * (id % 5);
     // brake on the approach so traffic enters tight bends at the target speed.
     const remaining = s.length - d;
@@ -553,11 +558,11 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
       if (!s.forward) continue;
       for (const lane of [s.forward, s.reverse]) {
         if (!lane) continue;
-        for (let d = (s.id % 17) + 1; d < s.length && vehicles.length < target; d += 62) {
+        for (let d = (s.id % 17) + 1; d < s.length && vehicles.length < target; d += dhaka ? 31 : 62) {
           const p = point(lane, d);
           const range = (p.x - pose.x) ** 2 + (p.z - pose.z) ** 2;
           if (range < (initial ? 22 : 92) ** 2 || range > 250 ** 2 || !local.available(p.x, p.z)) continue;
-          if (vehicles.some((v) => (v.x - p.x) ** 2 + (v.z - p.z) ** 2 < 17 ** 2)) continue;
+          if (vehicles.some((v) => (v.x - p.x) ** 2 + (v.z - p.z) ** 2 < (dhaka ? 10 : 17) ** 2)) continue;
           const id = ++serial;
           const speed = cruise(lane, d, id);
           vehicles.push({ ...p, id, lane, d, speed, yaw: Math.atan2(lane.dx, lane.dz) });
@@ -573,7 +578,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
         z = other.z - v.z;
       const gap = x * dx + z * dz;
       if (gap > 0 && gap < 32 && Math.abs(z * dx - x * dz) < 2.3)
-        speed = Math.min(speed, Math.max(0, (gap - 6) * 0.8));
+        speed = Math.min(speed, Math.max(0, (gap - (dhaka ? 4.6 : 6)) * 0.8));
     };
     brake(pose);
     for (const other of vehicles) if (other !== v) brake(other);
@@ -711,7 +716,7 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
     atlas.material.emissiveIntensity = 0.1 + dark * (0.42 + 0.2 * (activity?.walking ?? 1));
     tick -= dt;
     if (tick <= 0) {
-      const target = Math.min(capacity, Math.max(0, Math.round(14 * (activity?.traffic ?? 1))));
+      const target = Math.min(capacity, Math.max(0, Math.round((dhaka ? 12 : 14) * (activity?.traffic ?? 1))));
       populate(pose, target, initial);
       tick = 0.82;
     }
