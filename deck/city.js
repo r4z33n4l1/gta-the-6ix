@@ -938,6 +938,17 @@ function mount(world) {
         scene, camera, renderer, cars, gt: gt.scene, view, signal, schedule,
         suggestPaint: garage.suggestPaint, setDriverNumber: roadRig.setDriverNumber,
       });
+    } else if (place.online) {
+      // an edition may offer opt-in online play. it installs its relay through
+      // attach only while the player is online, so solo play is unchanged.
+      place.online({
+        scene, camera, renderer, cars, gt: gt?.scene, view, signal, schedule,
+        suggestPaint: garage.suggestPaint,
+        attach(relay) {
+          online = relay;
+          schedule();
+        },
+      });
     }
     resize();
     readPose();
