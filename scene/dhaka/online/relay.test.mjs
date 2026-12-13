@@ -84,12 +84,18 @@ async function issue(name, cookie) {
   return fetch(base + "/api/guest", { method: "POST", headers, body: JSON.stringify({ name }) });
 }
 
-async function join_(cookie) {
+async function join_(cookie, options = {}) {
   const socket = new WebSocket(base.replace("http:", "ws:") + "/drive", { headers: { Origin: base, Cookie: cookie } });
   sockets.add(socket);
   const queue = [];
   let wake;
-  socket.onmessage = ({ data }) => { queue.push(JSON.parse(data)); wake?.(); };
+  socket.onmessage = ({ data }) => {
+    const packet = JSON.parse(data);
+    queue.push(packet);
+    // like the game client, hang up when the relay says the seat has ended.
+    if (packet.type === "closed" && !options.ignoreClosed) socket.close();
+    wake?.();
+  };
   socket.onclose = ({ code }) => { queue.push({ type: "close-event", code }); wake?.(); };
   await new Promise((done, fail) => {
     socket.onopen = done;
@@ -182,13 +188,17 @@ run("a socket host admits its cap, then refuses new seats", async () => {
   await expect(join_((await pass(3, "Seat Three")).split(";")[0])).rejects.toThrow("upgrade denied");
   // a second tab for the same guest replaces the first instead of taking a seat.
   const again = await join_((await pass(2, "Seat Two")).split(";")[0]);
-  expect((await two.next("close-event")).code).toBe(4002);
+  expect((await two.next("closed")).code).toBe(4002);
+  await two.next("close-event");
+  expect(two.socket.readyState).toBe(WebSocket.CLOSED);
   expect(again.welcome.me).toBe(two.welcome.me);
 }, 20_000);
 
 run("a flood of messages closes the socket, and forgetting the pass drops the seat", async () => {
-  const flood = await join_(cookieOf(await issue("Flood Test")));
+  // a client that ignores the notice is closed by the relay after the grace period.
+  const flood = await join_(cookieOf(await issue("Flood Test")), { ignoreClosed: true });
   for (let i = 0; i < 40; i++) flood.send({ type: "ping", echo: i });
+  expect((await flood.next("closed")).code).toBe(1008);
   expect((await flood.next("close-event")).code).toBe(1008);
   const cookie = cookieOf(await issue("Forget Me"));
   const live = await join_(cookie);
@@ -196,4 +206,13 @@ run("a flood of messages closes the socket, and forgetting the pass drops the se
   expect(forget.status).toBe(204);
   expect(forget.headers.get("Set-Cookie")).toContain("Max-Age=0");
   expect((await live.next("closed")).code).toBe(4001);
+  await live.next("close-event");
+  expect(live.socket.readyState).toBe(WebSocket.CLOSED);
+});
+
+run("a browser's own close completes, even on a socket that never spoke", async () => {
+  const quiet = await join_(cookieOf(await issue("Quiet Close")));
+  quiet.socket.close();
+  await quiet.next("close-event", () => true, 3000);
+  expect(quiet.socket.readyState).toBe(WebSocket.CLOSED);
 });
