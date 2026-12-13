@@ -41,13 +41,10 @@ export function cityConditions(view, { schedule, signal }) {
     monsoonRow.className = "air-toggle monsoon-toggle";
     monsoonRow.innerHTML = `<button type="button" aria-pressed="false">Monsoon</button><span>Dry season</span>`;
     menu.querySelector(".sky-presets").after(monsoonRow);
-    // no forecast service is called here, so only the aircraft feed keeps a credit.
-    const credits = menu.querySelector(".credits");
-    const [, aircraft, licence] = credits.querySelectorAll("a");
-    if (place.flight) credits.replaceChildren("Data from ", aircraft, " · ", licence);
-    else credits.hidden = true;
+    // Both the weather and air traffic are simulated locally in Dhaka.
+    menu.querySelector(".credits").remove();
   }
-  if (!place.flight) {
+  if (!place.flight || seasonal) {
     menu.querySelector(".air-toggle:not(.monsoon-toggle)").hidden = true;
     if (!seasonal) menu.querySelector(".credits").replaceChildren("Data from ", menu.querySelector(".credits a"));
   }
@@ -68,7 +65,7 @@ export function cityConditions(view, { schedule, signal }) {
   try {
     const value = JSON.parse(localStorage.getItem(settingsKey));
     if (presets.includes(value?.option)) option = value.option;
-    planes = place.flight && value?.planes === true;
+    planes = !seasonal && place.flight && value?.planes === true;
     monsoon.on = seasonal && value?.monsoon === true;
   } catch {
     /* defaults */
@@ -162,7 +159,7 @@ export function cityConditions(view, { schedule, signal }) {
       );
   }
   function notify(s) {
-    el(".air-toggle span").textContent = s;
+    el(".air-toggle:not(.monsoon-toggle) span").textContent = s;
   }
   function air() {
     airButton.setAttribute("aria-pressed", String(planes));

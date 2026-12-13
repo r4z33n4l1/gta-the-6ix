@@ -112,6 +112,7 @@ export function createRadio(view, signal, settings, enable, horn) {
     channels.forEach((button, i) => button.ariaPressed = String(current === i));
   }
   function open(show) {
+    if (panel.hidden === !show) return;
     panel.hidden = !show;
     toggle.ariaExpanded = String(show);
     world.focus({ preventScroll: true });

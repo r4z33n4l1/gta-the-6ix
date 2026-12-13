@@ -32,6 +32,7 @@ const fail = (message) => {
 
 const browser = await chromium.launch({
   headless: true,
+  timeout: 120000,
   args: [
     process.platform === "darwin" ? "--use-angle=metal" : "--enable-unsafe-swiftshader",
     "--disable-background-timer-throttling",
@@ -137,7 +138,12 @@ async function open() {
     fail("external request blocked: " + route.request().url());
     return route.abort();
   });
+  await context.routeWebSocket("**/*", (socket) => {
+    fail("unexpected socket: " + socket.url());
+    socket.close();
+  });
   const page = await context.newPage();
+  page.setDefaultTimeout(90000);
   page.on("pageerror", (error) => fail("page error: " + (error.stack || error.message)));
   page.on("console", (message) => {
     if (message.type() === "error") fail("console error: " + message.text());
@@ -205,6 +211,13 @@ async function game() {
     if (error.code !== "ERR_MODULE_NOT_FOUND" && !/Cannot find module/.test(error.message)) throw error;
     fail("scene/dhaka/courses.js is missing, so the spawn cannot be checked");
   }
+  const credits = page.locator(".dhaka-credit");
+  await credits.waitFor();
+  assert.ok((await credits.textContent()).includes("© OpenStreetMap contributors"));
+  assert.ok(await page.evaluate(async () => {
+    await document.fonts.ready;
+    return [600, 700].every(weight => document.fonts.check(weight + ' 22px "Dhaka Bangla"', "ঢাকা"));
+  }), "Bengali weights failed to load");
   const camera = await page.locator(".road-view").getAttribute("data-camera");
   report.camera = camera;
   // the fixed camera: the default view at the spawn after a settle.
@@ -266,6 +279,24 @@ async function game() {
   const again = await sceneShot(page, canvas, "restart");
   report.restartChange = difference(spawn, again);
   console.log("restart differs from spawn by", report.restartChange);
+  await page.locator(".daylight").click();
+  const toggle = page.getByRole("button", { name: "Monsoon", exact: true });
+  assert.equal(await page.locator('[data-sky="live"],[data-sky="snow"]').count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Live aircraft" }).count(), 0);
+  await toggle.click();
+  assert.equal(await toggle.getAttribute("aria-pressed"), "true");
+  assert.equal(await page.locator(".road-view").getAttribute("data-monsoon"), "true");
+  await hudShot(page, "weather-panel");
+  await page.locator(".daylight").click();
+  await page.waitForTimeout(3500);
+  await hudShot(page, "monsoon");
+  const rain = await sceneShot(page, canvas, "monsoon");
+  report.monsoonChange = difference(again, rain);
+  if (report.monsoonChange < 0.05) fail("monsoon did not change the view");
+  await page.locator(".daylight").click();
+  await toggle.click();
+  assert.equal(await page.locator(".road-view").getAttribute("data-monsoon"), "false");
+  await page.locator(".daylight").click();
   await page.context().close();
 }
 
