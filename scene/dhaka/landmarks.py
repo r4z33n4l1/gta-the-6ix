@@ -6,9 +6,13 @@ from itertools import pairwise
 from shapely import Point, STRtree
 
 
+# OSM ways drawn by deck/landmarks.js instead: the Parliament (24448328) and
+# Bashundhara City (24448713). Dropping them avoids drawing either twice.
+LANDMARK_WAYS = {24448328, 24448713}
+
+
 def custom_ids(data):
-    # The regional monuments are separate meshes, outside the central survey.
-    return set()
+    return set(LANDMARK_WAYS)
 
 
 def shop(b, origin, along, out, width, key):
