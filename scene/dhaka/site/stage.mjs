@@ -5,8 +5,8 @@
 // then audit the result and print the inventory. It never builds the game.
 //
 //   bun scene/dhaka/site/stage.mjs [--game <web-dist>] [--media <dir>] [--no-trailer]
-import { copyFile, link, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
-import { readFileSync } from "node:fs";
+import { copyFile, mkdir, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { constants, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { packMedia } from "../../../hosting/pack-media.mjs";
 import { auditDhaka, DHAKA } from "../../editions/dhaka.mjs";
@@ -175,8 +175,9 @@ export async function stage({ game = DEFAULT_GAME, media = DEFAULT_MEDIA, traile
     files.add(name);
     const target = join(staging, name);
     await mkdir(dirname(target), { recursive: true });
-    // hard links keep a 170 MB stage cheap on a full disk; nothing below writes through them.
-    await link(source, target).catch(() => copyFile(source, target));
+    // copy-on-write clones keep a 170 MB stage cheap on a full APFS disk, and unlike hard
+    // links they stay unchanged if a rebuild rewrites the source in place.
+    await copyFile(source, target, constants.COPYFILE_FICLONE);
   }
   async function tree(source, prefix = "") {
     for (const entry of await readdir(source, { withFileTypes: true })) {

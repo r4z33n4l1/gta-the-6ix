@@ -56,7 +56,9 @@ const STYLE = `
   @font-face { font-family: "Dhaka Bangla"; font-weight: 600; font-display: swap; src: url("/deck/dhaka-bangla-600.woff2") format("woff2"); }
   @font-face { font-family: "Dhaka Bangla"; font-weight: 700; font-display: swap; src: url("/deck/dhaka-bangla-700.woff2") format("woff2"); }
   :root { --bangla: "Dhaka Bangla", "Kohinoor Bangla", "Bangla Sangam MN", "Noto Sans Bengali", "Nirmala UI", sans-serif; }
-  .scene video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .58; }
+  .scene video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  /* the gameplay loop replaces the illustration, which returns for reduced motion. */
+  .scene video ~ svg { display: none; }
   .local-note a { color: inherit; }
   .trailer { background: var(--petrol-night); }
   .trailer video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; margin-top: 36px; border-radius: 22px; background: #02100f; border: 1px solid var(--line); }
@@ -68,7 +70,7 @@ const STYLE = `
   footer a { color: var(--cream); }
   @media (max-width: 980px) { .controls { grid-template-columns: repeat(2, minmax(0, 1fr)); } .credits.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 620px) { .controls, .credits.four { grid-template-columns: minmax(0, 1fr); } }
-  @media (prefers-reduced-motion: reduce) { .scene video { display: none; } }
+  @media (prefers-reduced-motion: reduce) { .scene video { display: none; } .scene video ~ svg { display: block; } }
 `;
 
 /** Turn the local landing page into the public one. `trailer` says whether /media/ was staged. */
@@ -98,7 +100,7 @@ export function hostedLanding(local, { trailer = true } = {}) {
     <div class="wrap">
       <p class="kicker">Gameplay trailer</p>
       <h2 id="trailer-title">Rush hour, monsoon, dusk<span class="bn" lang="bn">যানজট, বর্ষা, গোধূলি</span></h2>
-      <p class="intro">Recorded in the game itself: Gulshan Avenue in evening traffic, a monsoon downpour, the atlas and Hatirjheel at dusk. No sound.</p>
+      <p class="intro">Recorded in the game itself: Gulshan Avenue in evening traffic, a monsoon downpour, the city from the air and Hatirjheel at dusk. No sound.</p>
       <video controls preload="none" playsinline poster="${MEDIA.poster}" src="${MEDIA.trailer}"></video>
     </div>
   </section>

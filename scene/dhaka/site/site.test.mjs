@@ -52,7 +52,7 @@ describe("hosted landing page", () => {
   });
 
   test("hides the hero loop for reduced motion and keeps the original art", () => {
-    expect(page).toMatch(/prefers-reduced-motion: reduce\) \{ \.scene video \{ display: none; \}/);
+    expect(page).toContain("@media (prefers-reduced-motion: reduce) { .scene video { display: none; } .scene video ~ svg { display: block; } }");
     expect(page).not.toMatch(/6ix|playthe6ix|launch\/public|CN Tower|Toronto/i);
   });
 
@@ -220,3 +220,29 @@ test.skipIf(!built)("the real Dhaka build stages and passes the audit", async ()
   expect(Object.keys(media)).toContain("/deck/bremner.glb");
   expect(after.files).toBeLessThan(20000);
 }, 120000);
+
+describe("preview assets", async () => {
+  const { directoryAssets } = await import("./preview.mjs");
+  const root = join(scratch, "preview");
+  await mkdir(join(root, "play"), { recursive: true });
+  await writeFile(join(root, "index.html"), "landing");
+  await writeFile(join(root, "play/index.html"), "game");
+  await writeFile(join(root, "_headers"), "/*");
+  await writeFile(join(root, "app.wasm"), "0123456789");
+  const assets = directoryAssets(root);
+  const get = (path, headers) => assets.fetch(new Request("http://127.0.0.1:8817" + path, { headers }));
+
+  test("serves folders, types and ranges like the binding", async () => {
+    expect(await (await get("/")).text()).toBe("landing");
+    expect(await (await get("/play/")).text()).toBe("game");
+    expect((await get("/play")).status).toBe(307);
+    expect((await get("/app.wasm")).headers.get("content-type")).toBe("application/wasm");
+    const part = await get("/app.wasm", { Range: "bytes=2-4" });
+    expect(part.status).toBe(206);
+    expect(await part.text()).toBe("234");
+  });
+
+  test("hides _headers and paths outside the site", async () => {
+    for (const path of ["/_headers", "/../site.test.mjs", "/missing.js"]) expect((await get(path)).status).toBe(404);
+  });
+});
