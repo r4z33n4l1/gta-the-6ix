@@ -11,7 +11,7 @@ Run a launcher from the repository root. Each game has its own app identity, map
 | San Francisco Bay Area | `./play-city sf` | 8805 | `sf-drive` |
 | Dhaka | `./play-city dhaka` | 8815 | `dhaka-drive` |
 
-The guide below covers New York, Beirut, Dubai and San Francisco. [Toronto](../../README.md) has its own map, transit tours and flight controls.
+The guide below covers New York, Beirut, Dubai, San Francisco and [Dhaka](#dhaka). [Toronto](../../README.md) has its own map, transit tours and flight controls.
 
 ## Play
 
@@ -85,9 +85,9 @@ The Dhaka build uses the shared driving and flight code with its own art. [The D
 - the CC0 [Mint](https://mint.gg/free-3d-models/realistic-modern-car) sedan and crossover, desktop and phone versions
 - the CC0 [Poly Haven](https://polyhaven.com/license) textures and sky environments under `deck/materials`, desktop and phone versions
 
-It leaves out the car radio, street recordings, Vector GT, the Toronto scene and textures, and the project’s standalone artwork, audio, videos and 6ix branding. It writes its own `vehicle-credits.txt`. `scene/dhaka/deck` supplies the Dhaka files: `*.js`, `*.css`, `*.woff2`, `*.txt` and `*.bin`. These replace shared files with the same name. The page loads `./deck/dhaka.css` after the shared styles, while the scripts and `app.contract` stay the same as in the other cities. Staging fails if the build contains audio, video, other unlisted media or branded text and stylesheets. It also lists shared scripts that still mention the 6ix. The game code replaces that text at runtime.
+Dhaka uses a synthesised radio and street mix. Staging excludes recordings, the Vector GT, standalone Toronto artwork and branding. It checks the media inventory and rejects excluded branding in scripts, stylesheets, pages and credits. The city supplies its own licensed fonts and overrides shared files by name from `scene/dhaka/deck`. The renderer loads `dhaka.css` after the shared styles.
 
-Like the other cities, Dhaka staging reads `dhaka.json`, `location.js`, `courses.js`, `signs.js`, `README-sources.md` and `region/` (the Dubai format, with DAC) from `scene/dhaka`.
+Use [the Dhaka pipeline](../../docs/PIPELINE.md) to build the Gulshan and Banani survey and the wider regional atlas. Dhaka uses left-hand traffic. **O** opens the atlas, **M** opens the district map, and the clock button opens the Monsoon switch. See [local checks](../dhaka/CHECKS.md) for the dedicated browser tests.
 
 ## Build and test
 
@@ -95,7 +95,7 @@ Use Bun, uv and the Exact checkout with its Rust toolchain. On the SSD, regional
 
 Use `--refresh` to repackage code and regional data with existing district geometry, or `--rebuild` to regenerate that geometry too. Add `--build-only` to skip serving or `--no-open` to serve without opening a browser. Each city produces its own `target/web-dist`. Avoid concurrent builds of the same city.
 
-Run the source checks from the repository root. Set `MIDTOWN_OUTPUT`, `BEIRUT_OUTPUT` `DUBAI_OUTPUT` or `SF_OUTPUT` to the respective build directory to check routes against its final collision map.
+Run the source checks from the repository root. Set `MIDTOWN_OUTPUT`, `BEIRUT_OUTPUT`, `DUBAI_OUTPUT`, `DHAKA_OUTPUT` or `SF_OUTPUT` to the respective build directory to check routes against its final collision map.
 
 ```sh
 bun test scene/nyc/courses.test.mjs scene/beirut/courses.test.mjs scene/dubai/courses.test.mjs scene/sf/

@@ -7,17 +7,17 @@ EXACT=/path/to/expo-exact bun scene/dhaka/ci.mjs               # full sequence
 EXACT=/path/to/expo-exact bun scene/dhaka/ci.mjs --skip-build  # reuse the last build
 ```
 
-The runner stops at the first failing step:
+The checks run in order and stop on the first failure.
 
-1. `detector`: `check.mjs --self-test` renders blank, black, drawn and hollow-centre canvases in headless Chromium and confirms the blank-pixel detector classifies them.
-2. `build`: `./play-city dhaka --rebuild --build-only`, into `target/cache/build/dhaka-drive`.
-3. `unit`: `bun test scene/dhaka/` plus the shared edition tests, with `DHAKA_OUTPUT` set to the build.
-4. `rust`, `contract`, `contract-web`: `bun exact.mjs test-rust`, `contract build app.contract --json` (must print `[]`) and `test web` in the staged build.
-5. `arrivals`: `scene/editions/pins.mjs` against the packaged deck.
-6. `browser`: serves `target/web-dist` on 127.0.0.1:8815 and runs `check.mjs`.
+1. `launcher` links the pinned checkout. Then `detector` runs `check.mjs --self-test` renders blank, black, drawn and hollow-centre canvases in headless Chromium and confirms the blank-pixel detector classifies them.
+2. `build` runs `./play-city dhaka --rebuild --build-only`, into `target/cache/build/dhaka-drive`.
+3. `unit` runs the Dhaka and shared edition suites, including traffic, weather, staged lane arrivals, font licenses and the packaged media inventory. It sets `DHAKA_OUTPUT` to the build.
+4. The staged build runs `bun exact.mjs test-rust`, `contract build app.contract --json` (must print `[]`) and `test web` in the staged build.
+5. `arrivals` runs `scene/editions/pins.mjs` against the packaged deck.
+6. `browser` serves `target/web-dist` on 127.0.0.1:8815 and runs `check.mjs`.
 
-The browser check pins the clock to 15:00 and clear weather, then takes fixed-camera screenshots of the 3D canvas with the HUD hidden. It fails if the whole canvas or its centre third looks blank (few colours, flat luminance, one dominant colour, no edges). It drives with real keys to 20 km/h, steers, brakes to a stop and requires at least 15 m of travel, a heading change and a changed view, then restarts and checks the spawn again. Any request outside the local server, page error, console error or HTTP error fails the run.
+The browser check pins the clock to 15:00 and clear weather, then takes fixed-camera screenshots of the 3D canvas with the HUD hidden. It fails if the whole canvas or its centre third looks blank (few colours, flat luminance, one dominant colour, no edges). It drives with real keys to 20 km/h, steers, brakes to a stop and requires at least 15 m of travel, a heading change and a changed view, then restarts and checks the spawn again. The check switches Monsoon on and off, routes to Dhanmondi and takes a second fixed view there. It also loads the phone assets at 390 × 844 and checks that the OpenStreetMap credit stays visible. An external request, socket, page error, console error or HTTP error fails the run.
 
-Artifacts stay after every run: `target/ci/dhaka/summary.json`, `logs/` for each step, `detector/` and `browser/` screenshots with `report.json`, and the build in `target/cache/build/dhaka-drive/target/web-dist`. On GitHub they are uploaded as the `dhaka-<pr>-<attempt>` artifact.
+Each run saves `target/ci/dhaka/summary.json`, `logs/` for each step, `detector/` and `browser/` screenshots with `report.json`, and the build in `target/cache/build/dhaka-drive/target/web-dist`. On GitHub they are uploaded as the `dhaka-<pr>-<attempt>` artifact.
 
 While `./play-city dhaka` is serving, run only the browser check with `bun scene/dhaka/check.mjs` (add a URL or `--out <dir>` as needed).

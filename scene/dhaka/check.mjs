@@ -116,8 +116,11 @@ const pose = (page) =>
   page.getByTestId("city-pose").evaluate((el) => el.textContent.split(",").map(Number));
 const speed = (page) => page.getByTestId("speed").evaluate((el) => Number(el.textContent));
 
-async function open() {
-  const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
+async function open(mobile = false) {
+  const context = await browser.newContext({
+    viewport: mobile ? { width: 390, height: 844 } : VIEWPORT,
+    isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1,
+  });
   // a fixed afternoon and clear sky, so screenshots do not depend on the wall clock.
   await context.addInitScript((key) => {
     try {
@@ -153,7 +156,7 @@ async function open() {
   });
   const logs = [];
   page.on("console", (message) => logs.push(message.type() + " " + message.text()));
-  report.console = logs;
+  report[mobile ? "mobileConsole" : "console"] = logs;
   await page.goto(url);
   const canvas = page.locator(".road-view > canvas").first();
   await canvas.waitFor({ timeout: 90000 });
@@ -297,7 +300,46 @@ async function game() {
   await toggle.click();
   assert.equal(await page.locator(".road-view").getAttribute("data-monsoon"), "false");
   await page.locator(".daylight").click();
+  // Ask the live regional graph for directions, then use the atlas's regular
+  // Drive here control. This tests a second fixed camera outside the baked core.
+  await page.locator(".journey-open").click();
+  const destinations = page.locator(".journey-pick select");
+  const pins = await destinations.locator("option").evaluateAll(options =>
+    options.map(option => ({ label: option.textContent, value: option.value })));
+  for (const name of ["Hatirjheel", "Tejgaon", "Dhanmondi", "Old Dhaka"]) {
+    assert.ok(pins.some(pin => pin.label.includes(name)), "missing atlas destination " + name);
+  }
+  const target = pins.find(pin => pin.label.includes("Dhanmondi"));
+  await destinations.selectOption(target.value);
+  await hudShot(page, "atlas");
+  await page.locator('[data-do="route"]').click();
+  const guide = page.locator(".journey-guide");
+  await guide.filter({ hasText: /km|\d+ m\b/ }).waitFor({ timeout: 45000 });
+  report.route = await guide.innerText();
+  console.log("Dhanmondi route", report.route);
+  await guide.click();
+  await destinations.selectOption(target.value);
+  await page.locator('[data-do="drive"]').click();
+  await page.waitForFunction((s) => {
+    const p = document.querySelector("[data-testid=city-pose]").textContent.split(",").map(Number);
+    return Math.hypot(p[0] - s[0], p[1] - s[1]) > 2000;
+  }, start, { timeout: 20000 });
+  await page.waitForTimeout(1800);
+  await hudShot(page, "dhanmondi");
+  await sceneShot(page, canvas, "dhanmondi");
   await page.context().close();
+
+  const phone = await open(true);
+  await phone.page.waitForTimeout(1500);
+  const credit = phone.page.locator(".dhaka-credit a");
+  await credit.waitFor();
+  const rect = await credit.boundingBox();
+  const screen = phone.page.viewportSize();
+  assert.ok(rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= screen.width + 1 &&
+    rect.y + rect.height <= screen.height + 1, "keep the attribution inside the phone screen");
+  await hudShot(phone.page, "phone");
+  await sceneShot(phone.page, phone.canvas, "phone");
+  await phone.page.context().close();
 }
 
 let error;
