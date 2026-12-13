@@ -1,0 +1,30 @@
+# Dhaka region
+
+The pack covers 24 km north to south and 20 km west to east around central Dhaka. It runs from Abdullahpur and Uttara past Hazrat Shahjalal International Airport (DAC), south across the Buriganga to Keraniganj and Postogola, and from the Turag at Gabtoli east to the Balu and the Purbachal Expressway. Coordinates are local metres south (x) and west (z) of 23.7806 N, 90.4168 E (Gulshan 1): `x = (23.7806 − lat) × 111100` and `z = (90.4168 − lon) × 101900`. The detailed district mesh covers the core `[-2900, -1950, 1550, 1750]` (north, east, south, west). The regional layer adds 30,787 road polylines, 170,000 simplified building volumes, 38 reachable destinations, the DAC runway, Dhaka Metro Rail Line 6 and 19 metro station records.
+
+Destinations include Gulshan 1 and 2 Circles, Banani Road 11, Hatirjheel and four of its road bridges (Modhubag, the Gulshan link, west and Rampura), Tejgaon, Bashundhara City, Jatiya Sangsad Bhaban (Parliament House), Farmgate, Dhanmondi and its lake, Shahbag, the Central Shaheed Minar, Curzon Hall, Motijheel, Kamalapur, Old Dhaka, Lalbagh Fort, Ahsan Manzil, Sadarghat, Jatrabari, Mirpur, Uttara, Bashundhara R/A, Kuril and Shahjalal International Airport. Each snaps to a road node that can be reached from Gulshan 1 and driven back from, and the build fails if a site drifts more than 450 m.
+
+## Sources and limits
+
+- [OpenStreetMap](https://www.openstreetmap.org/copyright) supplies the roads, buildings, airport, metro, water and land use through [Geofabrik's Bangladesh extract](https://download.geofabrik.de/asia/bangladesh.html) dated 2026-12-12. The derived database in [world.json.gz](world.json.gz) is © OpenStreetMap contributors, licensed under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Keep the attribution visible in the game and offer this database and its collector alongside it. Roads keep shared vertices and mapped one-way directions. Turn restrictions and live closures are omitted. Widths and building heights are estimates where tags are missing. Buildings are oriented boxes that approximate the outlines. The 170,000 kept boxes favour large and tall footprints. Boxes that would overlap a road, the runway or the landmark models are dropped. English names are used where mapped. Otherwise the `ref` or a generic label is used.
+- [world.webp](world.webp) is an original 3,413 × 4,096 north-up map texture at 5.86 m per pixel. It is painted only from the same OpenStreetMap water, land use, building, rail and road geometry, over a procedural ground pattern. It contains no satellite or aerial imagery and no third-party map tiles. As a work produced from the database, it carries the same © OpenStreetMap contributors attribution.
+- [world.bin](world.bin) is a 513 × 513 grid of signed little-endian metres. It is flat, with every sample at 0 m. Dhaka lies on a low river plain, and one datum keeps the district, bridges and airfield level. No elevation data is used.
+- The DAC runway endpoints come from the mapped 14/32 centreline inside the Shahjalal aerodrome outline. Runway 14 is listed first. Ground access is the reachable road node nearest the largest mapped passenger terminal. Airport geometry and flight behaviour are game approximations and must not be used for navigation.
+- Transit is Dhaka Metro Rail Line 6 (Uttara North to Motijheel), taken from its route relation. The `elevated` list holds its viaduct ways. MRT Line 5 is skipped because it is mapped under construction. Timetables are simulated. The Hatirjheel water taxi and river launches have no transit mode in the shared game, so ferries are not exported. The lake and rivers appear on the map texture.
+- Parliament House (way 24448328) and Bashundhara City (way 24448713) are drawn by the landmark models in [landmarks.js](../deck/landmarks.js). Their outlines are left out of the regional buildings and roof texture. Any other box that a landmark footprint touches is also dropped. The landmark names, outlines and footprints are read through [sites.mjs](sites.mjs).
+
+## Rebuilding
+
+Run these from the repository root with Bun, uv and [osmium-tool](https://osmcode.org/osmium-tool/) installed. The cache and the intermediate files stay outside the repository.
+
+```sh
+cache="${TMPDIR:-/tmp}/dhaka-region"
+mkdir -p "$cache"
+curl -fLsS -o "$cache/bangladesh.osm.pbf" https://download.geofabrik.de/asia/bangladesh/bangladesh-261212.osm.pbf
+uv run scene/dhaka/region/extract.py "$cache/bangladesh.osm.pbf" "$cache"  # crops with osmium, about 1.5 minutes
+uv run scene/dhaka/region/build.py "$cache"                              # world.json.gz
+uv run scene/dhaka/region/raster.py "$cache"                             # world.webp and world.bin
+uv run scene/dhaka/region/check.py
+```
+
+The pinned extract is 356,343,120 bytes, with SHA-256 `eae9e896d991cffe0bb062b060e943e8459d07c8673c5bb2f5daa9a1bec797d9` and MD5 `2c59940a5e371c4023a3e49a615719d3`. Geofabrik rotates snapshots. With a newer extract, recheck the metro relation, runway, terminal and landmark way IDs, then review the snap distances the build prints. The check reads only the files in the distribution. It traverses the directed graph out from Gulshan 1 and back, and requires every destination, the airport access point and the district core to be on that round-trip network. It also checks the runway, stations, building limits and raster sizes.
