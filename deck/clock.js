@@ -9,9 +9,9 @@ const localClock = new Intl.DateTimeFormat("en-CA", {
   second: "2-digit",
 });
 const presets = [
-  ["Dawn", 5.75],
+  ["Dawn", place.dawnHour ?? 5.75],
   ["Day", 15],
-  ["Sunset", 20.75],
+  ["Sunset", place.sunsetHour ?? 20.75],
   ["Night", 23],
 ];
 const wrap = (h) => ((h % 24) + 24) % 24;

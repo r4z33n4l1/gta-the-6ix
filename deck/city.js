@@ -79,6 +79,7 @@ function mount(world) {
   const camera = new T.PerspectiveCamera(86, 1, 0.15, 1900);
   const events = new AbortController();
   const { signal } = events;
+  place.setupHud?.(world, signal);
   const sound = createAudio(el(".sound"), signal);
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
   let initialTrip, pendingArrival, online;
@@ -723,13 +724,16 @@ function mount(world) {
               .then((response) => response.json())
               .catch(() => ({}))
           : {},
-        new T.GLTFLoader().loadAsync(new URL(mobile ? "mobile/vector-gt.glb" : "vector-gt.glb", import.meta.url).href),
+        place.garage && !place.garage.includes("gt")
+          ? null
+          : new T.GLTFLoader().loadAsync(new URL(mobile ? "mobile/vector-gt.glb" : "vector-gt.glb", import.meta.url).href),
       ]);
     if (signal.aborted) return;
     scene.background = sky;
     scene.environment = street;
     applyMaterials(asset.scene, maps, place.citySigns);
     scene.add(asset.scene);
+    place.addLandmarks?.(scene);
     if (place.flight && !place.regional) highwaySigns(scene);
     const scenery = asset.scene.getObjectByName("grass").userData;
     trees = plantTrees(scene, JSON.parse(scenery.trees), maps);
@@ -768,7 +772,7 @@ function mount(world) {
     drawMap = navigation(map, district, region);
     let resolveStreet;
     function localArrival(point) {
-      resolveStreet ??= districtArrivals(district, place.regional ? [] : carriageways);
+      resolveStreet ??= districtArrivals(district, place.regional ? [] : carriageways, place.leftHandTraffic);
       return resolveStreet(point);
     }
     const available = () =>
@@ -789,7 +793,7 @@ function mount(world) {
       roadRig.setMode(driveMode);
       renderer.shadowMap.needsUpdate = true;
     }
-    roadRig = rig = createCameraRig(scene, camera, cars, district, parking, gt.scene, renderer, view);
+    roadRig = rig = createCameraRig(scene, camera, cars, district, parking, gt?.scene, renderer, view);
     const hostedToronto = hosted && place.key === "toronto-drive";
     if (hostedToronto) {
       const number = document.querySelector('meta[name="six-driver-number"]')?.content;

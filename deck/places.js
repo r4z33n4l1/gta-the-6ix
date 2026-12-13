@@ -34,7 +34,7 @@ const sites = {
     accent: "#13614d",
   },
 };
-const site = place.regional ? sites[place.city] : undefined;
+const site = place.regional ? place.terrace ?? sites[place.city] : undefined;
 const names = site
   ? {
       garage: site.name + " · P1",

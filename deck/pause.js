@@ -1,5 +1,5 @@
 import { setPaused } from "./drive-controls.js";
-import { hosted } from "./hosted.js";
+import { menuHref } from "./hosted.js";
 import { place } from "./location.js";
 
 const skyline = `<svg class="pause-skyline" aria-hidden="true" viewBox="0 0 216 140" fill="none">
@@ -53,7 +53,7 @@ export function pauseMenu(world, view, { signal, focus, ready, info, change }) {
         <svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 1 7"/></svg>
         <span></span>
       </button>
-      <a class="pause-exit" href="${hosted ? "/" : "https://playthe6ix.com/"}">
+      <a class="pause-exit" href="${menuHref}">
         <svg viewBox="0 0 24 24"><path d="M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5"/></svg>
         Exit to main menu
       </a>

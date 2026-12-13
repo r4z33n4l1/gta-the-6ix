@@ -9,6 +9,7 @@ const cell = (n) => Math.floor(n / tile);
 const key = (i, j) => i * 4096 + j;
 const clamp = (v) => Math.max(0, Math.min(1, v));
 const palette = {
+  dhaka: [0xc78160, 0xd1b697, 0xb5b3a5, 0xd5c9af, 0x749495, 0xd9a982],
   sf: [0xe6ddcc, 0xc5b7a7, 0x99adb5, 0xe9e6d9, 0x91a7ae],
   beirut: [0xd4b993, 0xe3cfac, 0xcfc9b9, 0xbeaa90, 0xe4d6c4],
   dubai: [0xd6b88a, 0x8dabb5, 0xaebfc2, 0xe6d1b4, 0xe7e2d7],

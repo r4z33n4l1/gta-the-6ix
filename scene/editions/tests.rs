@@ -106,6 +106,8 @@ fn survey_includes_every_airport_and_its_road_connection() {
         &[("SFO", 4), ("OAK", 4)]
     } else if app.contains("com.exact.beirut-drive") {
         &[("BEY", 3)]
+    } else if app.contains("com.exact.dhaka-drive") {
+        &[("DAC", 1)]
     } else {
         panic!("unknown regional edition");
     };

@@ -67,6 +67,7 @@ function touringCar(car, suv, tag) {
 
 function plate() {
   const map = canvasMap(512, 256, (ctx, w, h) => {
+    if (place.drawNumberPlate) return place.drawNumberPlate(ctx);
     ctx.fillStyle = "#14212c";
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = "#f5f7ee";

@@ -1,6 +1,7 @@
 import { streetClearance, surfaceHeight } from "./spatial.js";
 import * as T from "./three.js";
 import { canvasMap, randomStream } from "./surfaces.js";
+import { place as city } from "./location.js";
 
 const up = new T.Vector3(0, 1, 0);
 const steel = 0x9ba3a7,
@@ -13,7 +14,9 @@ function signTexture(banner) {
     ctx.fillStyle = banner ? "#093273" : "#f3f7f0";
     ctx.fillRect(0, 0, w, h);
     ctx.textAlign = "center";
-    if (banner) {
+    if (banner && city.banner) {
+      city.banner(ctx, w, h);
+    } else if (banner) {
       ctx.fillStyle = "#006fb2";
       ctx.beginPath();
       ctx.moveTo(0, 0);

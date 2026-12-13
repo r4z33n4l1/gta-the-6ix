@@ -1,0 +1,60 @@
+import * as courses from "./courses.js";
+import { citySigns } from "./signs.js";
+import { createFleet } from "./fleet.js";
+import { addLandmarks } from "./landmarks.js";
+import { drawNumberPlate } from "./number-plate.js";
+
+export const place = {
+  ...courses,
+  key: "dhaka-drive",
+  title: "GTA: The Dhaka",
+  city: "Dhaka",
+  district: "Gulshan 1",
+  plate: "DHAKA METRO",
+  prefixes: ["GA", "KHA", "CHA", "GHA", "KA", "HA", "BA", "LA"],
+  slogan: "BANGLADESH",
+  latitude: 23.7806,
+  longitude: 90.4168,
+  timeZone: "Asia/Dhaka",
+  utcOffset: 6,
+  dawnHour: 5.25,
+  sunsetHour: 18.6,
+  startHour: 17.6,
+  routeLabel: courses.destinationName,
+  intro: [-0.045, 0.025],
+  tower: [-1280, 185, 42],
+  towerName: "Gulshan Avenue",
+  terrace: {
+    name: "Gulshan 1",
+    road: "GULSHAN AVENUE",
+    roof: [12, 77.32, 80],
+    pitch: -0.15,
+    accent: "#08665c",
+  },
+  garage: ["sedan", "trail"],
+  leftHandTraffic: true,
+  taxis: false,
+  phone: false,
+  flight: true,
+  regional: true,
+  rail: false,
+  surveys: false,
+  ghosts: false,
+  citySigns,
+  addLandmarks,
+  createFleet,
+  drawNumberPlate,
+  banner(ctx, width, height) {
+    ctx.fillStyle = "#005848";
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = "#f04b46";
+    ctx.beginPath();
+    ctx.arc(width / 2, 78, 48, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.translate(107, 244);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillStyle = "#fff6d8";
+    ctx.font = "bold 76px 'Noto Sans Bengali', sans-serif";
+    ctx.fillText("ঢাকা", 0, 0, 195);
+  },
+};

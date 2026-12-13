@@ -63,6 +63,7 @@ export function controllerPanel(view, { signal, focus, onFrame, release }) {
   const find = (selector) => dialog.querySelector(selector);
   const phoneTab = find(".phone-tab"),
     padTab = find(".pad-tab");
+  if (place.phone === false) find("nav").hidden = true;
   const status = find(".pair-status"),
     info = find(".pair-info"),
     retry = find(".pair-retry");
@@ -73,7 +74,8 @@ export function controllerPanel(view, { signal, focus, onFrame, release }) {
   function refresh() {
     open.toggleAttribute("data-active", !!name || connected);
     open.lastElementChild.textContent = connected ? "Phone" : name ? "Gamepad" : "Controllers";
-    open.title = connected ? "Phone connected (K)" : "Connect phone or gamepad (K)";
+    open.title = place.phone === false ? "Gamepad controls (K)" :
+      connected ? "Phone connected (K)" : "Connect phone or gamepad (K)";
     find(".pad-status").textContent =
       name || "Pair your controller with this Mac, then press any button to wake it.";
     phoneTab.textContent = connected ? "Phone connected" : "Connect phone";
@@ -179,7 +181,7 @@ export function controllerPanel(view, { signal, focus, onFrame, release }) {
   function toggle() {
     if (dialog.open) return dialog.close();
     dialog.showModal();
-    show(connected || !name);
+    show(place.phone !== false && (connected || !name));
   }
   refresh();
   retry.onclick = () => (connected ? stop("Phone disconnected.") : invite());

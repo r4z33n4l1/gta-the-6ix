@@ -1,10 +1,11 @@
 import { selectVehicle } from "./drive-controls.js";
 import { place } from "./location.js";
-import { vehicles, finishes, isPaint } from "./vehicle-options.js";
+import { vehicles as catalog, finishes, isPaint } from "./vehicle-options.js";
 
 export function createGarage(view, { signal, focus, schedule, clock, races, setMode, read, rig, closeMap }) {
   const storage = place.key + ":garage:1";
-  let vehicle = "gt",
+  const vehicles = place.garage ? catalog.filter(([id]) => place.garage.includes(id)) : catalog;
+  let vehicle = vehicles[0][0],
     serial = 0,
     previous,
     owned = false;
@@ -58,13 +59,15 @@ export function createGarage(view, { signal, focus, schedule, clock, races, setM
   const el = (s) => panel.querySelector(s);
   function display() {
     const offer = el('[data-car="track"]');
-    offer.disabled = !owned && credits() < price;
-    offer.querySelector("span").textContent = owned
-      ? "Track edition"
-      : offer.disabled
-        ? "3,000 CR"
-        : "Buy · 3,000 CR";
-    el(".cr-label").textContent = credits().toLocaleString("en-CA") + " CR   /   1,000 per city star";
+    if (offer) {
+      offer.disabled = !owned && credits() < price;
+      offer.querySelector("span").textContent = owned
+        ? "Track edition"
+        : offer.disabled
+          ? "3,000 CR"
+          : "Buy · 3,000 CR";
+      el(".cr-label").textContent = credits().toLocaleString("en-CA") + " CR   /   1,000 per city star";
+    } else el(".cr-label").hidden = true;
     for (const b of panel.querySelectorAll("[data-car]")) {
       b.setAttribute("aria-pressed", String(b.dataset.car === vehicle));
       b.style.setProperty("--paint", paint[b.dataset.car]);
