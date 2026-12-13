@@ -5,7 +5,8 @@ case "${1:-}" in
   beirut) port=8785 ;;
   dubai) port=8795 ;;
   sf) port=8805 ;;
-  *) echo "usage: ./play-city beirut|dubai|sf [--rebuild|--refresh] [--no-open|--build-only]" >&2; exit 1 ;;
+  dhaka) port=8815 ;;
+  *) echo "usage: ./play-city beirut|dubai|sf|dhaka [--rebuild|--refresh] [--no-open|--build-only]" >&2; exit 1 ;;
 esac
 city=$1
 shift
@@ -29,8 +30,18 @@ export DRIVE_BUILDS="${DRIVE_BUILDS:-${EXACT_ROOT:-$PWD/target}/cache/build}"
 export CARGO_INCREMENTAL=0
 dir="$DRIVE_BUILDS/$city-drive"
 site="$dir/target/web-dist"
-source scene/phone-launch.sh
-source scene/air-launch.sh
+# dhaka is served on loopback only, without the phone relay or live air traffic.
+services=yes
+if [[ "$city" == dhaka ]]; then services=no; fi
+if [[ "$services" == yes ]]; then
+  source scene/phone-launch.sh
+  source scene/air-launch.sh
+else
+  phone_build_current() { true; }
+  start_phone() { :; }
+  start_air() { :; }
+  wait_for_services() { :; }
+fi
 for path in "$dir" "$dir/target" "$site" "$dir/deck" "$dir/.shells"; do
   if [[ -L "$path" ]]; then
     echo "Expected an independent city directory at $path" >&2

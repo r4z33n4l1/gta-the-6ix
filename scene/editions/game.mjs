@@ -5,9 +5,11 @@ import { join } from "node:path";
 import assert from "node:assert/strict";
 import { geography } from "./region.mjs";
 import { $ } from "bun";
+import { DHAKA, SHARED_TEXT, auditDhaka, stageDhakaMedia } from "./dhaka.mjs";
 
 export async function stageGame(repo, root, city) {
   const source = (file) => join(repo, "scene", city, file);
+  const dhaka = city === "dhaka";
   const put = (file, data) => writeFile(join(root, file), data);
   const copy = (from, to) => copyFile(from, join(root, to));
   await mkdir(join(root, "logic/tests"), { recursive: true });
@@ -18,6 +20,7 @@ export async function stageGame(repo, root, city) {
     dubai: ["dubai-drive", "Dubai Drive"],
     nyc: ["midtown-drive", "Midtown Drive"],
     sf: ["sf-drive", "San Francisco Drive"],
+    dhaka: [DHAKA.key, DHAKA.title],
   }[city];
   const place = { key, title, start, heading };
   assert.ok(root.endsWith("/" + place.key));
@@ -26,6 +29,11 @@ export async function stageGame(repo, root, city) {
   const name = place.title;
   const app = { id: "com.exact." + place.key, name };
   host.web.head.push({ link: { rel: "stylesheet", href: "./deck/atlas.css" } });
+  // dhaka's own styles load after the shared ones. the scripts stay the standard city.js.
+  if (dhaka) {
+    host.web.head.push({ link: { rel: "stylesheet", href: "./deck/dhaka.css" } });
+    assert.ok(!JSON.stringify(host).includes("observe"), "dhaka ships without observe");
+  }
   await put("app.json", JSON.stringify({ name, app, version, host }, null, 2));
   await put(
     "app.test.contract",
@@ -52,14 +60,18 @@ export async function stageGame(repo, root, city) {
   }
   for (const name of await readdir(join(repo, "deck"))) {
     if (!/\.(js|css|txt)$/.test(name) || name === "location.js") continue;
+    if (dhaka && name.endsWith(".txt") && !SHARED_TEXT.includes(name)) continue;
     await copy(join(repo, "deck", name), "deck/" + name);
   }
-  await cp(join(repo, "deck/materials"), join(root, "deck/materials"), { recursive: true });
-  await cp(join(repo, "deck/mobile"), join(root, "deck/mobile"), { recursive: true });
-  await cp(join(repo, "deck/radio"), join(root, "deck/radio"), { recursive: true });
-  await cp(join(repo, "deck/ambience"), join(root, "deck/ambience"), { recursive: true });
-  for (const name of ["realistic-modern-car.glb", "red-crossover-suv.glb", "vector-gt.glb"])
-    await copy(join(repo, "deck", name), "deck/" + name);
+  if (dhaka) await stageDhakaMedia(repo, root);
+  else {
+    await cp(join(repo, "deck/materials"), join(root, "deck/materials"), { recursive: true });
+    await cp(join(repo, "deck/mobile"), join(root, "deck/mobile"), { recursive: true });
+    await cp(join(repo, "deck/radio"), join(root, "deck/radio"), { recursive: true });
+    await cp(join(repo, "deck/ambience"), join(root, "deck/ambience"), { recursive: true });
+    for (const name of ["realistic-modern-car.glb", "red-crossover-suv.glb", "vector-gt.glb"])
+      await copy(join(repo, "deck", name), "deck/" + name);
+  }
   for (const name of await readdir(join(import.meta.dir, "world")))
     if (/\.(js|css)$/.test(name)) await copy(join(import.meta.dir, "world", name), "deck/" + name);
   for (const name of ["location.js", "courses.js", "signs.js"]) await copy(source(name), "deck/" + name);
@@ -73,10 +85,13 @@ export async function stageGame(repo, root, city) {
     if (error.code === "ENOENT") return [];
     throw error;
   });
+  // city extras are copied last, so they replace shared files of the same name.
+  const staged = dhaka ? /\.(js|bin|css|woff2|txt)$/ : /\.(js|bin)$/;
   for (const name of extras) {
-    if (/\.(js|bin)$/.test(name)) await copy(source("deck/" + name), "deck/" + name);
+    if (staged.test(name)) await copy(source("deck/" + name), "deck/" + name);
     if (name.endsWith(".bin")) await copy(source("deck/" + name), "logic/src/" + name);
   }
+  if (dhaka && !extras.includes("dhaka.css")) console.warn("scene/dhaka/deck/dhaka.css is missing; the page links it");
   await copy(join(import.meta.dir, "../lebanon/terrain.js"), "deck/terrain.js");
   const credits = [
     join(import.meta.dir, "activity/README.md"),
@@ -107,4 +122,9 @@ export async function stageGame(repo, root, city) {
   );
   await geography(city, root, source, place);
   await $`bun scene/airspace.mjs --regional`.cwd(root);
+  if (dhaka) {
+    const { problems, branding } = await auditDhaka(root, new Set(extras.filter((name) => name.endsWith(".woff2"))));
+    if (problems.length) throw Error("Dhaka build holds assets it must not ship:\n" + problems.join("\n"));
+    if (branding.length) console.warn("Shared scripts with Toronto branding, replaced at runtime: " + branding.join(", "));
+  }
 }

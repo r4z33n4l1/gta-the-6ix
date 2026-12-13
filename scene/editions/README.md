@@ -9,6 +9,7 @@ Run a launcher from the repository root. Each game has its own app identity, map
 | Beirut and Lebanon | `./play-city beirut` | 8785 | `beirut-drive` |
 | Dubai | `./play-city dubai` | 8795 | `dubai-drive` |
 | San Francisco Bay Area | `./play-city sf` | 8805 | `sf-drive` |
+| Dhaka | `./play-city dhaka` | 8815 | `dhaka-drive` |
 
 The guide below covers New York, Beirut, Dubai and San Francisco. [Toronto](../../README.md) has its own map, transit tours and flight controls.
 
@@ -71,13 +72,26 @@ These are representative aircraft from each operator’s fleet. The game uses fi
 
 The detailed district and the wider road network share one world. You can drive across the district edge. The atlas builds a route graph from shared road vertices and mapped one-way directions. It omits turn restrictions and live closures. A pin without nearby road access may only offer a flyover.
 
-[Staging](game.mjs) packages the current shared source and the selected city’s assets. [Regional geography](region.mjs) prepares the elevation grid, runway coordinates and building collision index for the renderer and Exact simulation. The game loads one compressed road and building dataset per region and draws nearby streets and buildings in chunks. Outlying buildings use simplified boxes. Terrain is leveled under the detailed district and airfields. The imagery, roads, bridges, tunnels, storefronts and terminals are approximate. These maps are for gameplay only.
+[Staging](game.mjs) packages the current shared source and the selected city’s assets. Files in a city’s `deck` folder replace shared files with the same name. [Regional geography](region.mjs) prepares the elevation grid, runway coordinates and building collision index for the renderer and Exact simulation. The game loads one compressed road and building dataset per region and draws nearby streets and buildings in chunks. Outlying buildings use simplified boxes. Terrain is leveled under the detailed district and airfields. The imagery, roads, bridges, tunnels, storefronts and terminals are approximate. These maps are for gameplay only.
 
 New York’s daily traffic and pedestrian patterns use 2024 NYC DOT samples. Beirut, San Francisco and Dubai use modeled patterns. See the [activity notes](activity/README.md), [New York](../nyc/region/README.md), [Lebanon roads](../beirut/region/README-sources.md), [terrain](../lebanon/README-sources.md) and [Dubai](../dubai/region/README-sources.md) for data sources. Each regional build also includes its own credits in `deck/map-sources.txt`.
 
+## Dhaka
+
+`./play-city dhaka` stages **GTA: The Dhaka** (`com.exact.dhaka-drive`) in its own `dhaka-drive` directory and serves it on 127.0.0.1:8815 only. The Dhaka launcher does not start the phone relay or the live air traffic service, and the build has no Observe or other telemetry module.
+
+The Dhaka build uses the shared driving and flight code with its own art. [The Dhaka staging](dhaka.mjs) copies only these third-party assets from the Toronto deck:
+
+- the CC0 [Mint](https://mint.gg/free-3d-models/realistic-modern-car) sedan and crossover, desktop and phone versions
+- the CC0 [Poly Haven](https://polyhaven.com/license) textures and sky environments under `deck/materials`, desktop and phone versions
+
+It leaves out the car radio, street recordings, Vector GT, the Toronto scene and textures, and the project’s standalone artwork, audio, videos and 6ix branding. It writes its own `vehicle-credits.txt`. `scene/dhaka/deck` supplies the Dhaka files: `*.js`, `*.css`, `*.woff2`, `*.txt` and `*.bin`. These replace shared files with the same name. The page loads `./deck/dhaka.css` after the shared styles, while the scripts and `app.contract` stay the same as in the other cities. Staging fails if the build contains audio, video, other unlisted media or branded text and stylesheets. It also lists shared scripts that still mention the 6ix. The game code replaces that text at runtime.
+
+Like the other cities, Dhaka staging reads `dhaka.json`, `location.js`, `courses.js`, `signs.js`, `README-sources.md` and `region/` (the Dubai format, with DAC) from `scene/dhaka`.
+
 ## Build and test
 
-Use Bun, uv and the Exact checkout with its Rust toolchain. On the SSD, regional builds live in `/Volumes/Exact/cache/build`. Elsewhere set `EXACT` to the engine checkout. The launchers default to `target/cache/build` under the project when `EXACT_ROOT` is unset. Override `DRIVE_BUILDS` for Beirut, Dubai and San Francisco or `MIDTOWN_OUTPUT` for New York, including the final `/midtown-drive` directory. Map assets are checked in. Uncached dependencies need internet access.
+Use Bun, uv and the Exact checkout with its Rust toolchain. On the SSD, regional builds live in `/Volumes/Exact/cache/build`. Elsewhere set `EXACT` to the engine checkout. The launchers default to `target/cache/build` under the project when `EXACT_ROOT` is unset. Override `DRIVE_BUILDS` for Beirut, Dubai, San Francisco and Dhaka or `MIDTOWN_OUTPUT` for New York, including the final `/midtown-drive` directory. Map assets are checked in. Uncached dependencies need internet access.
 
 Use `--refresh` to repackage code and regional data with existing district geometry, or `--rebuild` to regenerate that geometry too. Add `--build-only` to skip serving or `--no-open` to serve without opening a browser. Each city produces its own `target/web-dist`. Avoid concurrent builds of the same city.
 
