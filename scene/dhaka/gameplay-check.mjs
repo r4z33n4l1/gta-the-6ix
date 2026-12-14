@@ -156,6 +156,17 @@ async function fares(page) {
   await page.locator('.dhaka-app[data-state="offer"]').waitFor({ timeout: 20000 });
   report.offer = await page.locator(".dhaka-app").innerText();
   await page.keyboard.press("u");
+  // the states the app passes through just after accepting.
+  report.afterAccept = await page.evaluate(async () => {
+    const seen = [];
+    for (let i = 0; i < 30; i++) {
+      const app = document.querySelectorAll(".dhaka-app");
+      seen.push([app.length, ...[...app].map((a) => a.dataset.state + ":" + (a.dataset.why || "")), document.querySelector(".road-view")?.dataset.gameplayMounts].join(" "));
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return [...new Set(seen)];
+  });
+  console.log("after accept", report.afterAccept);
   await page.locator('.dhaka-app[data-state="pickup"]').waitFor({ timeout: 5000 });
   const pickup = (await page.locator(".dhaka-app").getAttribute("data-pickup")).split(",").map(Number);
   const drop = (await page.locator(".dhaka-app").getAttribute("data-drop")).split(",").map(Number);

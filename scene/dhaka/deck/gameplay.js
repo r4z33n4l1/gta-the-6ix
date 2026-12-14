@@ -58,6 +58,8 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
   const $ = (s) => hud.querySelector(s);
   const app = $(".dhaka-app");
   const alertBox = $(".dhaka-alert");
+  // how many times the city has mounted this module, for the headless check.
+  view.dataset.gameplayMounts = String(Number(view.dataset.gameplayMounts || 0) + 1);
 
   let online = false,
     offer = null,
@@ -104,8 +106,9 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
     trip = null;
   }
 
-  function goOnline(on, pose) {
+  function goOnline(on, pose, why = "toggle") {
     online = on;
+    app.dataset.why = why;
     offer = trip = receipt = null;
     if (on && pose) nextOffer(pose);
     else guide(null, "");
@@ -120,7 +123,7 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
   }
 
   function primary(pose) {
-    if (!online) return goOnline(true, pose);
+    if (!online) return goOnline(true, pose, "key");
     if (receipt) return nextOffer(pose);
     if (offer && !trip) return accept();
   }
@@ -128,7 +131,7 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
   app.addEventListener("click", (e) => {
     const action = e.target.closest("[data-do]")?.dataset.do;
     if (!action || !lastPose) return;
-    if (action === "toggle") goOnline(!online, lastPose);
+    if (action === "toggle") goOnline(!online, lastPose, "button");
     else if (action === "accept") accept();
     else if (action === "skip") {
       serial++;
@@ -459,7 +462,7 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
     // fares. a race cancels a ride in progress.
     if (online && raceBusy && (trip || offer)) {
       alert("Ride cancelled: you joined a race", "যাত্রা বাতিল", 5);
-      goOnline(false);
+      goOnline(false, null, "race");
     }
     if (online && !offer && !receipt && !raceBusy && !pose.walking && (!searchedAt || hypot(searchedAt, p) > 60)) {
       searchedAt = p;
