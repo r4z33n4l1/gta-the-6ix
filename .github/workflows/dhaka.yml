@@ -43,7 +43,7 @@ env:
   EXACT_PIN: e1d19108811792027266e7184f8c1d5321cf5aea
   EXACT_FEEDBACK: "0"
   # bump to drop every cache below.
-  CACHE_VERSION: v2
+  CACHE_VERSION: v3
   CARGO_INCREMENTAL: "0"
   CARGO_TERM_COLOR: never
 
@@ -127,6 +127,7 @@ jobs:
           rust: "true"
           geometry-key: ${{ needs.geometry.outputs.key }}
           target-key: web
+          save: "true"
 
       - name: Build, unit and Contract web tests
         run: bun scene/dhaka/ci.mjs --steps launcher,build,unit,contract-web --reuse-geometry --part build
@@ -193,6 +194,7 @@ jobs:
       - uses: ./.github/actions/dhaka-setup
         with:
           serve: "true"
+          save: "true"
 
       # a rerun of this job alone takes the web build from the latest attempt that made one.
       - name: The web build

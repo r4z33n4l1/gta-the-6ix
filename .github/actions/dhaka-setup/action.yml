@@ -14,6 +14,9 @@ inputs:
   target-key:
     description: a name for this job's cargo target cache (web, test), none when empty
     default: ""
+  save:
+    description: save the shared Exact and toolchain caches when they missed (one job per system, so the fullest copy wins)
+    default: "false"
   serve:
     description: build Exact's filesystem helper, which host/web/serve.mjs needs, ahead of the checks
     default: "false"
@@ -37,6 +40,7 @@ runs:
     # path crates as unchanged next to a cached target directory.
     - name: Exact checkout cache
       id: exact
+      if: inputs.save == 'true'
       uses: actions/cache@v4
       with:
         key: dhaka-exact-${{ runner.os }}-${{ env.CACHE_VERSION }}-${{ env.EXACT_PIN }}
@@ -44,8 +48,18 @@ runs:
           ~/expo-exact
           ~/.cache/ms-playwright
 
+    - name: Exact checkout cache (restore only)
+      id: exact-restore
+      if: inputs.save != 'true'
+      uses: actions/cache/restore@v4
+      with:
+        key: dhaka-exact-${{ runner.os }}-${{ env.CACHE_VERSION }}-${{ env.EXACT_PIN }}
+        path: |
+          ~/expo-exact
+          ~/.cache/ms-playwright
+
     - name: Exact at the pinned revision
-      if: steps.exact.outputs.cache-hit != 'true'
+      if: steps.exact.outputs.cache-hit != 'true' && steps.exact-restore.outputs.cache-hit != 'true'
       shell: bash
       run: |
         rm -rf "$EXACT"
@@ -97,8 +111,27 @@ runs:
         echo "nightly=$nightly" >> "$GITHUB_OUTPUT"
 
     - name: Toolchains and cargo registry cache
-      if: inputs.rust == 'true'
+      if: inputs.rust == 'true' && inputs.save == 'true'
       uses: actions/cache@v4
+      with:
+        key: dhaka-rust-${{ runner.os }}-${{ env.CACHE_VERSION }}-${{ env.EXACT_PIN }}
+        path: |
+          ~/.rustup/toolchains/${{ steps.toolchains.outputs.stable }}-*
+          ~/.rustup/toolchains/${{ steps.toolchains.outputs.nightly }}-*
+          ~/.rustup/update-hashes
+          ~/.cargo/bin/wasm-bindgen*
+          ~/.cargo/bin/wasm2es6js
+          ~/.cargo/.crates.toml
+          ~/.cargo/.crates2.json
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          ~/.cache/exact
+          !~/.cache/exact/game-crates
+
+    - name: Toolchains and cargo registry cache (restore only)
+      if: inputs.rust == 'true' && inputs.save != 'true'
+      uses: actions/cache/restore@v4
       with:
         key: dhaka-rust-${{ runner.os }}-${{ env.CACHE_VERSION }}-${{ env.EXACT_PIN }}
         path: |
