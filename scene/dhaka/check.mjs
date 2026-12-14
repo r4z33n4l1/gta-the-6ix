@@ -333,7 +333,8 @@ async function game() {
 
   const phone = await open(true);
   await phone.page.waitForTimeout(1500);
-  const credit = phone.page.locator('.dhaka-credit a[href*="openstreetmap"]');
+  // the osm link itself; the game points its href at the bundled map sources.
+  const credit = phone.page.locator(".dhaka-credit a", { hasText: "OpenStreetMap" });
   await credit.waitFor();
   const rect = await credit.boundingBox();
   const screen = phone.page.viewportSize();
