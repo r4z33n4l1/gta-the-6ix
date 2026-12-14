@@ -43,7 +43,7 @@ runs:
       if: inputs.save == 'true'
       uses: actions/cache@v4
       with:
-        key: dhaka-exact-c-${{ runner.os }}-${{ env.CACHE_VERSION }}-${{ env.EXACT_PIN }}
+        key: dhaka-exact-d-${{ runner.os }}-${{ env.CACHE_VERSION }}-${{ env.EXACT_PIN }}
         path: |
           ~/expo-exact
           ~/.cache/ms-playwright
@@ -53,7 +53,7 @@ runs:
       if: inputs.save != 'true'
       uses: actions/cache/restore@v4
       with:
-        key: dhaka-exact-c-${{ runner.os }}-${{ env.CACHE_VERSION }}-${{ env.EXACT_PIN }}
+        key: dhaka-exact-d-${{ runner.os }}-${{ env.CACHE_VERSION }}-${{ env.EXACT_PIN }}
         path: |
           ~/expo-exact
           ~/.cache/ms-playwright
@@ -67,6 +67,15 @@ runs:
         git -C "$EXACT" fetch -q --depth 1 https://github.com/expo/exact.git "$EXACT_PIN"
         git -C "$EXACT" checkout -q --detach FETCH_HEAD
         cd "$EXACT"
+        # every clone gets the commit's time on its files, so a target directory
+        # cached next to an earlier clone still sees the engine's crates as fresh.
+        bun -e '
+          const { execFileSync } = require("node:child_process");
+          const { utimesSync } = require("node:fs");
+          const time = Number(execFileSync("git", ["log", "-1", "--format=%ct"], { encoding: "utf8" }));
+          for (const file of execFileSync("git", ["ls-files", "-z"], { encoding: "utf8", maxBuffer: 1 << 28 }).split("\0"))
+            if (file) try { utimesSync(file, time, time); } catch {}
+        '
         bun install --frozen-lockfile
 
     - name: Exact revision and Playwright's Chromium
