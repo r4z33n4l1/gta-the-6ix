@@ -8,6 +8,7 @@ import { drawNumberPlate } from "./number-plate.js";
 import { MAX, density, densityControl, trafficTarget } from "./density.js";
 import { street } from "./street.js";
 import { createCrowd } from "./crowd.js";
+import { playerModels, playerVehicles } from "./player-vehicles.js";
 import { drawTransitLayer } from "./transit-map.js";
 import { clearsTransit } from "./transit-clearance.js";
 
@@ -44,7 +45,15 @@ export const place = {
     pitch: -0.15,
     accent: "#08665c",
   },
-  garage: ["sedan", "trail"],
+  // the cng and the pedal rickshaw join the garage with their own handling.
+  garage: ["sedan", "trail", "cng", "rickshaw"],
+  vehicles: playerVehicles,
+  playerModels,
+  // fares, the taka wallet, floods and closures. loaded on demand, since it
+  // needs the street graph, which itself reads this place.
+  gameplay(context) {
+    return import("./gameplay.js").then((module) => module.mountGameplay(context));
+  },
   // ?start=<id>: shopping streets for screenshots of the real store signs, and
   // rides: mrt line 6, a dhaka chaka bus, the water taxi toward the gulshan link
   // bridge, or the banani ramp up the expressway.

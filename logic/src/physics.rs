@@ -6,6 +6,8 @@ use std::sync::LazyLock;
 
 #[path = "gardiner.rs"]
 mod gardiner;
+#[path = "hazards.rs"]
+pub(super) mod hazards;
 #[path = "places.rs"]
 mod places;
 #[path = "powertrain.rs"]
@@ -77,6 +79,9 @@ pub(super) struct Driver {
     pub brake: f32,
     pub broken: String,
     pub visit: places::Visit,
+    pub hazards: hazards::Hazards,
+    // standing water under the car this tick, scaled by how well it wades.
+    wading: f32,
     motor: powertrain::Powertrain,
     knocked_down: Vec<u8>,
     parked: Vec<Parked>,
@@ -108,6 +113,8 @@ impl Default for Driver {
             brake: 0.,
             broken: String::new(),
             visit: places::Visit::default(),
+            hazards: hazards::Hazards::default(),
+            wading: 0.,
             motor: powertrain::Powertrain::default(),
             knocked_down: vec![0; PROPS.len()],
             parked: PARKING
@@ -208,6 +215,43 @@ impl Driver {
         forward(self.heading)
     }
 
+    // the deck's floods and closures. see hazards.rs for the format.
+    pub fn set_hazards(&mut self, raw: &str) -> bool {
+        self.hazards.update(raw)
+    }
+
+    // riding as a passenger: the deck drives a hired rickshaw or cng and sends
+    // "x,z,heading" each frame. the player goes along on foot, so getting off
+    // leaves them walking where the ride ended and the parked car stays put.
+    // returns Some(changed) while riding, None when not riding.
+    pub fn ride(&mut self, raw: &str) -> Option<bool> {
+        if raw.is_empty() || self.highway != 0 || !self.visit.room.is_empty() {
+            return None;
+        }
+        let mut fields = raw.split(',').map(|s| s.trim().parse::<f32>());
+        let (Some(Ok(x)), Some(Ok(z)), Some(Ok(heading)), None) =
+            (fields.next(), fields.next(), fields.next(), fields.next())
+        else {
+            return None;
+        };
+        let point = Vec2::new(x, z);
+        if !point.is_finite() || !heading.is_finite() || !in_district(point) {
+            return None;
+        }
+        if !self.walking {
+            // only someone on foot can climb aboard.
+            return Some(false);
+        }
+        if self.position == point && self.heading == heading && self.velocity == Vec2::ZERO {
+            return Some(false);
+        }
+        self.position = point;
+        self.heading = heading;
+        self.velocity = Vec2::ZERO;
+        self.impact = 0.;
+        Some(true)
+    }
+
     pub fn signed_speed(&self) -> f32 {
         let speed = self.velocity.length();
         if self.velocity.dot(self.forward()) < 0. {
@@ -250,7 +294,16 @@ impl Driver {
             let facing = self.forward();
             self.velocity = facing * approach(self.velocity.dot(facing), target, 14. * dt);
         } else {
+            // water drags at the wheels and takes some of the grip away.
+            self.wading = if street {
+                self.hazards.depth(self.position) * self.motor.tune().wade
+            } else {
+                0.
+            };
+            let dry = self.traction;
+            self.traction *= 1. - 0.3 * self.wading.min(1.);
             self.drive(axis, brake, paved, dt);
+            self.traction = dry;
         }
         self.position += self.velocity * dt;
         if !self.on_highway(previous.0, dt) {
@@ -377,7 +430,10 @@ impl Driver {
             } else {
                 (engine.abs() * 0.5).min(rolling)
             };
-            let loss = resistance + drag * along * along;
+            // a bow wave grows with the square of speed: deep water holds a
+            // car near 20 km/h while a pedal rickshaw barely notices it.
+            let water = self.wading * (0.8 + 0.23 * along * along);
+            let loss = resistance + drag * along * along + water;
             let gravity =
                 if super::location::REGIONAL && self.highway == 0 && self.visit.room.is_empty() {
                     let p = self.position;
@@ -390,7 +446,8 @@ impl Driver {
                 } else {
                     0.
                 };
-            approach(along + (engine - gravity) * dt, 0., loss * dt).clamp(-9., 54. * tune.gearing)
+            approach(along + (engine - gravity) * dt, 0., loss * dt)
+                .clamp(-(27. * tune.gearing).min(9.), 54. * tune.gearing)
         };
 
         // braking loads the front tyres and sharpens turn-in. acceleration
@@ -565,6 +622,12 @@ impl Driver {
             return self.room_contact(p, radius);
         }
         let mut hit = self.street_contact(p, radius, ignore);
+        // closures stop vehicles. people on foot slip through the barricades.
+        if !self.walking {
+            for zone in &self.hazards.barriers {
+                circle(&mut hit, p - zone.center, radius + zone.radius);
+            }
+        }
         if self.walking {
             let spine = forward(self.car_heading) * AXLE;
             for offset in [-spine, Vec2::ZERO, spine] {
@@ -1201,5 +1264,102 @@ mod tests {
         assert!(d.parked[1].position.y < -369.);
         assert!(d.parked[1].position.y > -370.);
         assert!(d.parked.iter().all(|c| !c.moving()));
+    }
+
+    fn top_speed(vehicle: &str, seconds: u32) -> f32 {
+        let mut car = Driver::default();
+        assert!(car.configure(vehicle));
+        for _ in 0..seconds * 60 {
+            car.drive(Vec2::new(0., 1.), false, true, 1. / 60.);
+        }
+        car.signed_speed() * 3.6
+    }
+
+    #[test]
+    fn a_cng_and_a_pedal_rickshaw_are_slower_than_a_car() {
+        let sedan = top_speed("sedan,1", 40);
+        let cng = top_speed("cng,1", 40);
+        let rickshaw = top_speed("rickshaw,1", 40);
+        assert!(sedan > 120., "sedan {sedan}");
+        assert!((55.0..72.).contains(&cng), "cng {cng}");
+        assert!((16.0..24.).contains(&rickshaw), "rickshaw {rickshaw}");
+        // and each launches more gently than the last.
+        let after = |vehicle: &str| top_speed(vehicle, 3);
+        assert!(after("sedan,1") > after("cng,1"));
+        assert!(after("cng,1") > after("rickshaw,1"));
+    }
+
+    #[test]
+    fn floodwater_holds_a_car_to_a_crawl_but_a_rickshaw_wades() {
+        let flooded = |vehicle: &str| {
+            let mut car = Driver::default();
+            car.configure(vehicle);
+            car.velocity = car.forward() * 14.;
+            car.wading = car.motor.tune().wade;
+            for _ in 0..8 * 60 {
+                car.drive(Vec2::new(0., 1.), false, true, 1. / 60.);
+            }
+            car.signed_speed() * 3.6
+        };
+        let sedan = flooded("sedan,1");
+        assert!((12.0..26.).contains(&sedan), "sedan in water {sedan}");
+        assert!(flooded("trail,1") > sedan + 1.5);
+        let rickshaw = flooded("rickshaw,1");
+        assert!(rickshaw > 12., "rickshaw in water {rickshaw}");
+        // step reads the depth at the car from the deck's list.
+        let mut car = Driver::default();
+        let [x, z] = [car.position.x, car.position.y];
+        assert!(car.set_hazards(&format!("f,{x},{z},40,1")));
+        assert!(!car.set_hazards(&format!("f,{x},{z},40,1")));
+        car.step(Vec2::new(0., 1.), false, false, 1. / 60.);
+        assert!(car.wading > 0.95, "wading {}", car.wading);
+        car.set_hazards("");
+        car.step(Vec2::new(0., 1.), false, false, 1. / 60.);
+        assert_eq!(car.wading, 0.);
+    }
+
+    #[test]
+    fn a_closure_barrier_stops_the_car_but_not_a_walker() {
+        let mut car = Driver::default();
+        let ahead = car.position + car.forward() * 9.;
+        car.set_hazards(&format!("b,{},{},2.5", ahead.x, ahead.y));
+        let mut closest = f32::MAX;
+        for _ in 0..5 * 60 {
+            car.step(Vec2::new(0., 1.), false, false, 1. / 60.);
+            for p in body_points(car.position, car.heading) {
+                closest = closest.min(p.distance(ahead));
+            }
+        }
+        assert!(closest > 2.5 + CAR_RADIUS - 0.1, "closest {closest}");
+        assert!(car.position.distance(ahead) < 9.);
+        let walker = Driver {
+            walking: true,
+            hazards: hazards::Hazards::parse(&format!("b,{},{},2.5", ahead.x, ahead.y)).unwrap(),
+            ..Driver::default()
+        };
+        assert!(walker.local_contact(ahead, WALK_RADIUS, None).is_none_or(|c| c.depth < 2.));
+    }
+
+    #[test]
+    fn a_passenger_rides_along_on_foot_and_steps_off_where_the_ride_ends() {
+        let mut d = Driver::default();
+        // a driver must be on foot to board.
+        let ahead = d.position + d.forward() * 20.;
+        let seat = format!("{},{},{}", ahead.x, ahead.y, d.heading);
+        assert_eq!(d.ride(&seat), Some(false));
+        assert_eq!(d.position, START);
+        d.walking = true;
+        assert_eq!(d.ride(""), None);
+        assert_eq!(d.ride("1,2"), None);
+        assert_eq!(d.ride("nan,0,0"), None);
+        assert_eq!(d.ride(&seat), Some(true));
+        assert_eq!(d.position, ahead);
+        // the same seat again is no change; the car stays parked where it was.
+        assert_eq!(d.ride(&seat), Some(false));
+        assert_eq!(d.car, START);
+        // after the ride the walker carries on from the last seat.
+        assert!(d.step(Vec2::new(0., 1.), false, false, 1. / 60.));
+        assert!(d.position.distance(ahead) < 0.2);
+        assert!(d.walking);
     }
 }

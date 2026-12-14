@@ -1,0 +1,359 @@
+/* dhaka gameplay: the taka wallet, the ride app card and hazard alerts.
+   same petrol glass and cream type as dhaka.css. */
+.road-view .dhaka-play {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-family: var(--dhaka-font, system-ui, sans-serif);
+  color: var(--dhaka-cream, #f7eed8);
+  z-index: 3;
+}
+.road-view .dhaka-play[hidden] {
+  display: none;
+}
+.road-view .dhaka-play [lang="bn"] {
+  font-family: "Dhaka Bangla", var(--dhaka-font, sans-serif);
+}
+
+.road-view .dhaka-wallet {
+  position: absolute;
+  top: 118px;
+  right: 20px;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  column-gap: 8px;
+  padding: 8px 14px 9px;
+  border-radius: 14px;
+  background: var(--glass, #072a30e0);
+  box-shadow: var(--rim, none);
+}
+.road-view .dhaka-wallet .label {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 6px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dhaka-muted, #c9d6cf);
+}
+.road-view .dhaka-wallet .amount {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dhaka-marigold, #f4a923);
+}
+.road-view .dhaka-wallet .amount-bn {
+  font-size: 15px;
+  color: var(--dhaka-cream, #f7eed8);
+}
+.road-view .dhaka-wallet .trips {
+  grid-column: 1 / -1;
+  font-size: 11.5px;
+  color: var(--dhaka-muted, #c9d6cf);
+}
+
+.road-view .dhaka-app {
+  position: absolute;
+  right: 20px;
+  top: 196px;
+  width: min(290px, calc(100% - 40px));
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--glass, #072a30e0);
+  box-shadow: var(--rim, none);
+  pointer-events: auto;
+  font-size: 13.5px;
+  line-height: 1.38;
+}
+.road-view .dhaka-app[data-state="offline"] .app-body p {
+  color: var(--dhaka-muted, #c9d6cf);
+}
+.road-view .dhaka-app header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.road-view .dhaka-app .app-name {
+  font-size: 16px;
+  letter-spacing: 0.02em;
+}
+.road-view .dhaka-app[data-mode="rickshaw"] .app-name {
+  color: #ff8fa8;
+}
+.road-view .dhaka-app:not([data-mode="rickshaw"]) .app-name {
+  color: #5ee8c9;
+}
+.road-view .dhaka-app .app-bn {
+  color: var(--dhaka-muted, #c9d6cf);
+}
+.road-view .dhaka-app button {
+  font: inherit;
+  border: 0;
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: #ffffff1c;
+  cursor: pointer;
+}
+.road-view .dhaka-app .app-toggle {
+  margin-left: auto;
+  font-size: 12px;
+}
+.road-view .dhaka-app button.go {
+  /* the shared hud styles paint every button; keep this one marigold. */
+  background: var(--dhaka-marigold, #f4a923) !important;
+  color: #1c1304 !important;
+  font-weight: 650;
+}
+.road-view .dhaka-app p {
+  margin: 6px 0 0;
+}
+.road-view .dhaka-app .rider {
+  font-weight: 650;
+}
+.road-view .dhaka-app .leg i {
+  display: inline-block;
+  width: 3em;
+  font-style: normal;
+  color: var(--dhaka-muted, #c9d6cf);
+}
+.road-view .dhaka-app .quote {
+  font-variant-numeric: tabular-nums;
+}
+.road-view .dhaka-app .late {
+  color: #ff8f6b;
+}
+.road-view .dhaka-app .stars {
+  font-size: 22px;
+  color: var(--dhaka-marigold, #f4a923);
+}
+.road-view .dhaka-app dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  margin: 8px 0 0;
+}
+.road-view .dhaka-app dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.road-view .dhaka-app .notes {
+  font-size: 12px;
+  color: var(--dhaka-muted, #c9d6cf);
+}
+.road-view .dhaka-app .app-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.road-view .dhaka-app .app-actions:empty {
+  display: none;
+}
+
+.road-view .dhaka-alert {
+  position: absolute;
+  top: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(560px, calc(100% - 40px));
+  padding: 9px 16px;
+  border-radius: 14px;
+  background: #3a1d06e8;
+  box-shadow: inset 0 0 0 1px #f4a92366;
+  text-align: center;
+  font-size: 14px;
+}
+.road-view .dhaka-alert span {
+  display: block;
+  font-size: 13px;
+  color: var(--dhaka-muted, #c9d6cf);
+}
+
+@media (max-width: 640px) {
+  .road-view .dhaka-wallet {
+    top: 112px;
+    right: 12px;
+    padding: 6px 10px;
+  }
+  .road-view .dhaka-app {
+    right: 12px;
+    top: 186px;
+    width: min(250px, calc(100% - 24px));
+    font-size: 12.5px;
+  }
+  .road-view .dhaka-alert {
+    top: 130px;
+  }
+}
+
+/* riding as a passenger (hail.js): the call prompt, the driver's dialog, the
+   ride bar and the driver's chat bubble. */
+.road-view .dhaka-hail {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-family: var(--dhaka-font, system-ui, sans-serif);
+  color: var(--dhaka-cream, #f7eed8);
+  z-index: 4;
+}
+.road-view .dhaka-hail [hidden] {
+  display: none !important;
+}
+.road-view .dhaka-hail [lang="bn"] {
+  font-family: "Dhaka Bangla", var(--dhaka-font, sans-serif);
+}
+.road-view .dhaka-hail button {
+  pointer-events: auto;
+}
+.road-view .dhaka-hail .hail-call {
+  position: absolute;
+  left: 50%;
+  bottom: 120px;
+  transform: translateX(-50%);
+  background: var(--dhaka-marigold, #f4a923) !important;
+  color: #1c1304 !important;
+  font-weight: 650;
+}
+.road-view .dhaka-hail .hail-talk {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(420px, calc(100% - 32px));
+  max-height: calc(100% - 140px);
+  overflow: auto;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--glass, #072a30f0);
+  box-shadow: var(--rim, none);
+  pointer-events: auto;
+  font-size: 14px;
+}
+.road-view .dhaka-hail .hail-talk header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.road-view .dhaka-hail .hail-talk header button {
+  width: 36px;
+  height: 36px;
+  padding: 0 !important;
+  background: #ffffff1c;
+}
+.road-view .dhaka-hail q {
+  display: block;
+  quotes: none;
+  font-size: 15px;
+}
+.road-view .dhaka-hail q[lang="bn"] {
+  color: var(--dhaka-muted, #c9d6cf);
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+.road-view .dhaka-hail .hail-places {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.road-view .dhaka-hail .hail-places button {
+  width: 100%;
+  justify-content: flex-start !important;
+  gap: 6px;
+  background: #ffffff14;
+  height: 38px;
+}
+.road-view .dhaka-hail .hail-places small {
+  margin-left: auto;
+  color: var(--dhaka-muted, #c9d6cf);
+}
+.road-view .dhaka-hail .hail-price b {
+  font-size: 26px;
+  color: var(--dhaka-marigold, #f4a923);
+}
+.road-view .dhaka-hail .hail-actions,
+.road-view .dhaka-hail .hail-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.road-view .dhaka-hail .hail-actions button,
+.road-view .dhaka-hail .hail-controls button,
+.road-view .dhaka-hail .hail-offer button {
+  background: #ffffff1c;
+  height: 38px;
+}
+.road-view .dhaka-hail button.go {
+  background: var(--dhaka-marigold, #f4a923) !important;
+  color: #1c1304 !important;
+  font-weight: 650;
+}
+.road-view .dhaka-hail .hail-offer {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+}
+.road-view .dhaka-hail .hail-offer input {
+  width: 90px;
+  font: inherit;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid #f7eed844;
+  background: #0003;
+  color: inherit;
+}
+.road-view .dhaka-hail .hail-wallet {
+  font-size: 12px;
+  color: var(--dhaka-muted, #c9d6cf);
+}
+.road-view .dhaka-hail .hail-ride {
+  position: absolute;
+  left: 50%;
+  bottom: 150px;
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 32px));
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--glass, #072a30e0);
+  box-shadow: var(--rim, none);
+  pointer-events: auto;
+  font-size: 13.5px;
+  text-align: center;
+}
+.road-view .dhaka-hail .hail-ride p {
+  margin: 0;
+}
+.road-view .dhaka-hail .hail-controls {
+  justify-content: center;
+}
+.road-view .dhaka-hail .hail-bubble {
+  position: absolute;
+  left: 50%;
+  top: 130px;
+  transform: translateX(-50%);
+  max-width: min(460px, calc(100% - 32px));
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 14px 14px 14px 2px;
+  background: #f7eed8;
+  color: #1c1304;
+}
+.road-view .dhaka-hail .hail-bubble q[lang="bn"] {
+  color: #5a4a2a;
+}
+@media (max-width: 640px) {
+  .road-view .dhaka-hail .hail-ride {
+    bottom: 190px;
+  }
+  .road-view .dhaka-hail .hail-controls button {
+    font-size: 12px !important;
+    padding: 0 10px !important;
+  }
+  .road-view .dhaka-hail .hail-call {
+    bottom: 160px;
+  }
+}

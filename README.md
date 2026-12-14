@@ -15,6 +15,29 @@ Open [the landing page](http://127.0.0.1:8816/). **Play locally** forwards to th
 
 The setup steps under [Run a local game](#run-a-local-game) (Git, Bun, Rust and an Exact checkout) apply to Dhaka too.
 
+## Fares, floods and races in Dhaka
+
+Press **U** to go online on **Shohor**, a fictional ride app, and **U** again to accept a rider. Drive to the teal marker at a named stand such as Gulshan 2 Circle, Kakoli or Police Plaza and stop beside it. Then take the rider to the amber marker. The fare follows distance and time. The rating out of five and the tip drop for a late arrival, a slide, a slammed stop from over 50 km/h, a bump, speeding or wet shoes from floodwater. Choose the **CNG auto rickshaw** in the **Garage** for cheaper Shohor CNG fares. Choose the **cycle rickshaw** for **Tring** side-street hops around Banani and Gulshan. Rickshaw riders mark you down on main avenues. The wallet at the top left counts fares, tips and 500 taka for each new city event star, in Latin and Bangla digits. It stays in this browser.
+
+Turn on **Monsoon** in the weather menu. Over about 45 seconds the water rises at Notun Bazar, Shahjadpur, Middle Badda, Niketan, Mohakhali, Banani Road 11 and Gulshan Avenue by Gulshan 1. Deep water holds a car near 15 km/h. A crossover keeps a little more speed, and a rickshaw barely slows. The water drains over two and a half minutes after the rain stops. Every ten minutes of driving, a VIP hold closes New Airport Road at Kakoli. A hartal then closes Banani Bridge and the Gulshan–Badda link road. The GPS routes around both closures. A traffic police checkpoint on Gulshan Avenue waves most cars through. When it stops you, wait three seconds and the boom lifts. Barriers lift during races.
+
+The street races include the **Gulshan–Banani Sprint**, the **Airport Road Dash** and the 4 km **Hatirjheel Loop**.
+
+### Ride as a passenger
+
+Get out with **E** and walk up to a CNG or a pedal rickshaw. It can be one in traffic or one waiting at a stand. Press **E**, or tap **Call**, and the driver pulls over. Pick a named place or **Map pin · GPS destination** for the spot set from the **M** map. Then haggle. **Offer less**, **Split the difference** and a typed offer bring the price down over two to four rounds. Friendly drivers give more ground, stubborn ones less, and sly ones open high. Rain, floods and late hours raise the price, and a lowball sends the driver away. A rickshaw won't go far, onto an avenue or out late at night. A CNG won't drive into deep water. The agreed fare comes out of your wallet when you arrive. New wallets start with 500 taka.
+
+The ride drives itself along real streets. It keeps left, slows for corners, waits at red lights and behind traffic, and squeezes past after a long jam. It also detours around closures, and rickshaws keep to side streets. While riding:
+
+| Key | Action |
+| --- | --- |
+| **C** | Seat view, follow view or look around (drag to orbit) |
+| **F** | Speed ×1, ×2 or ×4 |
+| **G** | Go somewhere else and haggle again for the rest |
+| **X** | Get off now and pay for the distance ridden |
+
+On arrival you pay and step off on foot. Your own car stays where you left it. Online players see you with a rider tag.
+
 ## Planned for Dhaka
 
 These are planned and not yet playable.

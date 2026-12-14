@@ -15,6 +15,9 @@ pub(super) struct Tune {
     pub response: f32,
     pub mass: f32,
     pub shift_time: f32,
+    // how much standing water slows the vehicle: tall wheels and light
+    // frames wade, low cars push a bow wave.
+    pub wade: f32,
 }
 
 impl Powertrain {
@@ -28,6 +31,7 @@ impl Powertrain {
                 response: 1.11,
                 mass: 0.89,
                 shift_time: 0.075,
+                wade: 1.25,
             },
             Some("gt") => Tune {
                 torque: 1.24,
@@ -37,6 +41,7 @@ impl Powertrain {
                 response: 1.06,
                 mass: 0.93,
                 shift_time: 0.10,
+                wade: 1.2,
             },
             Some("trail") => Tune {
                 torque: 0.87,
@@ -46,6 +51,31 @@ impl Powertrain {
                 response: 0.87,
                 mass: 1.29,
                 shift_time: 0.18,
+                wade: 0.7,
+            },
+            // a three-wheeled cng auto rickshaw: a small engine, a low top
+            // speed, a tight turning circle and a light, tippy frame.
+            Some("cng") => Tune {
+                torque: 0.52,
+                gearing: 0.36,
+                brakes: 0.74,
+                grip: 0.84,
+                response: 1.22,
+                mass: 0.52,
+                shift_time: 0.22,
+                wade: 0.9,
+            },
+            // a pedal rickshaw: legs for an engine, walking-pace brakes and
+            // a top speed around 22 km/h. tall wheels wade through floods.
+            Some("rickshaw") => Tune {
+                torque: 0.24,
+                gearing: 0.115,
+                brakes: 0.55,
+                grip: 0.8,
+                response: 1.3,
+                mass: 0.38,
+                shift_time: 0.3,
+                wade: 0.15,
             },
             _ => Tune {
                 torque: 1.,
@@ -55,6 +85,7 @@ impl Powertrain {
                 response: 1.,
                 mass: 1.,
                 shift_time: 0.13,
+                wade: 1.,
             },
         }
     }

@@ -79,7 +79,7 @@ test("every player vehicle syncs: both cars, the cng and the cycle rickshaw", ()
 });
 
 test("a rider on a boat, the mrt or a bus shares only where they are", () => {
-  expect([...travels]).toEqual(["boat", "metro", "bus"]);
+  expect([...travels]).toEqual(["boat", "metro", "bus", "cng", "rickshaw"]);
   const riding = cleanPose({ travel: "boat", x: 100, z: -40, heading: 1, name: "x", speed: 99, vehicle: "gt" });
   expect(riding).toEqual({ travel: "boat", x: 100, z: -40, heading: 1, carX: 100, carZ: -40, carHeading: 1, walking: false, speed: 0 });
   expect(cleanPose({ travel: "metro", x: 0, z: 0 })?.travel).toBe("metro");

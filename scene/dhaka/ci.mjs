@@ -4,7 +4,7 @@
 //
 // with no flags every step runs, in order, and stops at the first failure.
 // --steps runs a subset, in the same order: launcher, detector, geometry, build,
-// stage, unit, rust, contract, contract-web, arrivals, browser, transit, bridges. geometry stages
+// stage, unit, rust, contract, contract-web, arrivals, browser, transit, bridges, gameplay. geometry stages
 // the blender meshes on their own; stage stages the game without the wasm build,
 // for the rust and contract checks. --reuse-geometry keeps staged meshes that are
 // already in the build folder instead of rebuilding them. --part names this
@@ -18,7 +18,7 @@ import { join, resolve } from "node:path";
 
 export const EXACT_PIN = "e1d19108811792027266e7184f8c1d5321cf5aea";
 const PORT = 8815;
-const STEPS = ["launcher", "detector", "geometry", "build", "stage", "unit", "rust", "contract", "contract-web", "arrivals", "browser", "transit", "bridges"];
+const STEPS = ["launcher", "detector", "geometry", "build", "stage", "unit", "rust", "contract", "contract-web", "arrivals", "browser", "transit", "bridges", "gameplay"];
 const repo = resolve(import.meta.dir, "../..");
 process.chdir(repo);
 const argv = process.argv.slice(2);
@@ -141,9 +141,9 @@ try {
   const needsGeometry = wants("geometry") || (wants("build", "stage") && !(reuseGeometry && geometryStaged()));
   const tools = ["git", ...(needsGeometry ? ["uv"] : []), ...(wants("build", "stage", "rust", "contract-web") ? ["rustup", "cargo"] : [])];
   for (const tool of tools) if (!Bun.which(tool, { PATH: env.PATH })) throw Error(tool + " is required on PATH");
-  if (wants("detector", "contract-web", "browser", "transit", "bridges") && !existsSync(join(exact, "node_modules/playwright-core/index.mjs")))
+  if (wants("detector", "contract-web", "browser", "transit", "bridges", "gameplay") && !existsSync(join(exact, "node_modules/playwright-core/index.mjs")))
     throw Error("install the exact checkout's node modules so playwright-core is available");
-  if (wants("browser", "transit", "bridges") && (await fetch(`http://127.0.0.1:${PORT}/`).then(() => true, () => false)))
+  if (wants("browser", "transit", "bridges", "gameplay") && (await fetch(`http://127.0.0.1:${PORT}/`).then(() => true, () => false)))
     throw Error(`port ${PORT} is already in use; stop ./play-city dhaka before running the checks`);
 
   if (wants("launcher")) await run("launcher", ["bun", "exact.mjs", "--help"]);
@@ -154,7 +154,7 @@ try {
     // --refresh keeps staged meshes; play-city rebuilds them when they are missing.
     const mode = reuseGeometry && geometryStaged() ? "--refresh" : "--rebuild";
     await run("build", ["./play-city", "dhaka", mode, "--build-only"]);
-  } else if (wants("arrivals", "browser", "transit", "bridges") && !existsSync(join(site, "index.html")))
+  } else if (wants("arrivals", "browser", "transit", "bridges", "gameplay") && !existsSync(join(site, "index.html")))
     throw Error("the arrivals and browser checks need an existing build at " + site);
   if (wants("stage")) {
     if (!(reuseGeometry && geometryStaged())) await geometry();
@@ -174,7 +174,7 @@ try {
   if (wants("contract-web")) await run("contract-web", ["bun", "exact.mjs", "test", "web"], { cwd: dir });
   if (wants("arrivals")) await run("arrivals", ["bun", "scene/editions/pins.mjs", site]);
 
-  if (wants("browser", "transit", "bridges")) {
+  if (wants("browser", "transit", "bridges", "gameplay")) {
     console.log(`\n=== serve ${site} on ${PORT}`);
     server = Bun.spawn([process.execPath, join(exact, "host/web/serve.mjs"), site, "--port", String(PORT), "--loopback"], {
       cwd: existsSync(dir) ? dir : repo,
@@ -197,6 +197,8 @@ try {
     // street, traffic on them and the car driven up onto each.
     if (wants("bridges"))
       await run("bridges", ["bun", "scene/dhaka/bridge-shots.mjs", url, "--out", join(artifacts, "bridges")]);
+    if (wants("gameplay"))
+      await run("gameplay", ["bun", "scene/dhaka/gameplay-check.mjs", url, "--out", join(artifacts, "gameplay")]);
   }
   summary.ok = true;
 } catch (error) {

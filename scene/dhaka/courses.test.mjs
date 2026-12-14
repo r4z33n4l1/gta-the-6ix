@@ -49,11 +49,11 @@ test("the grid and the default drive sit on real gulshan and banani streets", ()
   for (const { points } of entries) expect(points.every(within)).toBe(true);
 });
 
-test("the catalogue has three trials and thirteen local events", () => {
+test("the catalogue has three trials and sixteen local events", () => {
   expect(trials.map(([id]) => id)).toEqual(["eaton", "quay", "circuit"]);
-  expect(entries).toHaveLength(13);
-  expect(new Set(entries.map((c) => c.id)).size).toBe(13);
-  expect(entries.filter((c) => !c.type)).toHaveLength(6);
+  expect(entries).toHaveLength(16);
+  expect(new Set(entries.map((c) => c.id)).size).toBe(16);
+  expect(entries.filter((c) => !c.type)).toHaveLength(9);
   expect(entries.filter((c) => c.unlock).map((c) => c.unlock)).toEqual([8]);
   expect(entries.filter((c) => c.laps === 2)).toHaveLength(1);
   for (const c of entries) {
@@ -93,8 +93,8 @@ test.skipIf(missing)("the map labels match real roads and each landmark can be r
 
 test.skipIf(missing)("all event grids and finishes connect to gulshan 1 with no forced u-turns", () => {
   const { directions } = built;
-  expect(events).toHaveLength(13);
-  expect(races).toHaveLength(6);
+  expect(events).toHaveLength(16);
+  expect(races).toHaveLength(9);
   expect(new Set(events.map((c) => c.route.at(0).join())).size).toBe(events.length);
   for (const { route } of events) {
     inside(route);
@@ -109,6 +109,19 @@ test.skipIf(missing)("all event grids and finishes connect to gulshan 1 with no 
   const shuttle = events.find((c) => c.type === "shuttle");
   expect(shuttle.route.gates.filter((m) => shuttle.stops.includes(m))).toEqual(shuttle.stops);
   expect(shuttle.stops).toHaveLength(2);
+});
+
+test.skipIf(missing)("the gameplay races run on the named dhaka streets", () => {
+  const byId = Object.fromEntries(races.map((c) => [c.id, c]));
+  const streetsOf = (id) => new Set(byId[id].route.turns.map((t) => t.name));
+  // gulshan avenue to kamal ataturk, airport road north, and a closed lap of the lake.
+  expect(streetsOf("gulbanani").has("Kamal Ataturk Ave")).toBe(true);
+  expect(byId.airport.route.turns).toHaveLength(0);
+  expect(byId.airport.route.length).toBeGreaterThan(1700);
+  expect(streetsOf("jheelloop").has("Gulshan Badda Link Road")).toBe(true);
+  const loop = byId.jheelloop.route;
+  expect(distance(loop.points.at(-1), loop.at(0))).toBeLessThan(0.1);
+  expect(loop.length).toBeGreaterThan(3500);
 });
 
 test.skipIf(missing)("all three rivals can finish every dhaka race even in snow", () => {

@@ -33,6 +33,9 @@ const travels = {
   boat: ["on the water taxi", "জলট্যাক্সিতে", "⛴"],
   metro: ["on the MRT", "মেট্রোরেলে", "🚇"],
   bus: ["on a bus", "বাসে", "🚌"],
+  // a passenger in a hired cng or pedal rickshaw (dhaka/gameplay's hail.js).
+  cng: ["in a CNG", "সিএনজিতে", "🛺"],
+  rickshaw: ["on a rickshaw", "রিকশায়", "🛺"],
 };
 
 // ---- interface ------------------------------------------------------------

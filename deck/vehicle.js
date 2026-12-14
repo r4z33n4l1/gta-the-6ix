@@ -363,12 +363,14 @@ export function createVehicle(scene, cars, camera, gt, { remote = false } = {}) 
     for (const model of Object.values(models)) model.tag.material = plateMaterial;
   }
   function select(name) {
-    const key = name === "gt" && gt ? "gt" : name === "trail" && cars[1] ? "trail" : "sedan";
+    // a city may add its own player vehicles, such as dhaka's cng and rickshaw.
+    const custom = place.playerModels?.[name];
+    const key = custom ? name : name === "gt" && gt ? "gt" : name === "trail" && cars[1] ? "trail" : "sedan";
     if (models[key]) return models[key];
     const tag = standard.clone();
     tag.material = plateMaterial;
     const suv = key === "trail";
-    const model = key === "gt" ? vectorGT(gt, tag) : touringCar(cars[suv ? 1 : 0], suv, tag);
+    const model = custom ? custom(tag) : key === "gt" ? vectorGT(gt, tag) : touringCar(cars[suv ? 1 : 0], suv, tag);
     model.tag = tag;
     model.root = new T.Object3D();
     model.root.add(model.body, ...model.wheels);

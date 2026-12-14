@@ -42,6 +42,16 @@ export function selectVehicle(model) {
 export function trafficImpact(contact) {
   input("traffic-input", contact);
 }
+
+// floods and closures for the simulation, see logic/src/hazards.rs.
+export function setHazards(zones) {
+  input("hazards-input", zones);
+}
+
+// a passenger's seat in a hired rickshaw or cng: "x,z,heading", or "" to get off.
+export function setRide(seat) {
+  input("ride-input", seat);
+}
 let request = 0;
 export function journey(...args) {
   input("journey-input", [++request, ...args].join(","));

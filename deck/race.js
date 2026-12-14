@@ -149,6 +149,9 @@ function raceObjects(scene, car) {
 
 export function createRaces(view, scene, car, district, controls) {
   const { directions, courses } = makeCourses(district.roads);
+  // a city may route the gps around closed roads; races keep the full graph.
+  let detour = null;
+  const guided = (...stops) => (detour ?? directions)(...stops);
   const events = cityEvents(directions);
   const raceCount = events.filter((event) => event.type === "race").length;
   const objects = raceObjects(scene, car);
@@ -272,7 +275,7 @@ export function createRaces(view, scene, car, district, controls) {
     challenge = null;
     target = point;
     targetName = name;
-    route = point && directions(userPose ? [userPose.x, userPose.z] : start, point);
+    route = point && guided(userPose ? [userPose.x, userPose.z] : start, point);
     lastPoint = null;
     lastReroute = null;
     along = 0;
@@ -376,7 +379,7 @@ export function createRaces(view, scene, car, district, controls) {
       );
       if (!race && target && match.d > 23 && (!lastReroute || distance(lastReroute, p) > 18)) {
         lastReroute = p;
-        const reroute = directions(p, target);
+        const reroute = guided(p, target);
         if (reroute) {
           route = reroute;
           match = route.closest(p);
@@ -490,6 +493,14 @@ export function createRaces(view, scene, car, district, controls) {
     replay,
     get closedRoad() {
       return !!race?.course.type;
+    },
+    // any race, trial or scramble in progress, and the street graph it uses.
+    get busy() {
+      return Boolean(race || challenge);
+    },
+    directions,
+    set detour(fn) {
+      detour = fn;
     },
     suspend() {
       board.hideMarker();
