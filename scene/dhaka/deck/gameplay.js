@@ -49,7 +49,7 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
     </div>
     <section class="dhaka-app" aria-label="Ride app" data-state="offline">
       <header><strong class="app-name"></strong><span class="app-bn" lang="bn"></span>
-        <button type="button" class="app-toggle" aria-keyshortcuts="U"></button></header>
+        <button type="button" class="app-toggle" title="Ride app (U)"></button></header>
       <div class="app-body"></div>
       <div class="app-actions"></div>
     </section>
