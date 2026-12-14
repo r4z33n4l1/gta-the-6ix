@@ -157,3 +157,16 @@ test("the map layer draws the expressway, the metro and the buses", () => {
   expect(calls.filter((c) => c === "stroke").length).toBeGreaterThan(20);
   expect(calls).toContain("fillText");
 });
+
+test("only the regional boxes on the viaduct, the stations and the decks are cleared", async () => {
+  const { clearsTransit } = await import(stage.path("transit-clearance.js"));
+  const world = JSON.parse(new TextDecoder().decode(Bun.gunzipSync(readFileSync(join(import.meta.dir, "region/world.json.gz")))));
+  const cleared = world.buildings.filter(clearsTransit);
+  expect(cleared.length / world.buildings.length).toBeLessThan(0.02);
+  // a box straddling the line at karwan bazar goes; one a street away stays.
+  const { stations } = metroLine();
+  const kb = stations.find((s) => s.name === "Karwan Bazar");
+  expect(clearsTransit([kb.x, kb.z, 20, 20])).toBe(true);
+  expect(clearsTransit([kb.x + kb.dz * 80, kb.z - kb.dx * 80, 20, 20])).toBe(false);
+  console.log("cleared", cleared.length, "of", world.buildings.length);
+});

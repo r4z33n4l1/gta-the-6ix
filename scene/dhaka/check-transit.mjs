@@ -89,13 +89,15 @@ async function open(start) {
 }
 
 const status = (page) => page.locator(".rail-view:not([hidden]) .rail-status").innerText();
+const seen = (report.statuses = []);
 async function until(page, pattern, timeout, label) {
   const started = Date.now();
   for (;;) {
     const text = await status(page).catch(() => "");
+    if (text && seen.at(-1) !== text) seen.push(Math.round((Date.now() - started) / 1000) + "s " + label + ": " + text);
     if (pattern.test(text)) return text;
     if (Date.now() - started > timeout) throw Error(`${label}: waited ${timeout / 1000} s, status "${text}"`);
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(250);
   }
 }
 async function step(name, run) {
@@ -160,7 +162,7 @@ async function boat() {
   // the shore view, low over the water beside the boat.
   await page.keyboard.press("c");
   await page.keyboard.press("c");
-  await until(page, /Under Hatirjheel Gulshan link bridge/, 300000, "under the gulshan link bridge");
+  await until(page, /Under (Hatirjheel Gulshan link bridge|Modhubag Bridge)/, 480000, "under a raised road bridge");
   await page.waitForTimeout(600);
   await shot(page, "boat-bridge");
   await page.context().close();

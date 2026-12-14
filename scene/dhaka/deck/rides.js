@@ -13,6 +13,8 @@ const DAY = 86400;
 export const METRO_BOARDING = 160;
 export const BUS_BOARDING = 45;
 const VIEWS = { metro: ["Follow", "Cab", "Trackside"], bus: ["Follow", "Front", "Stop"] };
+// while waiting the rider stands on the platform or at the kerb.
+const WAITING = { metro: "Platform", bus: "Stop" };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
 const metroIcon =
@@ -205,7 +207,7 @@ export function createRides({ view, scene, world, renderer, controls }) {
     const s = state();
     if (!s) return;
     if (s.stop >= 0 && ride.boarded && s.stop !== ride.stop) return ashore(ride.line, s.stop);
-    if (s.stop >= 0 && !ride.boarded) return close();
+    if (!ride.boarded) return close();
     if (s.next < 0) return;
     ride.alight = ride.alight === s.next ? -1 : s.next;
     redraw();
@@ -287,7 +289,7 @@ export function createRides({ view, scene, world, renderer, controls }) {
   function camera3(camera) {
     const s = state() ?? waiting();
     const line = ride.line;
-    const mode = VIEWS[line.kind][ride.boarded ? viewIndex : 2];
+    const mode = ride.boarded ? VIEWS[line.kind][viewIndex] : WAITING[line.kind];
     let from, at;
     if (line.kind === "metro") {
       const { front, back, mid } = metroFrame(s);
@@ -297,21 +299,34 @@ export function createRides({ view, scene, world, renderer, controls }) {
         from = [front.x + fx * 9.6, front.y + 2.25 + tilt * 3, front.z + fz * 9.6];
         const ahead = metro.route.at(s.s + s.dir * (PITCH * 2.5 + 80));
         at = [ahead.x + Math.sin(angle) * 40, metroScene.railY(s.s + s.dir * 150) + 1.5 - tilt * 30, ahead.z + Math.cos(angle) * 40];
+      } else if (mode === "Platform") {
+        // on the platform, by the screen doors, looking down it to the train coming in.
+        const st = metro.stations[ride.stop];
+        const side = s.dir;
+        const lx = st.dz,
+          lz = -st.dx;
+        const deck = metroScene.railY(st.s) + FLOOR;
+        const u = s.dir * 42;
+        from = [st.x + st.dx * u + lx * side * 6.8, deck + 1.65 + tilt * 3, st.z + st.dz * u + lz * side * 6.8];
+        const v = -s.dir * 70;
+        at = [st.x + st.dx * v + lx * side * 3.6 + Math.sin(angle) * 20, deck + 1.2, st.z + st.dz * v + lz * side * 3.6 + Math.cos(angle) * 20];
       } else if (mode === "Trackside") {
-        // on the platform of the station ahead, looking back up the line.
+        // beside the viaduct past the station ahead, watching the train run in.
         const k = s.stop >= 0 ? s.stop : s.next >= 0 ? s.next : ride.stop;
         const st = metro.stations[k];
         const side = s.dir;
         const lx = st.dz,
           lz = -st.dx;
-        const u = s.dir * (PLATFORM / 2 - 6);
+        const u = s.dir * (PLATFORM / 2 + 18);
         const deck = metroScene.railY(st.s) + FLOOR;
-        from = [st.x + st.dx * u + lx * side * 6.2, deck + 1.7 + tilt * 4, st.z + st.dz * u + lz * side * 6.2];
+        from = [st.x + st.dx * u + lx * side * 17, deck + 2.5 + tilt * 10, st.z + st.dz * u + lz * side * 17];
         at = [mid.x, mid.y + 1.6, mid.z];
       } else {
-        const reach = 34 * range;
+        // low behind the last car, under a station's roof, a little to the outside.
+        const reach = 26 * range;
         const yaw = back.yaw + angle;
-        from = [back.x - Math.sin(yaw) * reach, back.y + 8 + tilt * reach, back.z - Math.cos(yaw) * reach];
+        const out = s.dir * 1.6;
+        from = [back.x - Math.sin(yaw) * reach + Math.cos(yaw) * out, back.y + 3.9 + tilt * reach, back.z - Math.cos(yaw) * reach - Math.sin(yaw) * out];
         at = [mid.x, mid.y + 1.5, mid.z];
       }
     } else {
@@ -389,7 +404,8 @@ export function createRides({ view, scene, world, renderer, controls }) {
     let eye = flight || pose;
     if (ride) {
       const s = state();
-      if (!ride.boarded && s && s.stop === ride.stop && s.doors > 0.6) ride.boarded = true;
+      if (s && s.stop === ride.stop && s.doors > 0.6) ride.called = true;
+      if (!ride.boarded && ride.called && s && s.stop !== ride.stop) ride.boarded = true;
       if (!s && now < ride.vehicle.start) {
         camera3(camera);
         redraw();

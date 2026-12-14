@@ -8,6 +8,7 @@ import { MAX, densityControl, trafficTarget } from "./density.js";
 import { street } from "./street.js";
 import { createCrowd } from "./crowd.js";
 import { drawTransitLayer } from "./transit-map.js";
+import { clearsTransit } from "./transit-clearance.js";
 
 export const place = {
   ...courses,
@@ -73,6 +74,8 @@ export const place = {
   drawNumberPlate,
   // the expressway, mrt line 6 and the bus routes on the m map and the atlas.
   mapOverlay: drawTransitLayer,
+  // regional building boxes that would stand on the metro or the expressway.
+  customBuilding: clearsTransit,
   // opt-in online play with a guest name. nothing connects until the player joins,
   // and a build without the relay (the local 127.0.0.1 server) says so and stays solo.
   online(context) {

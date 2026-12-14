@@ -297,7 +297,13 @@ export function createMetroScene(scene, line, height) {
       b.box("#c9ccc8", 0.25, 3.4, PLATFORM, place(side * 8.9, deck, 0));
       for (let u = -half + 15; u < half; u += 30) b.box("#6d757b", 0.5, 0.45, 2.4, place(side * 8.1, deck, u));
       // stairs between platform and concourse.
-      for (const u of [-28, 28]) b.box("#9a958b", 2.2, deck - y0 - CONCOURSE, 9, place(side * 7.2, y0 + CONCOURSE, u, 0, (Math.sign(u) * 0.6)));
+      for (const u of [-28, 28]) {
+        const rise = deck - y0 - CONCOURSE,
+          run = 10;
+        const pitch = Math.sign(u) * Math.atan2(rise, run);
+        b.box("#9a958b", 2.0, 0.3, Math.hypot(rise, run), place(side * 7.4, y0 + CONCOURSE + rise / 2 - 0.15, u, 0, pitch));
+        b.box("#5e666b", 2.4, 1.0, 0.08, place(side * 7.4, deck, u - Math.sign(u) * (run / 2 + 0.2)));
+      }
     }
     // half-height platform screen doors: fixed panels with gaps at the car doors.
     const gaps = [];
