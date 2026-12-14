@@ -121,6 +121,21 @@ test("traffic, the player's carriageways and the drawn deck share one hump", () 
   }
 });
 
+test("each raised deck is drawn humped, not at grade", () => {
+  // the drawn asphalt and deck over the middle of each span stand at the crest.
+  const buckets = L.buildLandmarks();
+  for (const site of raised) {
+    const [x, z] = along(site, site.length / 2);
+    let top = -Infinity;
+    for (const g of buckets.solid) {
+      const p = g.attributes.position.array;
+      for (let i = 0; i < p.length; i += 3)
+        if (Math.hypot(p[i] - x, p[i + 2] - z) < site.width / 2 + 1 && p[i + 1] < 6) top = Math.max(top, p[i + 1]);
+    }
+    expect([site.id, top > L.RAISED_ROADS[site.id] - 0.2]).toEqual([site.id, true]);
+  }
+});
+
 test("street traffic climbs over a raised deck instead of driving through it", () => {
   const site = raised.find((s) => s.id === "hatirjheel-gulshan-link");
   const roads = survey.roads

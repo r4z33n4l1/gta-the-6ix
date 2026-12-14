@@ -1155,14 +1155,28 @@ function policePlaza(kit, site) {
 
 // ------------------------------------------------------------ hatirjheel bridges
 
+// a polyline with extra points so no piece is longer than step metres.
+function densify(line, step) {
+  const out = [line[0]];
+  for (let i = 1; i < line.length; i++) {
+    const [ax, az] = line[i - 1],
+      [bx, bz] = line[i];
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / step));
+    for (let k = 1; k <= n; k++) out.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]);
+  }
+  return out;
+}
+
 // the lake's crossings: white fascias and rails along the mapped deck, lamp
 // posts, a leaning parabolic arch over the long road spans, and humped decks
 // for the footbridges and the raised road decks. other road decks stay at grade.
 function bridge(kit, site) {
   kit.world();
-  const line = site.line;
   const half = site.width / 2;
   const foot = site.kind === "foot";
+  // a humped deck is drawn in pieces of about 4 m, so a bridge mapped as one
+  // straight segment still rises over the water instead of lying at grade.
+  const line = foot || RAISED_ROADS[site.id] ? densify(site.line, 4) : site.line;
   const length = site.length;
   let run = 0;
   const hump = (d) => deckRise(site, d);
