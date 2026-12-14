@@ -369,6 +369,22 @@ def similar(a, b):
     return bool(a and b) and len(a & b) / min(len(a), len(b)) >= 0.6
 
 
+# banani's shopping streets and gulshan avenue, the streets matched most closely, in
+# survey metres (south, east). overture's mid-confidence rows are mostly real there.
+FOCUS = [box(-1650, -1700, -1050, -700), box(-1600, -350, 50, 150)]
+ELSEWHERE = re.compile(
+    r"cox'?s bazar|chittagong|chattogram|sylhet|khulna|rajshahi|barishal|rangpur|comilla|"
+    r"narayanganj|gazipur|savar|uttara|mirpur|dhanmondi|bashundhara|mohammadpur|motijheel|"
+    r"wari|old dhaka|purbachal|kolkata|india|thailand|bangkok|singapore|malaysia",
+    re.I,
+)
+AREA_SUFFIX = re.compile(r"[\s,(-]+(gulshan|banani)(\s*(avenue|ave|-?\s*\d+|branch|outlet))?\)?$", re.I)
+
+
+def focus(point):
+    return any(zone.contains(Point(point)) for zone in FOCUS)
+
+
 def read_overture(path, osm_places):
     """overture places that fill gaps: storefront categories, confident, not already in osm."""
     if not path:
@@ -383,7 +399,11 @@ def read_overture(path, osm_places):
         if not style:
             dropped["category"] += 1
             continue
-        if (row.get("confidence") or 0) < 0.9 or row.get("operating_status") not in (None, "open"):
+        lon = (row["bbox"]["xmin"] + row["bbox"]["xmax"]) / 2
+        lat = (row["bbox"]["ymin"] + row["bbox"]["ymax"]) / 2
+        point = survey(lon, lat)
+        least = 0.65 if focus(point) else 0.9
+        if (row.get("confidence") or 0) < least or row.get("operating_status") not in (None, "open"):
             dropped["confidence"] += 1
             continue
         datasets = [s["dataset"] for s in row.get("sources") or [] if s["dataset"] != "Overture"]
@@ -392,12 +412,14 @@ def read_overture(path, osm_places):
         if not licences <= {"CDLA-Permissive-2.0", "CC0-1.0"}:
             dropped["licence"] += 1
             continue
-        lon = (row["bbox"]["xmin"] + row["bbox"]["xmax"]) / 2
-        lat = (row["bbox"]["ymin"] + row["bbox"]["ymax"]) / 2
-        point = survey(lon, lat)
         if not inside(*point):
             continue
         primary = tidy((row.get("names") or {}).get("primary"))
+        # a page named for another part of the country is in the wrong place.
+        if ELSEWHERE.search(primary):
+            dropped["elsewhere"] += 1
+            continue
+        primary = AREA_SUFFIX.sub("", primary).strip(" -,") or primary
         en = primary if primary and LATIN.match(primary) else ""
         bn = primary if primary and BENGALI.search(primary) else ""
         if not en and not bn or en.lower() in GENERIC:
@@ -585,10 +607,12 @@ def place_signs(walls, places, buildings):
         i = walls.building_for(p["point"], 22 if walls_zone(p) == "district" else 30)
         if i is None:
             stats["no building"] += 1
+            p["why"] = "no building"
             continue
         faces = walls.facades(i)
         if not faces:
             stats["no street wall"] += 1
+            p["why"] = "no street wall"
             continue
         pt = Point(p["point"])
 
@@ -611,6 +635,7 @@ def place_signs(walls, places, buildings):
             w = min(sign_size(p["en"], p["bn"], p["style"] == "mall"), length - 0.4)
             if w < 2.0:
                 stats["wall too short"] += 1
+                p["why"] = "wall too short"
                 continue
             h = max(0.72, min(1.1, w / 4.6))
             along = (p["point"][0] - a[0]) * ux + (p["point"][1] - a[1]) * uy
@@ -624,6 +649,7 @@ def place_signs(walls, places, buildings):
                     break
             if spot is None:
                 stats["wall full"] += 1
+                p["why"] = "wall full"
                 continue
             cx, cy = a[0] + ux * spot + nx * 0.16, a[1] + uy * spot + ny * 0.16
             signs.append(
@@ -748,6 +774,22 @@ def main():
     wall_signs, stats = place_signs(walls, places + overture + entrance, osm.buildings)
     signs = wall_signs + roof
     table, rows = compact(signs, entrance)
+    # the streets to match most closely: how much of what is mapped there got a sign.
+    data = json.loads((DHAKA / "dhaka.json").read_text())
+    corridors = {
+        "Gulshan Avenue": ["Gulshan Avenue"],
+        "Banani (Road 11, Kamal Ataturk Avenue)": ["Road 11", "Kamal Ataturk Avenue"],
+    }
+    streets = {}
+    for label, wanted in corridors.items():
+        zone = union_all([LineString(r["points"]).buffer(45) for r in data["roads"] if r["name"] in wanted])
+        prepare(zone)
+        mine = [p for p in places + overture + entrance if zone.contains(Point(p["point"]))]
+        streets[label] = {
+            "mapped": len(mine),
+            "placed": sum("why" not in p for p in mine),
+            "unplaced": dict(Counter(p["why"] for p in mine if "why" in p)),
+        }
     counts = Counter()
     for s in signs:
         p = s["p"]
@@ -775,6 +817,7 @@ def main():
         "names": len(table),
         "unplaced shops": dict(stats),
         "buildings": dict(bstats),
+        "streets": streets,
         "bytes": out.stat().st_size,
     }
     (HERE / "counts.json").write_text(json.dumps({"summary": summary, "by source, zone and style": dict(sorted(counts.items()))}, indent=1, ensure_ascii=False) + "\n")

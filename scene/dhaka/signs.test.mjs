@@ -217,6 +217,9 @@ test("setupHud names the district and keeps the osm credit whole", async () => {
   for (const part of [district.from.en, district.to.en, district.from.bn, district.to.bn]) expect(text).toContain(part);
   expect(district.from.en).toBe("Gulshan 1 Circle");
   expect(district.to.en).toBe("Banani Road 11");
+  // shop names from overture maps are credited beside osm, without a second link.
+  expect(text).toContain("Places: Overture Maps");
+  expect(line.children.filter((child) => child.tagName?.toLowerCase() === "a")).toEqual([link]);
   undo();
   expect(link.parentNode).toBe(view);
   expect(world.dataset.edition).toBeUndefined();

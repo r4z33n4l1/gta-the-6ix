@@ -2,18 +2,21 @@
  "summary": {
   "osm places": 8574,
   "osm named buildings": 3013,
-  "overture kept": 437,
+  "overture kept": 683,
   "overture dropped": {
    "category": 45149,
-   "confidence": 11091,
-   "in osm": 247
+   "confidence": 10755,
+   "in osm": 305,
+   "elsewhere": 26,
+   "licence": 4,
+   "name": 2
   },
-  "signs": 7604,
-  "names": 6759,
+  "signs": 7843,
+  "names": 6959,
   "unplaced shops": {
-   "no street wall": 822,
-   "no building": 481,
-   "wall full": 1055
+   "no street wall": 821,
+   "no building": 484,
+   "wall full": 1060
   },
   "buildings": {
    "roof": 540,
@@ -22,7 +25,26 @@
    "no street wall": 229,
    "house": 988
   },
-  "bytes": 521933
+  "streets": {
+   "Gulshan Avenue": {
+    "mapped": 323,
+    "placed": 313,
+    "unplaced": {
+     "wall full": 6,
+     "no street wall": 3,
+     "no building": 1
+    }
+   },
+   "Banani (Road 11, Kamal Ataturk Avenue)": {
+    "mapped": 433,
+    "placed": 415,
+    "unplaced": {
+     "wall full": 17,
+     "no building": 1
+    }
+   }
+  },
+  "bytes": 536519
  },
  "by source, zone and style": {
   "osm district bank": 137,
@@ -32,11 +54,11 @@
   "osm district fuel": 7,
   "osm district garment": 195,
   "osm district grocery": 140,
-  "osm district health": 79,
+  "osm district health": 78,
   "osm district hotel": 46,
   "osm district mall": 26,
   "osm district mall roof": 7,
-  "osm district office": 200,
+  "osm district office": 201,
   "osm district pharmacy": 66,
   "osm district school": 59,
   "osm district shop": 268,
@@ -65,26 +87,31 @@
   "osm region tower": 178,
   "osm region tower roof": 349,
   "osm region worship": 250,
-  "overture:Microsoft district food": 1,
-  "overture:Microsoft district tech": 3,
+  "overture:AllThePlaces district bank": 2,
+  "overture:Microsoft district bank": 1,
+  "overture:Microsoft district food": 3,
+  "overture:Microsoft district garment": 1,
+  "overture:Microsoft district hotel": 2,
+  "overture:Microsoft district tech": 4,
   "overture:Microsoft region food": 4,
   "overture:Microsoft region garment": 1,
   "overture:Microsoft region mall": 1,
   "overture:Microsoft region tech": 6,
-  "overture:meta district bank": 9,
-  "overture:meta district cafe": 13,
-  "overture:meta district food": 73,
+  "overture:meta district bank": 40,
+  "overture:meta district cafe": 43,
+  "overture:meta district food": 172,
   "overture:meta district fuel": 2,
-  "overture:meta district garment": 8,
-  "overture:meta district health": 14,
-  "overture:meta district hotel": 51,
-  "overture:meta district mall": 3,
-  "overture:meta district tech": 5,
+  "overture:meta district garment": 42,
+  "overture:meta district grocery": 1,
+  "overture:meta district health": 22,
+  "overture:meta district hotel": 68,
+  "overture:meta district mall": 8,
+  "overture:meta district tech": 18,
   "overture:meta region bank": 4,
   "overture:meta region cafe": 12,
-  "overture:meta region food": 71,
-  "overture:meta region garment": 8,
-  "overture:meta region health": 50,
+  "overture:meta region food": 67,
+  "overture:meta region garment": 7,
+  "overture:meta region health": 47,
   "overture:meta region hotel": 17,
   "overture:meta region mall": 5,
   "overture:meta region tech": 16

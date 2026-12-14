@@ -331,7 +331,7 @@ body:has(a[href^="/__dev/open"]) .road-view .dhaka-credit {
 :root .road-view .dhaka-nearby:empty {
   display: none;
 }
-:root .road-view .dhaka-credit a.dhaka-places-credit {
+:root .road-view .dhaka-credit .dhaka-places-credit {
   opacity: 0.85;
 }
 @media (max-width: 720px) {

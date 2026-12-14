@@ -6,7 +6,7 @@ export const district = {
 };
 export const credit = "© OpenStreetMap contributors";
 // shop and restaurant names also come from overture maps places (cdla permissive 2.0).
-export const placesCredit = { text: "Places: Overture Maps", href: "https://docs.overturemaps.org/attribution/" };
+export const placesCredit = { text: "Places: Overture Maps" };
 const osm = 'a[href="https://www.openstreetmap.org/copyright"]';
 
 // returns a cleanup function. safe to call before or after the road view exists.
@@ -28,11 +28,9 @@ export function setupHud(world) {
     // stores.js writes the nearest mapped businesses here as the player drives.
     const nearby = doc.createElement("span");
     nearby.className = "dhaka-nearby";
-    const places = doc.createElement("a");
+    // plain text: the line keeps a single link, and map-sources.txt carries the full notice.
+    const places = doc.createElement("span");
     places.className = "dhaka-places-credit";
-    places.setAttribute("href", placesCredit.href);
-    places.setAttribute("target", "_blank");
-    places.setAttribute("rel", "noopener");
     places.textContent = placesCredit.text;
     link.before(line);
     line.append(nearby, extent, link, places);
