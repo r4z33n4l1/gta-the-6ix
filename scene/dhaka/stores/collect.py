@@ -21,6 +21,7 @@ import json
 import gzip
 import math
 import re
+import unicodedata
 import subprocess
 import sys
 from collections import Counter, defaultdict
@@ -394,6 +395,9 @@ AREAS = {
 }
 
 
+SOLE = {"hotel", "mall", "school", "worship", "civic"}
+
+
 def focus(point):
     return any(zone.contains(Point(point)) for zone in FOCUS)
 
@@ -450,6 +454,9 @@ def overture_row(row, point, index, osm_places):
     if any(
         similar(osm_places[i]["en"] or osm_places[i]["bn"], primary)
         or math.dist(osm_places[i]["point"], point) < 4
+        # a hotel, mall, school, mosque or embassy holds its building alone: another
+        # name for the same kind next door is a rename osm has not caught (osm-fixes.md).
+        or style in SOLE and osm_places[i]["style"] == style and math.dist(osm_places[i]["point"], point) < 40
         for i in near
     ):
         return "in osm", None
@@ -686,6 +693,27 @@ def place_signs(walls, places, buildings):
     return signs, stats
 
 
+def squash(text):
+    """a name reduced to letters and digits: "QD's" and "QDs", "Délifrance" and "DELIFRANCE"."""
+    plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode() or text
+    return re.sub(r"[^a-z0-9ঀ-৿]", "", plain.lower())
+
+
+def merge_twins(found):
+    """one business mapped twice (two osm nodes, or osm and overture) keeps one entry:
+    the same squashed name within 80 m. osm wins over overture, then the lower id."""
+    keep, merged = [], 0
+    index = defaultdict(list)
+    for p in sorted(found, key=lambda p: (p["osm"] is None, str(p["osm"] or p.get("overture")))):
+        key = squash(p["en"] or p["bn"])
+        if any(math.dist(q["point"], p["point"]) < 80 for q in index[key]):
+            merged += 1
+            continue
+        index[key].append(p)
+        keep.append(p)
+    return keep, merged
+
+
 def walls_zone(p):
     return "district" if inside(*p["point"], DISTRICT) else "region"
 
@@ -708,8 +736,22 @@ TALL = re.compile(r"tower|plaza|cent(er|re)|complex|mall|market|bhaban|bhavan|ci
 def building_names(walls, buildings):
     """lettering for named towers and malls: along the roof, or over the entrance."""
     signs, stats, seen = [], Counter(), set()
+    # one complex mapped as several footprints with one name ("Bulu Ocean Tower" is
+    # four) gets one name: the largest footprint carries it.
+    named = defaultdict(list)
+    for bld in buildings:
+        named[fold(bld["en"] or bld["bn"])].append(bld)
+    twins = set()
+    for group in named.values():
+        group.sort(key=lambda b: (-b["outline"].area, b["osm"]))
+        for k, bld in enumerate(group):
+            if any(bld["outline"].distance(big["outline"]) < 150 for big in group[:k] if big["osm"] not in twins):
+                twins.add(bld["osm"])
     for bld in sorted(buildings, key=lambda b: b["osm"]):
         text = bld["en"] or bld["bn"]
+        if bld["osm"] in twins:
+            stats["same name nearby"] += 1
+            continue
         if not text or ADDRESS.match(text) or bld["kind"] in ("house", "residential", "detached", "hut", "shed", "garage", "construction") and not TALL.search(text):
             stats["house"] += 1
             continue
@@ -778,7 +820,11 @@ def main():
     parquet = sys.argv[2] if len(sys.argv) > 2 else None
     osm = read_osm(pbf)
     places = osm.places
-    overture, dropped, fates = read_overture(parquet, places)
+    # named osm buildings of a single-occupant kind also count as already mapped.
+    kinds = {"hotel": "hotel", "mosque": "worship", "temple": "worship", "church": "worship",
+             "school": "school", "university": "school", "college": "school", "government": "civic"}
+    held = [b | {"style": "mall" if b["mall"] else kinds[b["kind"]]} for b in osm.buildings if b["mall"] or b["kind"] in kinds]
+    overture, dropped, fates = read_overture(parquet, places + held)
     walls = Walls()
     walls.widths = []
     district_walls(walls)
@@ -790,7 +836,9 @@ def main():
     known = {fold(p["en"] or p["bn"]) for p in places}
     entrance = [e for e in named if e.get("entrance") and fold(e["en"] or e["bn"]) not in known]
     # one packing pass per wall, so shop fascias and entrance names never overlap.
-    wall_signs, stats = place_signs(walls, places + overture + entrance, osm.buildings)
+    candidates, twins = merge_twins(places + overture + entrance)
+    wall_signs, stats = place_signs(walls, candidates, osm.buildings)
+    stats["mapped twice"] = twins
     signs = wall_signs + roof
     table, rows, ids = compact(signs, entrance)
     # the streets to match most closely: how much of what is mapped there got a sign.

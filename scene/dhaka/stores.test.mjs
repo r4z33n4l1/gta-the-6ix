@@ -85,6 +85,39 @@ test("the same name far apart is a chain with separate mapped branches", () => {
   expect(data.names.some(([en]) => en === "MS Phramacy")).toBe(true);
 });
 
+// axes: dhaka.json is survey [south, east]; the game and stores.json are [south, west],
+// so survey [s, e] is game [s, -e]. five landmarks pin the signs to the right side.
+test("known businesses sit on their own surveyed building, not its mirror image", () => {
+  const pins = [
+    // [source id, survey building id or null, survey point of the osm feature]
+    ["w376986087", 376986087, [-1404, -227]], // Westin Hotel Dhaka
+    ["w345170898", 345170898, null], // Gulshan Central Masjid (Azad Masjid)
+    ["w99408496", 99408496, null], // Navana Tower Shopping Complex
+    ["n2403845158", null, [-1716.8, -182.3]], // Unimart, Gulshan 2
+    ["n9523877468", null, [-1478.7, -235.3]], // Bata, Gulshan Avenue
+  ];
+  for (const [source, building, point] of pins) {
+    const rows = data.signs.filter((_, i) => ids[i][0] === source);
+    expect(rows.length, source).toBeGreaterThan(0);
+    for (const [x, z] of rows) {
+      const [s, e] = [x, -z];
+      if (building) {
+        const b = survey.buildings.find((b) => b.id === building);
+        const xs = b.points.map((p) => p[0]),
+          ys = b.points.map((p) => p[1]);
+        const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+        expect(wallDistance(x, z, [{ points: b.points, box }]), source).toBeLessThan(3);
+      }
+      if (point) expect(Math.hypot(s - point[0], e - point[1]), source).toBeLessThan(25);
+    }
+  }
+});
+
+test("a complex mapped as several footprints shows its name once", () => {
+  const bulu = data.names.findIndex(([en]) => en === "Bulu Ocean Tower");
+  expect(data.signs.filter((s) => s[8] === bulu).length).toBe(1);
+});
+
 test("every sign has a sane size, height and facing", () => {
   const roofs = data.signs.filter((s) => s[6]);
   expect(roofs.length).toBeGreaterThan(100);

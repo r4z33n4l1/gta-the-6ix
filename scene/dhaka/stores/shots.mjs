@@ -13,7 +13,7 @@ const { chromium } = await import(join(exact, "node_modules/playwright-core/inde
 const url = process.argv[2] || "http://127.0.0.1:8815/";
 const out = resolve(import.meta.dir, "../../../artifacts/dhaka/stores");
 await mkdir(out, { recursive: true });
-const streets = ["gulshan-avenue", "banani-11", "kemal-ataturk", "kawran-bazar"];
+const streets = (process.env.STREETS || "gulshan-avenue,banani-11,kemal-ataturk,gulshan-2-circle,kawran-bazar").split(",");
 const hours = (process.env.HOURS || "16,19").split(",").map(Number);
 
 const browser = await chromium.launch({ headless: true, args: ["--use-angle=metal"], timeout: 120000 });
