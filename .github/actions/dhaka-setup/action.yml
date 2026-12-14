@@ -44,8 +44,9 @@ runs:
       shell: bash
       run: |
         rm -rf "$EXACT"
-        git clone --filter=blob:none https://github.com/expo/exact.git "$EXACT"
-        git -C "$EXACT" checkout --detach "$EXACT_PIN"
+        git init -q "$EXACT"
+        git -C "$EXACT" fetch -q --depth 1 https://github.com/expo/exact.git "$EXACT_PIN"
+        git -C "$EXACT" checkout -q --detach FETCH_HEAD
         cd "$EXACT"
         bun install --frozen-lockfile
         bun node_modules/playwright-core/cli.js install chromium chromium-headless-shell

@@ -5,17 +5,19 @@
 #
 #   EXACT=/path/to/expo-exact bun scene/dhaka/ci.mjs
 #
-# Here it is split into parallel Linux jobs, each running a slice of ci.mjs
+# Here it is split into parallel jobs, on Linux except the browser checks, each running a slice of ci.mjs
 # with --steps:
 #
 #   geometry  the blender meshes, cached by the hash of their inputs
 #   build     ./play-city dhaka --build-only, the bun unit tests (they read the
 #             packaged game) and the Contract web tests (needs geometry)
 #   rust      staging, the hostless Rust tests and the Contract build (needs geometry)
-#   browser   the detector, arrival pins and headless screenshots of build's web-dist
+#   browser   the detector, arrival pins and headless screenshots of build's web-dist,
+#             on macOS for its GPU
 #   artifact  merges every job's logs and the web build into dhaka-<ref>-<attempt>
 #
-# Jobs hand their logs and the web build on through per-run cache entries, not
+# Jobs hand their logs and the web build on through per-run cache entries under
+# ci-parts/ (relative, so Linux and macOS agree on the cache path), not
 # artifacts, so a run still uploads exactly one artifact with the old layout.
 #
 # The Exact checkout, toolchains, cargo registry, target directories and staged
@@ -41,7 +43,7 @@ env:
   EXACT_PIN: e1d19108811792027266e7184f8c1d5321cf5aea
   EXACT_FEEDBACK: "0"
   # bump to drop every cache below.
-  CACHE_VERSION: v1
+  CACHE_VERSION: v2
   CARGO_INCREMENTAL: "0"
   CARGO_TERM_COLOR: never
 
@@ -100,7 +102,7 @@ jobs:
       - name: Hand on logs
         if: always()
         env:
-          PART: ${{ runner.temp }}/part-geometry
+          PART: ci-parts/geometry
         run: |
           mkdir -p "$PART/ci/dhaka"
           if [ -d target/ci/dhaka ]; then cp -R target/ci/dhaka/. "$PART/ci/dhaka/"; rm -rf "$PART/ci/dhaka/bin"; fi
@@ -110,7 +112,7 @@ jobs:
         if: always()
         with:
           key: dhaka-part-geometry-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/part-geometry
+          path: ci-parts/geometry
 
   build:
     needs: geometry
@@ -132,7 +134,7 @@ jobs:
       - name: Hand on logs and the web build
         if: always()
         env:
-          PART: ${{ runner.temp }}/part-build
+          PART: ci-parts/build
         run: |
           mkdir -p "$PART/ci/dhaka"
           if [ -d target/ci/dhaka ]; then cp -R target/ci/dhaka/. "$PART/ci/dhaka/"; rm -rf "$PART/ci/dhaka/bin"; fi
@@ -144,7 +146,7 @@ jobs:
         if: always()
         with:
           key: dhaka-part-build-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/part-build
+          path: ci-parts/build
 
   rust:
     needs: geometry
@@ -166,7 +168,7 @@ jobs:
       - name: Hand on logs
         if: always()
         env:
-          PART: ${{ runner.temp }}/part-rust
+          PART: ci-parts/rust
         run: |
           mkdir -p "$PART/ci/dhaka"
           if [ -d target/ci/dhaka ]; then cp -R target/ci/dhaka/. "$PART/ci/dhaka/"; rm -rf "$PART/ci/dhaka/bin"; fi
@@ -176,11 +178,13 @@ jobs:
         if: always()
         with:
           key: dhaka-part-rust-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/part-rust
+          path: ci-parts/rust
 
+  # the game draws with webgpu. swiftshader on a linux runner renders it at under
+  # one frame a second, too slow for the drive checks, so this job keeps a mac's gpu.
   browser:
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -195,12 +199,12 @@ jobs:
           key: dhaka-part-build-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: dhaka-part-build-${{ github.run_id }}-
           fail-on-cache-miss: true
-          path: ${{ runner.temp }}/part-build
+          path: ci-parts/build
 
       - name: Place the web build
         run: |
           mkdir -p target/cache/build/dhaka-drive/target
-          cp -R "$RUNNER_TEMP/part-build/cache/build/dhaka-drive/target/web-dist" target/cache/build/dhaka-drive/target/
+          cp -R "ci-parts/build/cache/build/dhaka-drive/target/web-dist" target/cache/build/dhaka-drive/target/
 
       - name: Detector, arrivals and screenshots
         run: bun scene/dhaka/ci.mjs --steps launcher,detector,arrivals,browser --part browser
@@ -208,7 +212,7 @@ jobs:
       - name: Hand on logs
         if: always()
         env:
-          PART: ${{ runner.temp }}/part-browser
+          PART: ci-parts/browser
         run: |
           mkdir -p "$PART/ci/dhaka"
           if [ -d target/ci/dhaka ]; then cp -R target/ci/dhaka/. "$PART/ci/dhaka/"; rm -rf "$PART/ci/dhaka/bin"; fi
@@ -218,7 +222,7 @@ jobs:
         if: always()
         with:
           key: dhaka-part-browser-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/part-browser
+          path: ci-parts/browser
 
   # one artifact per run, named as before, with the same layout: ci/dhaka/ for
   # logs, screenshots and summary.json, cache/build/dhaka-drive/target/web-dist/.
@@ -236,26 +240,26 @@ jobs:
         with:
           key: dhaka-part-geometry-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: dhaka-part-geometry-${{ github.run_id }}-
-          path: ${{ runner.temp }}/part-geometry
+          path: ci-parts/geometry
 
       - uses: actions/cache/restore@v4
         with:
           key: dhaka-part-build-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: dhaka-part-build-${{ github.run_id }}-
-          path: ${{ runner.temp }}/part-build
+          path: ci-parts/build
 
       - uses: actions/cache/restore@v4
         with:
           key: dhaka-part-rust-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: dhaka-part-rust-${{ github.run_id }}-
-          path: ${{ runner.temp }}/part-rust
+          path: ci-parts/rust
 
 
       - uses: actions/cache/restore@v4
         with:
           key: dhaka-part-browser-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: dhaka-part-browser-${{ github.run_id }}-
-          path: ${{ runner.temp }}/part-browser
+          path: ci-parts/browser
 
       - name: Merge
         env:
@@ -264,7 +268,7 @@ jobs:
         run: |
           mkdir -p "$OUT/ci/dhaka"
           for part in geometry build rust browser; do
-            if [ -d "$RUNNER_TEMP/part-$part" ]; then cp -R "$RUNNER_TEMP/part-$part/." "$OUT/"; fi
+            if [ -d "ci-parts/$part" ]; then cp -R "ci-parts/$part/." "$OUT/"; fi
           done
           bun -e '
             const { readdirSync, readFileSync, writeFileSync } = require("node:fs");
