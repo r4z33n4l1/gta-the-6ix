@@ -9,7 +9,7 @@ const root = join(import.meta.dir, "../../..");
 const stage = mkdtempSync(join(tmpdir(), "dhaka-sites-"));
 try {
   copyFileSync(join(root, "deck/three.js"), join(stage, "three.js"));
-  copyFileSync(join(import.meta.dir, "../deck/landmarks.js"), join(stage, "landmarks.js"));
+  for (const file of ["landmarks.js", "landmarks-city.js"]) copyFileSync(join(import.meta.dir, "../deck", file), join(stage, file));
   const { sites } = await import(join(stage, "landmarks.js"));
   const rows = sites.map(({ id, name, group, kind, osm, x, z, footprint }) => ({ id, name, group, kind, osm, x, z, footprint }));
   console.log(JSON.stringify(rows));

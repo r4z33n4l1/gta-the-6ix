@@ -49,10 +49,10 @@ test("the grid and the default drive sit on real gulshan and banani streets", ()
   for (const { points } of entries) expect(points.every(within)).toBe(true);
 });
 
-test("the catalogue has three trials and twelve local events", () => {
+test("the catalogue has three trials and thirteen local events", () => {
   expect(trials.map(([id]) => id)).toEqual(["eaton", "quay", "circuit"]);
-  expect(entries).toHaveLength(12);
-  expect(new Set(entries.map((c) => c.id)).size).toBe(12);
+  expect(entries).toHaveLength(13);
+  expect(new Set(entries.map((c) => c.id)).size).toBe(13);
   expect(entries.filter((c) => !c.type)).toHaveLength(6);
   expect(entries.filter((c) => c.unlock).map((c) => c.unlock)).toEqual([8]);
   expect(entries.filter((c) => c.laps === 2)).toHaveLength(1);
@@ -93,7 +93,7 @@ test.skipIf(missing)("the map labels match real roads and each landmark can be r
 
 test.skipIf(missing)("all event grids and finishes connect to gulshan 1 with no forced u-turns", () => {
   const { directions } = built;
-  expect(events).toHaveLength(12);
+  expect(events).toHaveLength(13);
   expect(races).toHaveLength(6);
   expect(new Set(events.map((c) => c.route.at(0).join())).size).toBe(events.length);
   for (const { route } of events) {

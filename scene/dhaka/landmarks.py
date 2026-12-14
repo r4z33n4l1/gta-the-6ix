@@ -1,18 +1,26 @@
 """Street-level details baked into the district. Blender axes are south, east, up."""
 
+import json
 import math
 from itertools import pairwise
+from pathlib import Path
 
 from shapely import Point, STRtree
 
 
 # OSM ways drawn by deck/landmarks.js instead: the Parliament (24448328) and
-# Bashundhara City (24448713). Dropping them avoids drawing either twice.
+# Bashundhara City (24448713). Dropping them avoids drawing either twice. The
+# city build stages the full list beside this file as landmark-plan.json, from
+# every model's `osm` ids (scene/editions/stage.mjs).
 LANDMARK_WAYS = {24448328, 24448713}
+PLAN = Path(__file__).with_name("landmark-plan.json")
 
 
 def custom_ids(data):
-    return set(LANDMARK_WAYS)
+    ids = set(LANDMARK_WAYS)
+    if PLAN.exists():
+        ids |= set(json.loads(PLAN.read_text())["osm"])
+    return ids
 
 
 def shop(b, origin, along, out, width, key):

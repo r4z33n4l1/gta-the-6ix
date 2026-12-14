@@ -1,5 +1,6 @@
 // stage independent games with one current source for driving and flight.
-import { copyFile, mkdir, realpath, writeFile, readFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, realpath, rm, writeFile, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { stageGame } from "./game.mjs";
 
@@ -29,8 +30,32 @@ function replace(text, find, value) {
 // Dhaka's covers Gulshan 1 and 2, Banani Road 11 and Gulshan Lake.
 const cores = { dhaka: "box(-1800, -1300, 700, 1100)" };
 
+// dhaka's landmark models own their ground: the district build drops the
+// mapped ways they replace, carves generic buildings out of their plots and
+// collides with the solids and bollards the models publish (world x, z).
+async function landmarkPlan() {
+  const stage = await mkdtemp(join(tmpdir(), "dhaka-plan-"));
+  try {
+    await copyFile(join(repo, "deck/three.js"), join(stage, "three.js"));
+    for (const file of ["landmarks.js", "landmarks-city.js"]) await copyFile(source("deck/" + file), join(stage, file));
+    const { sites } = await import(join(stage, "landmarks.js"));
+    return {
+      osm: [...new Set(sites.flatMap((site) => site.osm ?? []))],
+      sites: sites
+        .filter((site) => site.collision)
+        .map(({ id, collision }) => ({ id, ...collision })),
+    };
+  } finally {
+    await rm(stage, { recursive: true, force: true });
+  }
+}
+
+const planned = `PLAN_PATH = SOURCE / "geography/landmark-plan.json"
+PLAN = json.loads(PLAN_PATH.read_text()) if PLAN_PATH.exists() else {"osm": [], "sites": []}
+landmarks = set(PLAN["osm"])`;
+
 if (phase === "geometry") {
-  const district = replace(
+  let district = replace(
     await read("scene/district.py"),
     /midtown = os\.environ[\s\S]*?def parts\(/,
     `from geography import layout
@@ -41,19 +66,38 @@ features = {}
 area = box(*data["bounds"])
 core = ${cores[city] ?? "box(-1250, -3200, 1100, 1600)"}
 extent = area.buffer(95, join_style="mitre")
-landmarks = set()
+${city === "dhaka" ? planned : "landmarks = set()"}
 
 
 def parts(`,
   );
-  await put(
-    "scene/district.py",
-    replace(
-      replace(district, "parts(area.intersection(lake))", "layout.water_faces(area.intersection(lake))"),
-      "lake = reserved = Polygon()",
-      "lake = layout.coast(data, roadway)\n    reserved = Polygon()",
-    ),
+  district = replace(
+    replace(district, "parts(area.intersection(lake))", "layout.water_faces(area.intersection(lake))"),
+    "lake = reserved = Polygon()",
+    "lake = layout.coast(data, roadway)\n    reserved = Polygon()",
   );
+  if (city === "dhaka") {
+    // plan rings are world (south, west); the district works in (south, east).
+    district = replace(
+      district,
+      "    reserved = Polygon()\n    special = []",
+      `    special = [
+        Polygon([(x, -z) for x, z in ring]).buffer(0)
+        for site in PLAN["sites"]
+        for ring in site["solids"]
+    ]
+    reserved = union_all(
+        [Polygon([(x, -z) for x, z in site["plot"]]).buffer(0) for site in PLAN["sites"]]
+    )`,
+    );
+    district = replace(
+      district,
+      "\nobstacles = []\n",
+      '\nobstacles = [list(b) for site in PLAN["sites"] for b in site["bollards"]]\n',
+    );
+    await put("scene/geography/landmark-plan.json", JSON.stringify(await landmarkPlan()));
+  }
+  await put("scene/district.py", district);
   const build = (await read("scene/build.py")).replaceAll("from nyc", "from geography");
   await put(
     "scene/build.py",

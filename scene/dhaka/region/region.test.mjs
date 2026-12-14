@@ -9,7 +9,7 @@ const repo = join(import.meta.dir, "../../..");
 const stage = mkdtempSync(join(tmpdir(), "dhaka-region-"));
 afterAll(() => rmSync(stage, { recursive: true, force: true }));
 copyFileSync(join(repo, "deck/three.js"), join(stage, "three.js"));
-copyFileSync(join(import.meta.dir, "../deck/landmarks.js"), join(stage, "landmarks.js"));
+for (const file of ["landmarks.js", "landmarks-city.js"]) copyFileSync(join(import.meta.dir, "../deck", file), join(stage, file));
 const { landmarkAt } = await import(join(stage, "landmarks.js"));
 const world = JSON.parse(
   new TextDecoder().decode(Bun.gunzipSync(await Bun.file(join(import.meta.dir, "world.json.gz")).bytes())),
