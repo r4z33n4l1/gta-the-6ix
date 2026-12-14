@@ -42,7 +42,7 @@ export const place = {
     { id: "gulshan-avenue", road: { x: -150, z: -5 } },
     { id: "banani-11", road: { x: -1159, z: 1374.4 } },
     { id: "kemal-ataturk", road: { x: -1502, z: 1396 } },
-    { id: "gulshan-2-circle", road: { x: -1520, z: 262 } },
+    { id: "gulshan-2-circle", x: -1460, z: 205, heading: 3.0 },
     { id: "kawran-bazar", x: 3200, z: 2452, heading: 1.223 },
   ],
   leftHandTraffic: true,
