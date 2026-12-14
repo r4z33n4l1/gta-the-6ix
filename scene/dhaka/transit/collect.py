@@ -406,8 +406,9 @@ def resample(points, heights, widths, step=5.0):
 
 # the hatirjheel road bridges that the water taxi passes under. their decks
 # hump to ROAD_CREST over the mapped line, as landmarks.js draws them (deckRise);
-# each direction is a carriageway on its own half, joined from the street.
-RAISED_BRIDGES = ("modhubag", "gulshan-link")
+# each direction is a carriageway on its own half, joined from the street; a
+# one-way bridge is a single carriageway the full width of its deck.
+RAISED_BRIDGES = ("modhubag", "gulshan-link", "link-road", "plaza-road")
 ROAD_CREST = 4.6
 APPROACH = 30.0
 
@@ -422,9 +423,10 @@ def bridges():
         width = float(m.group(1))
         line = [game(lat, lon) for lat, lon in json.loads(m.group(2))]
         name = re.search(r'id: "' + bid + r'", name: "([^"]+)"', text).group(1)
+        oneway = "oneway: true" in text[m.start() : text.index("\n", m.start())]
         centre = LineString(line)
         length = centre.length
-        for direction in (1, -1):
+        for direction in (1,) if oneway else (1, -1):
             pts = line if direction > 0 else line[::-1]
             (ax, az), (bx, bz) = pts[0], pts[1]
             (cx, cz), (dx, dz) = pts[-2], pts[-1]
@@ -435,14 +437,15 @@ def bridges():
             run = LineString([head, *pts, tail])
             # left-hand traffic keeps to the left half of the deck. x is south and
             # z west, so shapely's left (a positive offset) is the driver's right.
-            lane = run.offset_curve(-width / 4)
+            lane = run if oneway else run.offset_curve(-width / 4)
+            half = width / 2 - 0.35 if oneway else width / 4 + 0.35
             rows, total = [], lane.length
             count = max(2, round(total / 2.5))
             for k in range(count + 1):
                 p = lane.interpolate(total * k / count)
                 inside = 0 < total * k / count - APPROACH < length
                 rise = ROAD_CREST * math.sin(math.pi * centre.project(p) / length) if inside else 0.0
-                rows.append([round(p.x, 2), round(p.y, 2), round(max(0.0, rise), 3), round(width / 4 + 0.35, 2), round(total * k / count, 1)])
+                rows.append([round(p.x, 2), round(p.y, 2), round(max(0.0, rise), 3), round(half, 2), round(total * k / count, 1)])
             rows[0][2] = rows[-1][2] = 0.0
             out.append({"name": name, "direction": "Eastbound" if pts[-1][1] < pts[0][1] else "Westbound", "kind": "bridge", "rows": rows})
         print(f"bridge {name}: {length:.0f} m, crest {ROAD_CREST} m")

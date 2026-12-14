@@ -2,7 +2,7 @@ import * as courses from "./courses.js";
 import { setupHud } from "./hud.js";
 import { citySigns } from "./signs.js";
 import { createFleet } from "./fleet.js";
-import { addLandmarks, sites } from "./landmarks.js";
+import { addLandmarks, roadDeckAt, sites } from "./landmarks.js";
 import { addStores, storeAt } from "./stores.js";
 import { drawNumberPlate } from "./number-plate.js";
 import { MAX, density, densityControl, trafficTarget } from "./density.js";
@@ -58,6 +58,11 @@ export const place = {
     { id: "bus", x: -27.9, z: 27.8, heading: -1.515, station: "bus:Dhaka Chaka" },
     { id: "boat", x: 884.7, z: 115.8, heading: -0.192, station: "water:police-plaza" },
     { id: "expressway", x: -1122.65, z: 1662.35, heading: 1.3765 },
+    // the street approach to each raised hatirjheel road deck.
+    { id: "modhubag-bridge", x: 2254.2, z: 672.6, heading: -2.6332 },
+    { id: "gulshan-link-bridge", x: 1513, z: 308.1, heading: -2.2947 },
+    { id: "link-road-bridge", x: 854.2, z: -13.8, heading: -0.1685 },
+    { id: "plaza-road-bridge", x: 870.9, z: -168.7, heading: -2.5978 },
   ],
   leftHandTraffic: true,
   taxis: false,
@@ -77,6 +82,8 @@ export const place = {
   // road-life leaves its generic shopfront off a wall that carries a real one.
   storeAt,
   createFleet,
+  // street traffic drives over the humped hatirjheel road decks.
+  roadDeck: roadDeckAt,
   // street vehicles are sized for the busiest density; the setting and the
   // hour pick how many of them are on the road.
   streetCapacity: MAX.vehicles,

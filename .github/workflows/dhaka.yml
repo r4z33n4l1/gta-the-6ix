@@ -188,7 +188,8 @@ jobs:
   browser:
     needs: build
     runs-on: macos-15
-    timeout-minutes: 30
+    # the transit rides and the bridge screenshots run about 40 minutes together.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -213,7 +214,7 @@ jobs:
           cp -R "ci-parts/build/cache/build/dhaka-drive/target/web-dist" target/cache/build/dhaka-drive/target/
 
       - name: Detector, arrivals, screenshots and transit
-        run: bun scene/dhaka/ci.mjs --steps launcher,detector,arrivals,browser,transit --part browser
+        run: bun scene/dhaka/ci.mjs --steps launcher,detector,arrivals,browser,transit,bridges --part browser
 
       - name: Hand on logs
         if: always()

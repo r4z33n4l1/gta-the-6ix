@@ -131,12 +131,13 @@ test("each expressway carriageway leaves a playable street, climbs, and returns 
       expect(inside(x, z)).toBe(true);
       expect(streetDistance(x, z)).toBeLessThan(3);
     }
-    // no ramp steeper than 8 %.
+    // no expressway ramp steeper than 8 %. the short humped bridges near
+    // police plaza climb 4.6 m in under 50 m to clear the water taxi.
     for (let i = 1; i < lane.rows.length; i++) {
       const a = lane.rows[i - 1],
         b = lane.rows[i];
       const run = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      expect(Math.abs(b[2] - a[2]) / run).toBeLessThan(0.08);
+      expect(Math.abs(b[2] - a[2]) / run).toBeLessThan(lane.kind === "bridge" ? 0.17 : 0.08);
     }
     const ys = laneHeights(lane.rows, () => 1);
     expect(ys[0]).toBe(1);

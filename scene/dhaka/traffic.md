@@ -27,8 +27,17 @@ gains hooks that stay inert unless the Dhaka `place` sets them.
   never steps into a new overlap with any neighbour; one already tangled may still drive clear.
 - Each frame `fleet.observe` sets every vehicle's pace from its cruise speed:
   - main roads at the rush crawl in jam waves that run back through the queue at about 5 m/s;
-  - buses dwell 6 to 15 s at the survey-derived stops, and anywhere every few hundred metres;
+  - buses dwell 6 to 15 s at the survey-derived stops, and anywhere every few hundred metres, but
+    never within 45 m of the player (one already standing within 25 m moves off), where a bus
+    would fill the camera;
   - rain and the monsoon slow everyone.
+- The transit buses (`bus.js` `busFlow`, the timetabled routes ridden from `rides.js`) share the
+  street. A bus holds back from whatever is in its lane ahead and then makes up its time at up to
+  9 m/s. It keeps 5 m to street traffic and to other buses, at a stop too, and stops 13 m behind
+  the player's car, clear of the chase camera. Street traffic yields to the buses the way
+  Toronto's yields to streetcars (`rides.vehicles` as `trams`). For the first minute of a session
+  no bus but the one being ridden is shown within 160 m of the spawn, so the first views are the
+  same every run. The bus being ridden keeps its timetable. `buses.test.mjs` checks the gaps.
 - A packed junction can knot into a circular wait. Dhaka retires vehicles stuck for 40 s once
   they are 60 m from the player, and fresh ones spawn behind.
 - Horns: `street-synth.js` `hornRate` keeps rising past four waiting vehicles, up to 4.6 calls

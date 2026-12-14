@@ -405,10 +405,19 @@ export function createRides({ view, scene, world, renderer, controls }) {
     }
   }
 
-  function update(pose, dt, flight, hour, camera) {
+  // where the session started. for its first minute no bus but the one being
+  // ridden is shown there, so the first views of the street are the same every
+  // time, as race events close their courses.
+  let spawn = null,
+    session = 0;
+  const SPAWN_CLOSED = { seconds: 60, radius: 160 };
+  // traffic: the street vehicles (deck/traffic.js), which the buses yield to.
+  function update(pose, dt, flight, hour, camera, traffic = []) {
     lastPose = pose;
     now ??= (Number.isFinite(hour) ? hour : 12) * 3600;
     now += dt;
+    session += dt;
+    spawn ??= { x: pose.x, z: pose.z };
     if (flight && ride) close();
     warmup += dt;
     if (!metroScene && warmup < 4) return flight || pose;
@@ -441,7 +450,9 @@ export function createRides({ view, scene, world, renderer, controls }) {
     }
     metroScene.update(eye, flight);
     drawTrains(eye, flight);
-    if (busScene.update(eye, now, flight, sunlight(hour ?? 12).lights, ride?.line.kind === "bus" ? ride : null)) moving = true;
+    const closed = session < SPAWN_CLOSED.seconds ? { ...spawn, radius: SPAWN_CLOSED.radius } : null;
+    const street = { dt, player: flight ? null : pose, traffic: flight ? [] : traffic, closed };
+    if (busScene.update(eye, now, flight, sunlight(hour ?? 12).lights, ride?.line.kind === "bus" ? ride : null, street)) moving = true;
     return eye;
   }
 
@@ -494,6 +505,10 @@ export function createRides({ view, scene, world, renderer, controls }) {
     },
     get clock() {
       return now;
+    },
+    // the buses on the street, as obstacles for street traffic.
+    get vehicles() {
+      return busScene?.obstacles ?? [];
     },
     get rider() {
       if (!ride) return null;

@@ -1530,7 +1530,12 @@ def streets():
     surface("gutter", road.difference(road.buffer(-0.32, quad_segs=1)), 0.008, 1.6)
     surface("rim", road.buffer(0.105, quad_segs=1).difference(road), 0.149)
     for name, width, one, line in city.roads:
-        markings(name, width, one, line)
+        # a raised deck carries its own paint and lamps over the street it replaces.
+        if city.deck_zone.intersects(line):
+            for piece in parts(line.difference(city.deck_zone), LineString):
+                markings(name, width, one, piece)
+        else:
+            markings(name, width, one, line)
         street_end(line, width, 0)
         street_end(line, width, line.length)
         for s in range(20, int(line.length) - 8, 35):
@@ -1540,7 +1545,9 @@ def streets():
                 continue
             side = 1 if one or (s // 35) % 2 else -1
             p, angle = pose(line, s, side * (width / 2 + 1.08))
-            if not city.near_crossing(Point(p), 14):
+            if not city.near_crossing(Point(p), 14) and not city.deck_zone.contains(
+                Point(p)
+            ):
                 lamp(point(p), angle, side)
         for side in [-1, 1]:
             if one and side < 0:

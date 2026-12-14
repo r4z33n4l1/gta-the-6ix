@@ -38,12 +38,17 @@ async function landmarkPlan() {
   try {
     await copyFile(join(repo, "deck/three.js"), join(stage, "three.js"));
     for (const file of ["landmarks.js", "landmarks-city.js"]) await copyFile(source("deck/" + file), join(stage, file));
-    const { sites } = await import(join(stage, "landmarks.js"));
+    const { sites, RAISED_ROADS } = await import(join(stage, "landmarks.js"));
     return {
       osm: [...new Set(sites.flatMap((site) => site.osm ?? []))],
       sites: sites
         .filter((site) => site.collision)
         .map(({ id, collision }) => ({ id, ...collision })),
+      // the raised road decks drawn by landmarks.js. the district leaves the
+      // street under them out, so the deck is the only road there.
+      decks: sites
+        .filter((site) => site.group === "Hatirjheel bridges" && RAISED_ROADS[site.id])
+        .map(({ id, line, width }) => ({ id, line, width })),
     };
   } finally {
     await rm(stage, { recursive: true, force: true });
@@ -52,7 +57,8 @@ async function landmarkPlan() {
 
 const planned = `PLAN_PATH = SOURCE / "geography/landmark-plan.json"
 PLAN = json.loads(PLAN_PATH.read_text()) if PLAN_PATH.exists() else {"osm": [], "sites": []}
-landmarks = set(PLAN["osm"])`;
+landmarks = set(PLAN["osm"])
+DECKS = PLAN.get("decks", [])`;
 
 if (phase === "geometry") {
   let district = replace(

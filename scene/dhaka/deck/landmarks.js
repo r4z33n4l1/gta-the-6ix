@@ -49,6 +49,11 @@ const SURVEY = {
     { id: "gulshan-link", name: "Hatirjheel Gulshan link bridge", kind: "road", width: 13, arches: 2, osm: [222971703, 444229773], line: [[23.767203, 90.413605], [23.768509, 90.412338]] },
     { id: "west", name: "Hatirjheel west bridge", kind: "road", width: 8.5, arches: 1, osm: [315929354], line: [[23.753766, 90.403415], [23.753786, 90.40231]] },
     { id: "rampura", name: "Hatirjheel Rampura bridge", kind: "road", width: 8.5, arches: 1, osm: [315929358], line: [[23.769071, 90.422611], [23.768197, 90.422287]] },
+    // the two short crossings between police plaza and gulshan lake. the link
+    // road is a single one-way carriageway; the tertiary pair is drawn on the
+    // centreline between its two one-way ways.
+    { id: "link-road", name: "Hatir Jheel Link Road bridge", kind: "road", width: 9, arches: 0, oneway: true, osm: [444362405], line: [[23.772957, 90.417225], [23.77297, 90.417307], [23.772975, 90.417402], [23.772973, 90.41748], [23.772967, 90.41754], [23.772951, 90.417637], [23.77293, 90.417713], [23.772893, 90.417815], [23.77285, 90.417893], [23.772805, 90.41796], [23.772755, 90.418019]] },
+    { id: "plaza-road", name: "Hatirjheel Police Plaza bridge", kind: "road", width: 10, arches: 0, osm: [606381413, 697817607, 1108264285], line: [[23.773399, 90.41735], [23.77292, 90.418216]] },
     { id: "walk-middle", name: "Hatirjheel footbridge", kind: "foot", width: 4.5, arches: 0, osm: [473550433], line: [[23.764447, 90.411998], [23.764759, 90.410936], [23.76481, 90.41074]] },
     { id: "walk-water", name: "Hatirjheel walkway over water", kind: "foot", width: 3.5, arches: 0, osm: [496265158], line: [[23.767453, 90.409123], [23.768833, 90.409381]] },
     { id: "walk-plaza-a", name: "Hatirjheel plaza footbridge", kind: "foot", width: 3.5, arches: 0, osm: [496264233], line: [[23.771666, 90.412688], [23.771555, 90.412716], [23.771608, 90.412874], [23.771674, 90.413037], [23.7718, 90.413377], [23.77183, 90.413359], [23.771742, 90.413122], [23.771811, 90.413036]] },
@@ -470,6 +475,7 @@ function describe() {
       group: "Hatirjheel bridges",
       kind: bridge.kind,
       arches: bridge.arches,
+      oneway: !!bridge.oneway,
       osm: bridge.osm,
       x,
       z,
@@ -526,8 +532,15 @@ export function landmarkAt(x, z, margin = 0) {
 }
 
 // the road bridges the water taxi passes under hump to this crest. rust drives
-// the same profile (scene/dhaka/gardiner.rs, from transit/collect.py).
-export const RAISED_ROADS = { "hatirjheel-modhubag": 4.6, "hatirjheel-gulshan-link": 4.6 };
+// the same profile (scene/dhaka/gardiner.rs, from transit/collect.py), the
+// district bake leaves their street out (scene/editions/stage.mjs) and street
+// traffic rides them (roadDeckAt).
+export const RAISED_ROADS = {
+  "hatirjheel-modhubag": 4.6,
+  "hatirjheel-gulshan-link": 4.6,
+  "hatirjheel-link-road": 4.6,
+  "hatirjheel-plaza-road": 4.6,
+};
 
 // a bridge deck's height above grade, d metres along its mapped line:
 // footbridges arch over the boats, and so do the raised road decks. the other
@@ -558,6 +571,38 @@ export function bridgeSoffit(site, x, z, margin = 0) {
   if (!best || best.off > site.width / 2 + 0.8 + margin) return null;
   return site.kind === "foot" ? deckRise(site, best.d) - 0.5 : RAISED_ROADS[site.id] ? deckRise(site, best.d) - 0.9 : -0.7;
 }
+
+// the top of a raised road deck under a world point: its height above grade,
+// its rise per metre along the mapped line and that line's direction, or null
+// off every raised deck. street traffic drives over the hump with this.
+export function roadDeckAt(x, z) {
+  for (const site of raisedRoads) {
+    if (Math.abs(x - site.x) > site.radius || Math.abs(z - site.z) > site.radius) continue;
+    let walked = 0,
+      best = null;
+    for (let i = 0; i + 1 < site.line.length; i++) {
+      const [ax, az] = site.line[i],
+        [bx, bz] = site.line[i + 1];
+      const l = Math.hypot(bx - ax, bz - az);
+      if (l < 0.05) continue;
+      const raw = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (l * l);
+      const t = Math.max(0, Math.min(1, raw));
+      const off = Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t);
+      if (!best || off < best.off) best = { off, d: walked + l * raw, tx: (bx - ax) / l, tz: (bz - az) / l };
+      walked += l;
+    }
+    if (!best || best.off > site.width / 2 || best.d < 0 || best.d > site.length) continue;
+    const crest = RAISED_ROADS[site.id];
+    return {
+      y: deckRise(site, best.d),
+      grade: ((crest * Math.PI) / site.length) * Math.cos((Math.PI * best.d) / site.length),
+      tx: best.tx,
+      tz: best.tz,
+    };
+  }
+  return null;
+}
+const raisedRoads = sites.filter((site) => site.group === "Hatirjheel bridges" && RAISED_ROADS[site.id]);
 
 // ------------------------------------------------- national parliament house
 
@@ -1110,14 +1155,28 @@ function policePlaza(kit, site) {
 
 // ------------------------------------------------------------ hatirjheel bridges
 
+// a polyline with extra points so no piece is longer than step metres.
+function densify(line, step) {
+  const out = [line[0]];
+  for (let i = 1; i < line.length; i++) {
+    const [ax, az] = line[i - 1],
+      [bx, bz] = line[i];
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / step));
+    for (let k = 1; k <= n; k++) out.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]);
+  }
+  return out;
+}
+
 // the lake's crossings: white fascias and rails along the mapped deck, lamp
 // posts, a leaning parabolic arch over the long road spans, and humped decks
 // for the footbridges and the raised road decks. other road decks stay at grade.
 function bridge(kit, site) {
   kit.world();
-  const line = site.line;
   const half = site.width / 2;
   const foot = site.kind === "foot";
+  // a humped deck is drawn in pieces of about 4 m, so a bridge mapped as one
+  // straight segment still rises over the water instead of lying at grade.
+  const line = foot || RAISED_ROADS[site.id] ? densify(site.line, 4) : site.line;
   const length = site.length;
   let run = 0;
   const hump = (d) => deckRise(site, d);
