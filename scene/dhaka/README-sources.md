@@ -2,6 +2,8 @@
 
 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The compiled `dhaka.json` database is derived from OpenStreetMap and is available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Keep this credit with the map and supply the derived database under the same license when you distribute it.
 
+Building heights where OpenStreetMap has no `height` or `building:levels` tag come from the [Google Open Buildings 2.5D Temporal Dataset](https://sites.research.google/gr/open-buildings/temporal/) (2023 epoch), © Google, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) (also offered under ODbL 1.0). It is derived from Copernicus Sentinel-2 imagery. Credit it with the map wherever the heights are shown; the game does so in its credit line.
+
 Streets, lakes, buildings, green spaces, trees, walking paths, plazas and place names come from the [Geofabrik Bangladesh extract](https://download.geofabrik.de/asia/bangladesh.html). The snapshot `bangladesh-261212.osm.pbf`, dated 12 December 2026, is 356,343,120 bytes with SHA-256 `eae9e896d991cffe0bb062b060e943e8459d07c8673c5bb2f5daa9a1bec797d9`.
 
 ## Rebuild
@@ -9,9 +11,13 @@ Streets, lakes, buildings, green spaces, trees, walking paths, plazas and place 
 Download the snapshot into a writable cache directory, then run this command at the repository root.
 
 ```sh
-uv run scene/dhaka/collect.py /path/to/bangladesh-261212.osm.pbf /path/to/cache/dhaka-clip.osm.pbf
+uv run scene/dhaka/region/heights.py /path/to/cache   # heights-2023.npz, about 70 MB, 2 minutes
+DHAKA_HEIGHTS=/path/to/cache/heights-2023.npz \
+  uv run scene/dhaka/collect.py /path/to/bangladesh-261212.osm.pbf /path/to/cache/dhaka-clip.osm.pbf
 bun test scene/dhaka/survey.test.mjs
 ```
+
+`heights.py` reads the dataset's public cloud-optimised GeoTIFFs over HTTP (bucket `open-buildings-temporal-data`, manifest `v1/manifests/37_EPSG_32646_2023_06_30.json`). It needs no account or key. It keeps only the 2 m overview of the height and presence bands, resampled to a 2 m grid in game metres. The grid stays in the cache and out of git. The collector refuses to run without it.
 
 The collector first copies the map extent from the country file, including every way and relation that touches it. The optional second path keeps that clip for later runs. Delete it after you change the source or the bounds. Reading the country file is the slow step. The same snapshot gives the same `dhaka.json`.
 
@@ -29,4 +35,6 @@ The district is a single deck. The collector drops tunnels, negative layers, lay
 
 Water includes lakes, ponds, reservoirs, canals and river areas, mapped as closed ways or multipolygon relations. Gulshan Lake, its Banani and Baridhara arms and Hatirjheel are the largest. Polygons are clipped 400 m beyond the rectangle and split through islands to give simple rings. Parks include parks, gardens, playgrounds, recreation grounds, grass and woods. Paths are footways, paths, cycleways and steps that cross a park. Points of interest are named neighbourhoods, attractions and parks.
 
-Buildings are limited to the rectangle plus 95 m. Footprints smaller than 20 m² are omitted. The collector also drops footprints that are more than half on a carriageway. Outlines are simplified to 0.3 m. Heights use the `height` tag, then `building:levels` at 3.2 m a level (`source: "levels"`). Otherwise the height is estimated from the footprint as 6, 12 or 20 m (`source: "estimate"`). Inner courtyards are filled. Most Dhaka buildings have no height tags, so the skyline is approximate.
+Buildings are limited to the rectangle plus 95 m. Footprints smaller than 20 m² are omitted. The collector also drops footprints that are more than half on a carriageway. Outlines are simplified to 0.3 m. Heights use the `height` tag, then `building:levels` at 3.2 m a level (`source: "levels"`), then the Open Buildings measurement (`source: "measured"`). Otherwise the height is estimated from the footprint as 6, 12 or 20 m (`source: "estimate"`). Inner courtyards are filled. OSM `building:material`, `roof:material`, `roof:shape`, `roof:colour` and `building:colour` are kept as `material`, `roofMaterial`, `roof`, `roofColour` and `colour`. Only `building:material` is common here (tin, mixed and brick), and the district paints tin sheds as bare metal.
+
+A footprint is measured when at least 30% of its 2 m cells have building presence of 0.5 or more. Its height is then the upper quartile of those cells, because the model's 4 m effective resolution blurs heights down at the edges. Values under 3 m, and footprints the model misses, keep the estimate. The model's range is 0 to 100 m, and it reads tall towers low; Bashundhara City's 80 m slab measures about 60 m. In this snapshot, 60% of the district's 34,638 footprints are measured, 10% use `building:levels` and 0.5% a `height` tag, leaving 30% estimated, mostly sheds and small outbuildings.

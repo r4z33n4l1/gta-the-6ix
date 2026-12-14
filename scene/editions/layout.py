@@ -1,7 +1,10 @@
 """street dimensions, vegetation and waterfront for independent city builds."""
 
+import json
 import random
 from collections import Counter
+from functools import cache
+from pathlib import Path
 
 from shapely import LineString, Point, Polygon, union_all
 
@@ -23,7 +26,23 @@ def width(road):
     return road["width"]
 
 
+# osm building:material for the walls, where the survey records it. corrugated
+# tin sheds read as bare metal, without lit windows; brick stays brick.
+MATERIALS = {"tin": "steel", "metal": "steel", "brick": "brick"}
+
+
+@cache
+def materials():
+    survey = Path(__file__).resolve().parents[1] / "survey.json"
+    if not survey.exists():
+        return {}
+    buildings = json.loads(survey.read_text()).get("buildings", [])
+    return {b["id"]: b["material"].lower() for b in buildings if b.get("material")}
+
+
 def facade(h, key, default):
+    if wall := MATERIALS.get(materials().get(key, "")):
+        return wall
     if h < 37:
         return "sand" if key % 4 else default
     return default

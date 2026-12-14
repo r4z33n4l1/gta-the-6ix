@@ -29,7 +29,7 @@ These are planned and not yet playable.
 
 ## Dhaka credits
 
-GTA: The Dhaka is an unofficial edition of the original open-source game by Rami Maalouf, released under the [MIT License](LICENSE). Dhaka map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The Dhaka landing artwork is original to this edition and does not reuse the Toronto edition's artwork, wordmark, fonts or audio. See [NOTICES.md](NOTICES.md#dhaka-edition). It is not affiliated with or endorsed by any game publisher, Dhaka authority or transport operator.
+GTA: The Dhaka is an unofficial edition of the original open-source game by Rami Maalouf, released under the [MIT License](LICENSE). Dhaka map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Most building heights come from the [Google Open Buildings 2.5D Temporal Dataset](https://sites.research.google/gr/open-buildings/temporal/) (© Google, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). The Dhaka landing artwork is original to this edition and does not reuse the Toronto edition's artwork, wordmark, fonts or audio. See [NOTICES.md](NOTICES.md#dhaka-edition). It is not affiliated with or endorsed by any game publisher, Dhaka authority or transport operator.
 
 ---
 

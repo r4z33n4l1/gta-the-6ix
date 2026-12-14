@@ -1,10 +1,15 @@
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["osmium==4.2.0", "shapely==2.2.0", "text-unidecode==1.3"]
+# dependencies = ["osmium==4.2.0", "shapely==2.2.0", "text-unidecode==1.3", "numpy>=2,<3"]
 # ///
 """build the gulshan and banani driving survey from a local geofabrik pbf.
 
-uv run scene/dhaka/collect.py /path/to/bangladesh.osm.pbf [/path/to/clip.osm.pbf]
+DHAKA_HEIGHTS=/path/to/heights-2023.npz \
+  uv run scene/dhaka/collect.py /path/to/bangladesh.osm.pbf [/path/to/clip.osm.pbf]
+
+DHAKA_HEIGHTS is the grid written by region/heights.py (google open buildings
+2.5d temporal). footprints without an osm height or level count take their
+measured height from it.
 
 the optional second path keeps the clipped extract for quicker reruns. it is
 written when missing and reused when present.
@@ -31,8 +36,23 @@ from shapely import (
     make_valid,
     union_all,
 )
+from shapely.affinity import scale
 from shapely.ops import split
 from text_unidecode import unidecode
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "region"))
+from heightgrid import ATTRIBUTION as HEIGHTS_ATTRIBUTION  # noqa: E402
+from heightgrid import load as load_heights  # noqa: E402
+
+HEIGHTS = None
+# osm appearance tags kept on each building, under short keys.
+LOOKS = {
+    "roof:shape": "roof",
+    "roof:colour": "roofColour",
+    "building:colour": "colour",
+    "building:material": "material",
+    "roof:material": "roofMaterial",
+}
 
 ORIGIN = (23.7806, 90.4168)
 SOUTH, EAST = 111100, 101900
@@ -46,7 +66,8 @@ LAT_MIN, LAT_MAX = ORIGIN[0] - FAR_SOUTH / SOUTH, ORIGIN[0] - NORTH / SOUTH
 LON_MIN, LON_MAX = ORIGIN[1] + WEST / EAST, ORIGIN[1] + FAR_EAST / EAST
 ATTRIBUTION = (
     "© OpenStreetMap contributors, https://www.openstreetmap.org/copyright. "
-    "Open Database License 1.0, https://opendatacommons.org/licenses/odbl/1-0/"
+    "Open Database License 1.0, https://opendatacommons.org/licenses/odbl/1-0/. "
+    + HEIGHTS_ATTRIBUTION
 )
 MAJOR = {"motorway", "trunk", "primary", "secondary", "tertiary"}
 MINOR = {"residential", "living_street", "unclassified", "service"}
@@ -258,15 +279,24 @@ def building(obj, tags, shape, levels_height):
     if text := label(tags) if tags.get("name") else "":
         item["name"] = text
     named(item, tags)
+    measured = None
+    if not height and not levels and HEIGHTS:
+        # survey points are (south, east); the grid is (south, west).
+        measured = HEIGHTS.measure(scale(shape, 1, -1, origin=(0, 0)))
     if height:
         item["height"] = round(height, 1)
     elif levels:
         item.update(height=round(levels * levels_height, 1), source="levels")
+    elif measured:
+        item.update(height=measured, source="measured")
     else:
         item.update(
             height=6 if shape.area < 90 else 12 if shape.area < 400 else 20,
             source="estimate",
         )
+    for key, short in LOOKS.items():
+        if value := tags.get(key, "").strip():
+            item[short] = value
     item["points"] = coords(shape.exterior, 1)
     return item
 
@@ -448,6 +478,9 @@ def street_buildings(found, roadway):
 
 
 if __name__ == "__main__":
+    HEIGHTS = load_heights()
+    if HEIGHTS is None:
+        sys.exit("set DHAKA_HEIGHTS to the grid from region/heights.py")
     with TemporaryDirectory() as work:
         local = Path(sys.argv[2] if len(sys.argv) > 2 else work + "/dhaka.osm.pbf")
         if not local.exists():
