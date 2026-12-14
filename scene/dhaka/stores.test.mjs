@@ -77,6 +77,12 @@ function wallDistance(x, z, buildings) {
     const [x0, y0, x1, y1] = b.box;
     if (s < x0 - 3 || s > x1 + 3 || e < y0 - 3 || e > y1 + 3) continue;
     const p = b.points;
+    // inside the mapped outline counts as on it: the game cuts road clearance from
+    // the frontage, so the drawn wall can sit behind the mapped one.
+    let inside = false;
+    for (let i = 0, j = p.length - 1; i < p.length; j = i++)
+      if (p[i][1] > e !== p[j][1] > e && s < ((p[j][0] - p[i][0]) * (e - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) inside = !inside;
+    if (inside) return 0;
     for (let i = 0; i < p.length; i++) {
       const [ax, ay] = p[i],
         [bx, by] = p[(i + 1) % p.length];
@@ -102,8 +108,7 @@ test("district fascias sit on a mapped building wall, facing out", () => {
   const sample = district.filter((_, i) => i % 23 === 0);
   let near = 0;
   for (const [x, z] of sample) if (wallDistance(x, z, buildings) < 2.2) near++;
-  // the game cuts road clearance out of some footprints, so a few sit inside the mapped outline.
-  expect(near / sample.length).toBeGreaterThan(0.9);
+  expect(near / sample.length).toBeGreaterThan(0.95);
 });
 
 test("signs on one wall never overlap", () => {
