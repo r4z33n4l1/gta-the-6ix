@@ -209,7 +209,8 @@ function segment([x, z], [ax, az], [bx, bz]) {
 // across the middle of a deck means no street surface, kerb or pavement is left
 // there. no lamp, bollard or parked car stands on the deck's ground either.
 const built = join(process.env.DRIVE_BUILDS || join(import.meta.dir, "../../target/cache/build"), "dhaka-drive");
-test.skipIf(!existsSync(join(built, "deck/district.json")))("no district road surface remains under a raised deck", () => {
+// an older local build has no landmark plan; only a build from this tree can be checked.
+test.skipIf(!existsSync(join(built, "scene/geography/landmark-plan.json")))("no district road surface remains under a raised deck", () => {
   const plan = JSON.parse(readFileSync(join(built, "scene/geography/landmark-plan.json"), "utf8"));
   expect(plan.decks.map((d) => d.id).sort()).toEqual(raised.map((s) => s.id).sort());
   const district = JSON.parse(readFileSync(join(built, "deck/district.json"), "utf8"));
