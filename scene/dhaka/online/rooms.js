@@ -16,14 +16,14 @@ import { roomCap } from "./invite.js";
 import { burst, frameMs, JoinWindows, messageBytes, spend } from "./limits.js";
 import { Neighborhood, distanceSquared, exitRadius } from "./neighborhood.js";
 import { checkMove, freshGuard, noteAway, noteTravel, strike } from "./plausibility.js";
+import { keepalive } from "./rooms-keepalive.js";
 
 const colors = finishes.map(([, color]) => color);
 const idleMs = 25_000;
 const refreshMs = 600_000;
 export const closeGraceMs = 1000;
-// the browser's keepalive. the runtime answers it without waking the object or
-// counting a message; the relay reads the time of the last one instead.
-export const keepalive = ["ping", "pong"];
+// the browser's keepalive ("ping"): the runtime answers it without waking the
+// object or counting a message; the relay reads the time of the last one instead.
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const roomKey = /^dhaka:room:[0-9A-HJKMNP-TV-Z]{12}$/;
 const isRoom = key => key.startsWith("dhaka:room:");
@@ -139,7 +139,7 @@ export class DhakaDriveRooms extends DurableObject {
   nextCount = 0;
   checked = 0;
   // counters for the load test's /stats, never personal: totals only.
-  stats = { messages: 0, poses: 0, rejected: 0, strikes: 0, kicked: 0, sent: 0, bytes: 0, exchanges: 0, since: Date.now() };
+  stats = { messages: 0, poses: 0, rejected: 0, strikes: 0, kicked: 0, sent: 0, bytes: 0, exchanges: 0, rpc: 0, since: Date.now() };
 
   constructor(ctx, env) {
     super(ctx, env);
@@ -184,6 +184,7 @@ export class DhakaDriveRooms extends DurableObject {
   }
 
   async reserve(id) {
+    if (!this.solo) this.stats.rpc++;
     try {
       return await this.presence().reserve(id);
     } catch {
@@ -441,6 +442,7 @@ export class DhakaDriveRooms extends DurableObject {
 
   async count() {
     const seats = Array.from(this.clients.values(), ({ driver }) => [driver.id, driver.color]);
+    if (!this.solo) this.stats.rpc++;
     const total = await this.presence().population(this.host, seats);
     for (const entry of this.clients.values()) {
       if (entry.total === total) continue;
@@ -452,6 +454,7 @@ export class DhakaDriveRooms extends DurableObject {
   async exchange(key, group, viewers, link) {
     link.stub ??= this.district(key);
     this.stats.exchanges++;
+    if (!this.solo) this.stats.rpc++;
     const room = isRoom(key);
     const { rows, peers } = await link.stub.exchange(this.host, group, room);
     const now = Date.now();

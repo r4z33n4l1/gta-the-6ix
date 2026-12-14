@@ -12,7 +12,12 @@ import { canvasMap } from "./surfaces.js";
 import { trafficPaint } from "./traffic.js";
 import { mobile } from "./mobile.js";
 import { checkName, nameMax, nameProblems } from "./dhaka-names.js";
-import { forgetPass, onlineSupported, privacyNotice, remembered, requestPass, unavailable } from "./dhaka-guest.js";
+import {
+  backoff, checkRoom, createRoom, forgetPass, linkedRoom, onlineSupported, privacyNotice, relayStatus, remembered,
+  requestPass, roomCode, roomLink, soloReasons, unavailable,
+} from "./dhaka-guest.js";
+import { jumped, keepalive, keepaliveMs, sendInterval, wirePose } from "./dhaka-online-rate.js";
+import { Arrivals, Motion } from "./dhaka-online-motion.js";
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
 const viewLimit = mobile ? 12 : 31;
@@ -21,65 +26,14 @@ const tagFont = 'bold 47px "Dhaka Bangla", system-ui, sans-serif';
 const bnDigits = n => String(n).replace(/\d/g, d => "০১২৩৪৫৬৭৮৯"[d]);
 const escape = text => text.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const bi = (en, bn) => `<span>${escape(en)}</span> <span class="dhaka-online-bn" lang="bn">${escape(bn)}</span>`;
-
-// ---- motion ---------------------------------------------------------------
-
-// ease between the close and distant update rates. an abrupt change in
-// playback delay would make the driver reverse as they cross a boundary.
-export class Motion {
-  frames = [];
-  interval = 80;
-  delay = 120;
-  sampled = 0;
-
-  push({ pose, timestamp }, received) {
-    const prev = this.frames.at(-1);
-    if (prev && timestamp <= prev.timestamp) return;
-    const gap = prev ? timestamp - prev.timestamp : 0;
-    if (prev && (gap > 800 || received - prev.received > 800 || prev.pose.walking !== pose.walking ||
-        Math.hypot(pose.x - prev.pose.x, pose.z - prev.pose.z) > Math.max(16, 2 + gap / 10))) this.frames.length = 0;
-    let time = received;
-    if (this.frames.length) {
-      const predicted = prev.time + gap;
-      time = Math.max(prev.time + 1, predicted + clamp(received - predicted, -5, 5));
-      if (Math.abs(time - received) > 200) {
-        this.frames.length = 0;
-        time = received;
-      }
-    }
-    if (this.frames.length) this.interval += (clamp(gap, 70, 350) - this.interval) * 0.5;
-    else {
-      this.interval = 80;
-      this.delay = 120;
-      this.sampled = received;
-    }
-    this.frames.push({ time, received, timestamp, pose });
-    if (this.frames.length > 8) this.frames.shift();
-  }
-
-  sample(now) {
-    if (!this.frames.length) return;
-    const step = clamp(now - this.sampled, 0, 80) * 0.32;
-    this.sampled = now;
-    this.delay += clamp(clamp(this.interval + 40, 120, 370) - this.delay, -step, step);
-    const at = now - this.delay;
-    while (this.frames.length > 2 && this.frames[1].time <= at) this.frames.shift();
-    const [a, b] = this.frames;
-    if (!b || at < a.time) return a?.pose;
-    const extra = Math.abs(b.pose.speed) > 0.1 ? Math.min(100, this.interval * 0.8) : 0;
-    const t = (Math.min(at, b.time + extra) - a.time) / Math.max(1, b.time - a.time);
-    const pose = { ...b.pose };
-    for (const k of ["x", "z", "carX", "carZ", "roadY", "roadPitch"]) {
-      const x = a.pose[k] || 0;
-      pose[k] = x + ((b.pose[k] || 0) - x) * t;
-    }
-    for (const k of ["heading", "carHeading"]) {
-      const delta = b.pose[k] - a.pose[k];
-      pose[k] = a.pose[k] + Math.atan2(Math.sin(delta), Math.cos(delta)) * t;
-    }
-    return pose;
-  }
-}
+// the relay accepts these player vehicles. a peer whose kind this build cannot
+// draw (before dhaka/gameplay's models land) falls back to the sedan.
+const models = new Set(["sedan", "trail", "cng", "rickshaw"]);
+const travels = {
+  boat: ["on the water taxi", "জলট্যাক্সিতে", "⛴"],
+  metro: ["on the MRT", "মেট্রোরেলে", "🚇"],
+  bus: ["on a bus", "বাসে", "🚌"],
+};
 
 // ---- interface ------------------------------------------------------------
 
@@ -92,29 +46,31 @@ function dock(view, signal, actions) {
     </button>
     <section id="dhaka-online-sheet" class="dhaka-online-sheet" aria-label="Drivers nearby" hidden>
       <strong></strong>
+      <p class="dhaka-online-room" hidden></p>
       <ul></ul>
       <nav>
+        <button type="button" class="dhaka-online-friends">${bi("Drive with friends", "বন্ধুদের সাথে চালান")}</button>
         <button type="button" class="dhaka-online-rename">${bi("Change name", "নাম বদলান")}</button>
         <button type="button" class="dhaka-online-leave">${bi("Play solo", "একা খেলুন")}</button>
       </nav>
-    </section>`;
+    </section>
+    <ol class="dhaka-online-toasts" role="status" aria-live="polite"></ol>`;
   const find = s => root.querySelector(s);
   const button = find(".dhaka-online-toggle"), message = find(".dhaka-online-status");
-  const sheet = find("section"), list = find("ul"), heading = find("strong");
+  const sheet = find("section"), list = find("ul"), heading = find("strong"), roomLine = find(".dhaka-online-room");
+  const toasts = find(".dhaka-online-toasts");
   let online = false;
   const toggle = open => {
     sheet.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
   };
   button.onclick = () => (online ? toggle(sheet.hidden) : actions.join());
-  find(".dhaka-online-rename").onclick = () => {
-    toggle(false);
-    actions.rename();
-  };
-  find(".dhaka-online-leave").onclick = () => {
-    toggle(false);
-    actions.leave();
-  };
+  for (const [selector, action] of [[".dhaka-online-friends", "friends"], [".dhaka-online-rename", "rename"], [".dhaka-online-leave", "leave"]]) {
+    find(selector).onclick = () => {
+      toggle(false);
+      actions[action]();
+    };
+  }
   // keep taps on the dock from steering or orbiting the camera.
   root.addEventListener("pointerdown", e => e.stopPropagation());
   window.addEventListener("pointerdown", e => {
@@ -130,7 +86,7 @@ function dock(view, signal, actions) {
   view.append(root);
 
   const rows = new Map();
-  let total = 0;
+  let total = 0, room = null;
   function say(en, bn) {
     const html = bi(en, bn);
     if (message.innerHTML !== html) message.innerHTML = html;
@@ -138,7 +94,8 @@ function dock(view, signal, actions) {
   function population(value = total) {
     total = value;
     const count = Math.max(total, rows.size);
-    const html = total ? bi("Dhaka · " + count + " online", "ঢাকা · " + bnDigits(count) + " অনলাইনে") : bi("Dhaka", "ঢাকা");
+    const html = room ? bi("Friends' room", "বন্ধুদের রুম")
+      : total ? bi("Dhaka · " + count + " online", "ঢাকা · " + bnDigits(count) + " অনলাইনে") : bi("Dhaka", "ঢাকা");
     if (heading.innerHTML !== html) heading.innerHTML = html;
   }
   function clear() {
@@ -155,9 +112,18 @@ function dock(view, signal, actions) {
     button.setAttribute("aria-haspopup", "dialog");
     say(en, bn);
   }
+  // a short notice under the dock, for arrivals and departures.
+  function toast(en, bn) {
+    const item = document.createElement("li");
+    item.innerHTML = bi(en, bn);
+    toasts.append(item);
+    while (toasts.children.length > 3) toasts.firstElementChild.remove();
+    setTimeout(() => item.remove(), 4500);
+  }
   offline();
   return {
     offline,
+    toast,
     status(en, bn) {
       online = true;
       root.dataset.state = "online";
@@ -165,11 +131,19 @@ function dock(view, signal, actions) {
       clear();
       say(en, bn);
     },
+    room(code) {
+      room = code;
+      roomLine.hidden = !code;
+      if (code) roomLine.innerHTML = bi("Room " + code, "রুম " + code);
+      root.toggleAttribute("data-room", Boolean(code));
+      population();
+    },
     population,
     roster(players, me) {
       root.toggleAttribute("data-connected", true);
       const nearby = Math.max(0, players.length - 1);
-      say(nearby + " nearby", "কাছাকাছি " + bnDigits(nearby));
+      if (room) say(nearby + (nearby === 1 ? " friend" : " friends"), "বন্ধু " + bnDigits(nearby));
+      else say(nearby + " nearby", "কাছাকাছি " + bnDigits(nearby));
       // preserve the scroll position and current rows as drivers change order.
       const active = new Set(players.map(p => p.id));
       for (const [id, row] of rows) {
@@ -186,8 +160,9 @@ function dock(view, signal, actions) {
           else list.append(row);
         }
         // names are text, never markup.
-        const name = player.name + (player.id === me ? " (you · আপনি)" : "");
+        const name = player.name + (player.id === me ? " (you · আপনি)" : player.away ? " (away · দূরে)" : "");
         if (row.textContent !== name) row.textContent = name;
+        row.toggleAttribute("data-away", Boolean(player.away));
         if (row.style.getPropertyValue("--paint") !== player.color) row.style.setProperty("--paint", player.color);
       }
       population();
@@ -287,18 +262,119 @@ function picker(signal) {
   };
 }
 
+
+// "drive with friends": start a private room and share its code or link, join
+// one by code, or go back to the open city. resolves to { room } (a code, or
+// null for the open city) or null when the player cancels.
+function friends(signal) {
+  const dialog = document.createElement("dialog");
+  dialog.className = "dhaka-online-picker dhaka-online-friends-dialog";
+  dialog.setAttribute("aria-labelledby", "dhaka-friends-title");
+  dialog.innerHTML = `
+    <form method="dialog" novalidate>
+      <h2 id="dhaka-friends-title">${bi("Drive with friends", "বন্ধুদের সাথে চালান")}</h2>
+      <p class="dhaka-online-lede">${bi("A private room: friends see each other anywhere in the city. Codes last 24 hours.",
+        "একটি প্রাইভেট রুম: শহরের যেকোনো জায়গায় বন্ধুরা একে অপরকে দেখবে। কোড ২৪ ঘণ্টা চলে।")}</p>
+      <div class="dhaka-online-share" hidden>
+        <output class="dhaka-online-code" aria-label="Room code"></output>
+        <button type="button" class="dhaka-online-copy">${bi("Copy invite link", "লিংক কপি করুন")}</button>
+      </div>
+      <button type="button" class="dhaka-online-create">${bi("Start a room", "রুম খুলুন")}</button>
+      <label for="dhaka-friends-code">${bi("Or enter a friend's code", "অথবা বন্ধুর কোড লিখুন")}</label>
+      <input id="dhaka-friends-code" type="text" inputmode="text" autocomplete="off" autocapitalize="characters"
+        spellcheck="false" maxlength="16" placeholder="XXXX-XXXX-XXXX" aria-describedby="dhaka-friends-error">
+      <p id="dhaka-friends-error" class="dhaka-online-error" role="alert"></p>
+      <div class="dhaka-online-actions">
+        <button type="button" class="dhaka-online-public">${bi("Open city", "খোলা শহর")}</button>
+        <button type="submit" class="dhaka-online-submit">${bi("Join room", "রুমে যোগ দিন")}</button>
+      </div>
+    </form>`;
+  const find = s => dialog.querySelector(s);
+  const input = find("input"), error = find(".dhaka-online-error"), share = find(".dhaka-online-share");
+  const output = find(".dhaka-online-code"), create = find(".dhaka-online-create");
+  for (const type of ["keydown", "keyup", "keypress"]) dialog.addEventListener(type, e => e.stopPropagation());
+  document.body.append(dialog);
+  signal.addEventListener("abort", () => dialog.remove(), { once: true });
+  let resolve = null;
+  const finish = value => {
+    const done = resolve;
+    resolve = null;
+    if (dialog.open) dialog.close();
+    done?.(value);
+  };
+  const show = (en, bn) => { error.innerHTML = bi(en, bn); };
+  function shareCode(code) {
+    share.hidden = false;
+    output.textContent = code;
+    input.value = code;
+  }
+  input.oninput = () => { error.textContent = ""; };
+  dialog.oncancel = e => {
+    e.preventDefault();
+    finish(null);
+  };
+  find(".dhaka-online-public").onclick = () => finish({ room: null });
+  create.onclick = async () => {
+    create.disabled = true;
+    const made = await createRoom();
+    create.disabled = false;
+    if (made.error === "rate") return show("Too many rooms. Wait a minute.", "অনেক রুম। এক মিনিট অপেক্ষা করুন।");
+    if (made.error) return show("Couldn't start a room. Solo driving still works.", "রুম খোলা গেল না।");
+    shareCode(made.code);
+  };
+  find(".dhaka-online-copy").onclick = async () => {
+    const link = roomLink(output.textContent);
+    try {
+      if (navigator.share && mobile) await navigator.share({ title: "GTA: The Dhaka", text: "Drive Dhaka with me", url: link });
+      else await navigator.clipboard.writeText(link);
+      show("Invite link copied. Send it to your friends.", "লিংক কপি হয়েছে।");
+    } catch {
+      // a refused clipboard still leaves the code on screen to read out.
+      show("Share this code: " + output.textContent, "এই কোডটি দিন: " + output.textContent);
+    }
+  };
+  find("form").onsubmit = async e => {
+    e.preventDefault();
+    const code = roomCode(input.value);
+    if (!code) return show("Enter a 12-character room code.", "১২ অক্ষরের রুম কোড লিখুন।");
+    const live = await checkRoom(code);
+    if (live === "expired") return show(...soloReasons.expired);
+    if (live !== "ok") return show(...soloReasons.offline);
+    finish({ room: code });
+  };
+  return {
+    ask(current) {
+      if (document.querySelector("dialog[open]")) return Promise.resolve(null);
+      error.textContent = "";
+      share.hidden = !current;
+      if (current) shareCode(current);
+      else input.value = "";
+      window.dispatchEvent(new Event("blur"));
+      dialog.showModal();
+      (current ? find(".dhaka-online-copy") : create).focus();
+      return new Promise(done => { resolve = done; });
+    },
+  };
+}
+
 // ---- relay connection -----------------------------------------------------
 
-// keep the relay session separate from the simulation. during a refresh,
-// wait for a new welcome before retiring the previous connection.
-function connect(signal, receive, status) {
+// keep the relay session separate from the simulation. during a renewal,
+// wait for a new welcome before retiring the previous connection, so peers
+// never blink. a lost connection retries with jittered backoff; a relay that
+// is full, out of its daily quota or unreachable ends in solo play with a
+// bilingual reason. a hidden tab withdraws the car, then hangs up after 15 s
+// and reconnects when the tab returns.
+function connect(signal, receive, status, room) {
   const url = new URL("/drive", location.href);
   url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
-  let active, pending, lastReply, timeout, retry, refresh, failures = 0;
-  let suspended = false, stopped = false;
+  if (room) url.searchParams.set("room", room);
+  let active, pending, lastReply = 0, lastOut = 0, timeout, retry, refresh, hiding, failures = 0;
+  let suspended = false, stopped = false, welcomed = false, probing = false;
   function send(packet) {
     if (active?.readyState !== WebSocket.OPEN || active.bufferedAmount > 16384) return false;
-    active.send(JSON.stringify(packet));
+    active.send(typeof packet === "string" ? packet : JSON.stringify(packet));
+    lastOut = performance.now();
     return true;
   }
   function stop() {
@@ -309,6 +385,22 @@ function connect(signal, receive, status) {
     active = pending = null;
     for (const ws of sockets) ws?.close();
   }
+  function end(reason) {
+    stopped = true;
+    stop();
+    status(...reason, true);
+  }
+  // after a failed connection, ask the worker why before trying again.
+  async function diagnose() {
+    if (probing) return;
+    probing = true;
+    const [relay, code] = await Promise.all([relayStatus(), room ? checkRoom(room) : "ok"]);
+    probing = false;
+    if (stopped || signal.aborted) return;
+    if (code === "expired") end(soloReasons.expired);
+    else if (relay === "quota" || relay === "full") end(soloReasons[relay]);
+    else if (relay === "offline" && failures >= 6) end(soloReasons.offline);
+  }
   function open() {
     if (pending || suspended || stopped || signal.aborted) return;
     let ws;
@@ -317,12 +409,14 @@ function connect(signal, receive, status) {
     } catch {
       pending = null;
       // report after the session has finished starting.
-      setTimeout(() => status("Offline", "অফলাইন", true));
+      setTimeout(() => end(soloReasons.offline));
       return;
     }
     timeout = setTimeout(() => ws.close(), 10000);
     ws.onmessage = ({ data }) => {
       if (ws !== pending && ws !== active) return;
+      lastReply = performance.now();
+      if (data === "pong") return;
       let packet;
       try {
         packet = JSON.parse(data);
@@ -344,9 +438,9 @@ function connect(signal, receive, status) {
         pending = null;
         old?.close();
         failures = 0;
-        refresh = setTimeout(open, 9 * 60 * 1000);
+        welcomed = true;
+        refresh = setTimeout(open, (8.5 + Math.random()) * 60 * 1000);
       }
-      lastReply = performance.now();
       receive(packet, lastReply);
     };
     ws.onclose = disconnected;
@@ -355,6 +449,7 @@ function connect(signal, receive, status) {
       if (ws === active) {
         active = null;
         clearTimeout(refresh);
+        // a renewal in flight takes over without a visible gap.
         if (pending) return;
       } else {
         pending = null;
@@ -363,32 +458,54 @@ function connect(signal, receive, status) {
       const final = {
         4001: ["Left online play", "অনলাইন ছেড়েছেন"],
         4002: ["Playing in another tab", "অন্য ট্যাবে খেলছেন"],
-        1008: ["Offline", "অফলাইন"],
+        4004: soloReasons.implausible,
+        1008: soloReasons.offline,
       }[code];
-      if (final || failures >= 4) {
-        stop();
-        status(...(final || ["Offline", "অফলাইন"]), true);
-        return;
-      }
+      if (final) return end(final);
+      if (suspended || stopped) return;
       if (!active) status("Reconnecting", "আবার সংযোগ হচ্ছে");
+      failures++;
+      // a first join that never got a welcome, or a run of failures: ask why.
+      if (!welcomed || failures % 3 === 0) diagnose();
       clearTimeout(retry);
-      retry = setTimeout(open, 1000 * 2 ** failures++);
+      retry = setTimeout(open, backoff(failures - 1));
     }
   }
+  // the relay ends a seat after 25 s without a message and a parked car sends
+  // nothing, so a quiet socket sends the keepalive text, which the runtime
+  // answers itself, for free. a relay silent for 22 s is replaced: the socket
+  // closes and the retry reconnects.
   const heartbeat = setInterval(() => {
     if (!active) return;
     const now = performance.now();
-    if (now - lastReply > 18000) active.close();
-    else send({ type: "ping", echo: now });
-  }, 5000);
+    if (now - lastReply > 2.2 * keepaliveMs) active.close();
+    else if (now - lastOut > keepaliveMs || now - lastReply > keepaliveMs) send(keepalive);
+  }, 2000);
+  function suspend() {
+    suspended = true;
+    stop();
+    status("Paused while away", "দূরে থাকায় বিরতি");
+  }
+  function resume() {
+    if (!suspended || stopped) return;
+    suspended = false;
+    failures = 0;
+    status("Reconnecting", "আবার সংযোগ হচ্ছে");
+    open();
+  }
+  document.addEventListener("visibilitychange", () => {
+    clearTimeout(hiding);
+    if (document.hidden) {
+      // the game stops drawing in a hidden tab; withdraw the car at once.
+      send({ type: "away" });
+      hiding = setTimeout(suspend, 15_000);
+    } else resume();
+  }, { signal });
   window.addEventListener("pagehide", () => { suspended = true; stop(); }, { signal });
   window.addEventListener("pageshow", e => {
-    if (e.persisted && suspended) {
-      suspended = false;
-      open();
-    }
+    if (e.persisted) resume();
   }, { signal });
-  signal.addEventListener("abort", () => { clearInterval(heartbeat); stop(); }, { once: true });
+  signal.addEventListener("abort", () => { clearInterval(heartbeat); clearTimeout(hiding); stop(); }, { once: true });
   open();
   return {
     send,
@@ -396,6 +513,7 @@ function connect(signal, receive, status) {
       stopped = true;
       send({ type: "leave" });
       clearInterval(heartbeat);
+      clearTimeout(hiding);
       stop();
     },
   };
@@ -413,7 +531,7 @@ function nameplate(scene) {
   tag.visible = false;
   scene.add(tag);
   let shown;
-  function draw({ name, color }) {
+  function draw({ name, color, label }) {
     const ctx = map.image.getContext("2d");
     ctx.clearRect(0, 0, 384, 96);
     ctx.fillStyle = "#04191deb";
@@ -431,7 +549,7 @@ function nameplate(scene) {
     ctx.font = tagFont;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(name, 212, 46, 278);
+    ctx.fillText(label || name, 212, 46, 278);
     map.needsUpdate = true;
   }
   function paint(player) {
@@ -461,6 +579,8 @@ function distantCars(scene, cars, ground) {
     for (const mesh of fleet) mesh.count = 0;
     for (let i = detailLimit; i < visible.length; i++) {
       const { pose, color } = visible[i];
+      // the shells are the two cars. a distant cng or rickshaw waits for a detail slot.
+      if (pose.vehicle !== "sedan" && pose.vehicle !== "trail") continue;
       const suv = pose.vehicle === "trail";
       const mesh = fleet[Number(suv)] ?? fleet[0];
       if (!mesh) continue;
@@ -482,14 +602,20 @@ function distantCars(scene, cars, ground) {
   };
 }
 
+
+const round1 = v => Math.round(v * 10) / 10;
+
 // one online session: a relay socket plus the peers it draws. returns the
-// per-frame function the city calls with the local pose (null while hidden).
-function session({ scene, camera, renderer, cars, gt, view, signal, schedule, suggestPaint }, display, ended) {
+// per-frame function the city calls with the local pose (null while hidden)
+// and what the player rides, if anything.
+function session({ scene, camera, renderer, cars, gt, view, signal, schedule, suggestPaint }, display, ended, room) {
   const peers = new Map(), vehicles = [], plates = [], walkers = [], visible = [];
-  const labels = [], placed = [];
+  const labels = [], placed = [], markers = [];
   const point = new T.Vector3();
   const ground = surfaceHeight(scene);
+  const arrivals = new Arrivals();
   let people, distant, me, sent, lastSent = -Infinity, previous = 0;
+  let nearest = Infinity, company = 0, lastFrame = null, lastFrameAt = 0, jump = false, rode = null;
 
   function release(peer) {
     if (!peer.vehicle) return;
@@ -511,6 +637,7 @@ function session({ scene, camera, renderer, cars, gt, view, signal, schedule, su
     distant?.([]);
     walkers.length = 0;
     people?.update(null, 0);
+    arrivals.reset();
   }
   function status(en, bn, final) {
     clearPeers();
@@ -519,6 +646,20 @@ function session({ scene, camera, renderer, cars, gt, view, signal, schedule, su
     else display.status(en, bn);
     schedule();
   }
+  // a riding peer's tag says what they ride.
+  function tagFor(peer) {
+    const ride = travels[peer.pose?.travel];
+    return ride ? ride[2] + " " + peer.name : peer.name;
+  }
+  function notify(players) {
+    for (const { kind, player } of arrivals.update(players, performance.now())) {
+      if (kind === "join") {
+        if (room) display.toast(player.name + " joined the room", player.name + " রুমে এলেন");
+        else display.toast(player.name + " is nearby", player.name + " কাছে এসেছেন");
+      } else if (room) display.toast(player.name + " left the room", player.name + " রুম ছেড়েছেন");
+      else display.toast(player.name + " drove off", player.name + " চলে গেছেন");
+    }
+  }
   function packet(m, now) {
     if (m.type === "population") {
       display.population(m.total);
@@ -526,6 +667,7 @@ function session({ scene, camera, renderer, cars, gt, view, signal, schedule, su
     }
     if (m.type === "welcome" || m.type === "state") {
       if (m.type === "welcome") {
+        // a renewal keeps the seat, so peers stay on screen without a blink.
         if (me !== m.me) for (const peer of peers.values()) remove(peer);
         me = m.me;
         sent = undefined;
@@ -538,18 +680,20 @@ function session({ scene, camera, renderer, cars, gt, view, signal, schedule, su
         if (player.id === me) continue;
         const current = peers.get(player.id);
         if (current) {
+          current.away = Boolean(player.away);
           if (current.name === player.name && current.color === player.color) continue;
-          current.plate?.paint(player);
           current.name = player.name;
           current.color = player.color;
+          current.tag = null;
           current.actor.paint.set(player.color);
           continue;
         }
-        peers.set(player.id, { ...player, motion: new Motion(), actor: {
+        peers.set(player.id, { ...player, away: Boolean(player.away), motion: new Motion(), actor: {
           style: parseInt(player.color.slice(1), 16), gait: 0, scale: 1, look: 0,
           paint: new T.Color(player.color),
         } });
       }
+      if (m.type === "state") notify(m.players.filter(p => p.id !== me));
       display.roster(m.players, me);
     }
     if (m.poses) {
@@ -560,33 +704,59 @@ function session({ scene, camera, renderer, cars, gt, view, signal, schedule, su
     schedule();
   }
   display.status("Connecting", "সংযোগ হচ্ছে");
-  const relay = connect(signal, packet, status);
+  display.room(room);
+  const relay = connect(signal, packet, status, room);
 
-  function publish(local, now) {
+  function publish(local, now, riding) {
     if (!me) return;
     if (!local) {
-      // paused, on transit or flying: withdraw the street position.
+      const at = riding?.at;
+      if (travels[riding?.kind] && at && Number.isFinite(at.x) && Number.isFinite(at.z)) {
+        // a rider: a coarse position on the boat, train or bus, once a second.
+        rode = riding.kind;
+        if (now - lastSent < 1000) return;
+        const pose = { travel: riding.kind, x: round1(at.x), z: round1(at.z), heading: 0 };
+        const key = JSON.stringify(pose);
+        if (key !== sent && relay.send({ type: "pose", pose })) {
+          sent = key;
+          lastSent = now;
+        }
+        return;
+      }
+      // paused, flying or in a replay: withdraw the street position.
       if (sent !== null && relay.send({ type: "away" })) sent = null;
       return;
     }
-    if (now - lastSent < 70) return;
+    // a restart, the garage or the end of a ride moves the car further than it
+    // could drive. tell the relay first, so it excuses the jump.
+    if (lastFrame && jumped(lastFrame, local, (now - lastFrameAt) / 1000)) jump = true;
+    lastFrame = { x: local.x, z: local.z, carX: local.carX, carZ: local.carZ };
+    lastFrameAt = now;
+    if (now - lastSent < sendInterval({ peers: company, nearest, speed: local.speed }) && !jump) return;
     // share the visible car only. credits, unlocks and other saved paints stay local.
-    const { x, z, heading, carX, carZ, carHeading, walking, speed, steering, slip,
-      impact, rpm, gear, throttle, brake, roadY, roadPitch, vehicle, paint } = local;
-    const pose = { vehicle: vehicle === "trail" ? "trail" : "sedan", track: false, paint, x, z, heading,
-      carX, carZ, carHeading, walking, speed, steering, slip, impact, rpm, gear, throttle, brake,
-      roadY: roadY || 0, roadPitch: roadPitch || 0 };
-    lastSent = now;
-    const next = JSON.stringify(pose);
-    if (next !== sent && relay.send({ type: "pose", pose })) sent = next;
+    const pose = wirePose({ ...local, vehicle: models.has(local.vehicle) ? local.vehicle : "sedan" });
+    const key = JSON.stringify(pose);
+    if (key === sent) return;
+    if (jump || rode) {
+      relay.send({ type: "travel", reason: rode ?? "restart" });
+      jump = false;
+      rode = null;
+    }
+    if (relay.send({ type: "pose", pose })) {
+      sent = key;
+      lastSent = now;
+    }
   }
 
-  function frame(local, now) {
-    publish(local, now);
+  function frame(local, now, riding) {
+    publish(local, now, riding);
     const dt = clamp((now - previous) / 1000, 0, 0.08);
     previous = now;
-    visible.length = walkers.length = labels.length = placed.length = 0;
+    visible.length = walkers.length = labels.length = placed.length = markers.length = 0;
     let active = false;
+    nearest = Infinity;
+    company = 0;
+    const eye = local ?? (riding?.at && { x: riding.at.x, z: riding.at.z, carX: riding.at.x, carZ: riding.at.z, carHeading: 0 });
     const width = Math.max(1, view.clientWidth);
     const height = Math.max(1, view.clientHeight);
     const labelWidth = clamp(width * 0.22, 82, 108);
@@ -599,20 +769,31 @@ function session({ scene, camera, renderer, cars, gt, view, signal, schedule, su
     for (const peer of peers.values()) {
       peer.detail = false;
       if (peer.plate) peer.plate.tag.visible = false;
-      const pose = local && peer.motion.sample(now);
+      const latest = peer.motion.latest;
+      if (peer.away || !latest) continue;
+      company++;
+      if (now - peer.motion.frames.at(-1).received < peer.motion.delay + 100) active = true;
+      // every peer goes on the map; room friends at any distance.
+      markers.push({ x: latest.x, z: latest.z, color: latest.paint || peer.color, name: peer.name,
+        friend: Boolean(room), faded: Boolean(latest.travel) });
+      const pose = eye && peer.motion.sample(now);
       if (!pose) continue;
-      const dist = Math.hypot(pose.x - local.x, pose.z - local.z);
-      const carDist = Math.hypot(pose.carX - local.x, pose.carZ - local.z);
+      const dist = Math.hypot(pose.x - eye.x, pose.z - eye.z);
+      const carDist = pose.travel ? Infinity : Math.hypot(pose.carX - eye.x, pose.carZ - eye.z);
+      nearest = Math.min(nearest, dist, carDist);
       if (Math.min(dist, carDist) > 240) continue;
       peer.pose = pose;
+      const riderTag = tagFor(peer);
+      if (peer.tag !== riderTag && peer.plate) peer.plate.paint({ name: peer.name, color: peer.color, label: riderTag });
+      peer.tag = riderTag;
       // a restart can put several drivers on the same start point. keep the
       // local car and chase camera clear until their paths separate.
-      const dx = pose.carX - local.carX, dz = pose.carZ - local.carZ;
-      const overlap = Math.abs(dx * cos + dz * sin) < 1.9 && Math.abs(dx * sin - dz * cos) < 4.5;
+      const dx = pose.carX - eye.carX, dz = pose.carZ - eye.carZ;
+      const overlap = local && Math.abs(dx * cos + dz * sin) < 1.9 && Math.abs(dx * sin - dz * cos) < 4.5;
       const duplicate = visible.some(p => (p.pose.carX - pose.carX) ** 2 + (p.pose.carZ - pose.carZ) ** 2 < 1.8 ** 2);
       const behind = Math.hypot(camera.position.x - pose.carX, camera.position.z - pose.carZ) < 3.2;
       point.set(pose.carX, (pose.roadY || 0) + 0.8, pose.carZ).applyMatrix4(camera.matrixWorldInverse);
-      if (!overlap && !duplicate && !behind && carDist < 240 && point.z < 3.6 &&
+      if (!pose.travel && !overlap && !duplicate && !behind && carDist < 240 && point.z < 3.6 &&
           Math.abs(point.x * lens) < marginX - point.z && Math.abs(point.y * vertical) < marginY - point.z) {
         peer.carDist = carDist;
         peer.priority = carDist - (peer.vehicle ? 4 : 0);
@@ -627,19 +808,20 @@ function session({ scene, camera, renderer, cars, gt, view, signal, schedule, su
           walking: Math.min(1, speed / 1.6), moving: speed > 0.1 });
         walkers.push(p);
       }
-      if (dist < 115 && (pose.walking || (!duplicate && !behind && !overlap))) {
-        point.set(pose.x, y + 2.55, pose.z).applyMatrix4(camera.matrixWorldInverse);
+      // a rider's tag floats higher, above the boat's canopy or the bus roof.
+      const lift = pose.travel ? 4.2 : 2.55;
+      if (dist < 115 && (pose.walking || pose.travel || (!duplicate && !behind && !overlap))) {
+        point.set(pose.x, y + lift, pose.z).applyMatrix4(camera.matrixWorldInverse);
         if (point.z < -1 && Math.abs(point.x * lens) < -point.z * (1 - labelWidth / width) &&
             Math.abs(point.y * vertical) < -point.z) {
           peer.distance = dist;
-          peer.labelHeight = y + 2.55;
+          peer.labelHeight = y + lift;
           peer.screenX = -point.x * lens * width / (2 * point.z);
           peer.screenY = -point.y * vertical * height / (2 * point.z);
           peer.scale = clamp(-2 * point.z * labelWidth / (lens * width), 0.1, 11);
           labels.push(peer);
         }
       }
-      if (now - peer.motion.frames.at(-1).received < peer.motion.delay + 100) active = true;
     }
     // in a queue of cars, let the nearest driver's name take precedence.
     labels.sort((a, b) => a.distance - b.distance);
@@ -649,13 +831,14 @@ function session({ scene, camera, renderer, cars, gt, view, signal, schedule, su
       placed.push(peer);
       if (!peer.plate) {
         peer.plate = plates.pop() || nameplate(scene);
-        peer.plate.paint(peer);
+        peer.plate.paint({ name: peer.name, color: peer.color, label: peer.tag });
       }
       const { tag } = peer.plate;
       tag.visible = true;
       tag.position.set(peer.pose.x, peer.labelHeight, peer.pose.z);
       tag.quaternion.copy(camera.quaternion);
       tag.scale.setScalar(peer.scale);
+      // full strength up close, fading out between 85 and 115 m.
       tag.material.opacity = clamp((115 - peer.distance) / 30, 0, 1);
     }
     // recycle detailed models before taking any new slots. a four metre
@@ -673,7 +856,7 @@ function session({ scene, camera, renderer, cars, gt, view, signal, schedule, su
       }
       const { pose } = peer;
       peer.vehicle.update({
-        ...pose, vehicle: pose.vehicle ?? "sedan", paint: pose.paint ?? peer.color,
+        ...pose, vehicle: models.has(pose.vehicle) ? pose.vehicle : "sedan", paint: pose.paint ?? peer.color,
         slip: 0, roadY: pose.roadY || undefined,
       }, dt, true, peer.carDist);
     }
@@ -686,6 +869,8 @@ function session({ scene, camera, renderer, cars, gt, view, signal, schedule, su
     if (people) people.update(local, dt);
     if (active) schedule();
   }
+  // the minimap and the atlas read the latest peer positions.
+  frame.peers = () => markers;
 
   return {
     frame,
@@ -710,8 +895,10 @@ export function mountOnline(context) {
   css.href = new URL("dhaka-online.css", import.meta.url).href;
   view.append(css);
 
-  let current = null;
+  let current = null, room = linkedRoom();
   const names = picker(signal);
+  const rooms = friends(signal);
+  const invited = () => display.offline(...(room ? ["Join friends · " + room, "বন্ধুদের রুমে যোগ দিন"] : []));
   const display = dock(view, signal, {
     async join() {
       const name = await names.ask();
@@ -721,6 +908,12 @@ export function mountOnline(context) {
       // a rename reaches a live seat through the worker. no reconnect needed.
       await names.ask();
     },
+    async friends() {
+      const choice = await rooms.ask(room);
+      if (!choice || choice.room === room || signal.aborted) return;
+      room = choice.room;
+      if (current) restart();
+    },
     leave() {
       stop();
     },
@@ -729,9 +922,15 @@ export function mountOnline(context) {
     current = session(context, display, (en, bn) => {
       // the relay ended the session: back to solo with a short reason.
       stop(en, bn);
-    });
+    }, room);
     attach(current.frame);
     schedule();
+  }
+  function restart() {
+    const ending = current;
+    current = null;
+    ending.close();
+    start();
   }
   function stop(en, bn) {
     if (!current) return;
@@ -739,13 +938,17 @@ export function mountOnline(context) {
     current = null;
     ending.close();
     attach(undefined);
-    display.offline(...(en ? [en + " · Play online", bn + " · অনলাইনে খেলুন"] : []));
+    if (en) {
+      display.offline(en + " · Play online", bn + " · অনলাইনে খেলুন");
+      display.toast(en, bn);
+    } else invited();
     schedule();
   }
+  invited();
   signal.addEventListener("abort", () => {
     current?.close();
     current = null;
     display.remove();
   }, { once: true });
-  return { start, stop, get online() { return Boolean(current); } };
+  return { start, stop, get online() { return Boolean(current); }, get room() { return room; } };
 }

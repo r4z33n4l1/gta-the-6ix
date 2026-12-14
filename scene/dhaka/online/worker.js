@@ -11,6 +11,7 @@
 //   GET    /drive      websocket upgrade to the relay, with a valid pass
 //   GET    /drive?room=CODE  the same, into a private "drive with friends" room
 //   POST   /api/room   a new room code, valid for 24 hours (needs a pass)
+//   GET    /api/room?code=CODE  200 while the code is live, else 404
 //   GET    /api/online after a failed upgrade: 200, or 503 { error: full | quota | offline }
 //
 // the worker stores nothing. names, seats and positions live in durable object
@@ -117,7 +118,12 @@ async function guest(request, env) {
 // a fresh room code for a guest with a pass. nothing is stored: the code is signed.
 async function room(request, env) {
   const url = new URL(request.url);
-  if (request.method !== "POST") return reply(405, { error: "method" }, { Allow: "POST" });
+  // a friend's link: is the code live? answered here, without the relay.
+  if (request.method === "GET" && [...url.searchParams.keys()].join() === "code") {
+    const checked = await verifyRoom(secretsOf(env), url.searchParams.get("code"));
+    return checked ? reply(200, { code: formatCode(checked.code), expires: checked.expires }) : reply(404, { error: "room" });
+  }
+  if (request.method !== "POST") return reply(405, { error: "method" }, { Allow: "GET, POST" });
   if (request.headers.get("Origin") !== url.origin) return reply(403, { error: "origin" });
   const driver = await identify(request, env);
   if (!driver) return reply(401, { error: "none" });

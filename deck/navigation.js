@@ -204,6 +204,8 @@ export function navigation(button, district, region) {
       last.selected === nav.selected &&
       !nav.rivals &&
       !last.rivals &&
+      !nav.peers?.length &&
+      !last.peers?.length &&
       last.gate === nav.next &&
       w === last.w &&
       h === last.h &&
@@ -227,6 +229,7 @@ export function navigation(button, district, region) {
       pins: nav.pins,
       selected: nav.selected,
       rivals: nav.rivals,
+      peers: nav.peers,
     };
     if (full && nav.selected) {
       const route = nav.selected.route;
@@ -471,6 +474,22 @@ export function navigation(button, district, region) {
       ctx.stroke();
     }
     for (const rival of nav.rivals || []) circle(X(rival.z), Y(rival.x), 4.5, rival.color);
+    // other online players, in their paint. a room friend away from the street
+    // (paused or flying) has no position and is not drawn.
+    for (const peer of nav.peers || []) {
+      const u = X(peer.z),
+        v = Y(peer.x);
+      if (u < -8 || u > w + 8 || v < -8 || v > h + 8) continue;
+      ctx.save();
+      ctx.globalAlpha = peer.faded ? 0.55 : 1;
+      if (peer.friend) circle(u, v, full ? 8 : 6.5, "#fff");
+      circle(u, v, full ? 6 : 4.5, peer.color);
+      if (full && peer.name) {
+        ctx.font = "600 11px system-ui";
+        labelAt(peer.name, u, v - 11, "#f7eed8");
+      }
+      ctx.restore();
+    }
     if (pose.walking) {
       const px = X(pose.carZ),
         py = Y(pose.carX);

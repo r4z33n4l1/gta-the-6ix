@@ -229,7 +229,9 @@ function mount(world) {
       return;
     }
     const replay = races.replay.frame(now);
-    online?.(flight || transit.active || pose.room || replay ? null : pose, timestamp);
+    // a rider on a boat, the metro or a bus is shown where they are, without a car.
+    const riding = transit.active && !flight && { kind: world.dataset.transit || "boat", at: transit.rider ?? camera.position };
+    online?.(flight || transit.active || pose.room || replay ? null : pose, timestamp, riding);
     garage?.update(pose, flight || transit.active || replay);
     const driver = replay ? { ...replay.pose, replay: true } : pose;
     const damage = replay?.broken ?? broken;
@@ -317,7 +319,7 @@ function mount(world) {
       : !transit.active && !flight && races.update(pose, now, broken, parked, hour);
     // the cockpit reads the corner map's canvas in this same frame.
     const zooming =
-      !flight && !transit.active && !replay && !regional?.outside(pose) && drawMap(pose, races.state, dt);
+      !flight && !transit.active && !replay && !regional?.outside(pose) && drawMap(pose, online?.peers ? { ...races.state, peers: online.peers() } : races.state, dt);
     if (!flight && !transit.active) roadRig.cabin(driver, hour, sky, dt);
     if (status.isConnected && arrival?.station) {
       transit.openStation(arrival.station);

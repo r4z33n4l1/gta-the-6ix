@@ -3,64 +3,18 @@
 // skipped when wrangler is not installed (hosting/node_modules or on PATH),
 // or with DHAKA_ONLINE_RELAY=0.
 import { afterAll, afterEach, beforeAll, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
 import { signPass } from "./guest.js";
+import { startRelay, wrangler } from "./local-relay.mjs";
 
-const repo = resolve(import.meta.dir, "../../..");
-const local = join(repo, "hosting/node_modules/.bin/wrangler");
-const wrangler = existsSync(local) ? local : Bun.which("wrangler");
 const enabled = Boolean(wrangler) && process.env.DHAKA_ONLINE_RELAY !== "0";
 const secret = "relay-test-secret-".padEnd(48, "z");
 const sockets = new Set();
-let dir, worker, base;
-
-const pose = (x, z, extra = {}) => ({
-  x, z, heading: 0.4, carX: x, carZ: z, carHeading: 0.4, walking: false, speed: 9, steering: 0,
-  slip: 0, impact: 0, rpm: 2500, gear: 2, throttle: 0.3, brake: 0, roadY: 0, roadPitch: 0,
-  vehicle: "sedan", track: false, paint: "#158577", ...extra,
-});
+let relay, base;
 
 beforeAll(async () => {
   if (!enabled) return;
-  dir = await mkdtemp(join(tmpdir(), "dhaka-relay-"));
-  const reservation = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
-  const port = String(reservation.port);
-  base = "http://127.0.0.1:" + port;
-  await reservation.stop(true);
-  const online = JSON.stringify(join(import.meta.dir, "worker.js"));
-  await Bun.write(join(dir, "fixture.mjs"), `
-    import { handleOnline } from ${online};
-    export { DhakaDriveRooms, DhakaDriveDistrict } from ${online};
-    export default { fetch(request, env, ctx) {
-      if (new URL(request.url).pathname === "/ready") return new Response("ready");
-      return handleOnline(request, env, ctx);
-    } };
-  `);
-  await Bun.write(join(dir, "wrangler.json"), JSON.stringify({
-    name: "dhaka-relay-test", main: "fixture.mjs", compatibility_date: "2026-06-01",
-    vars: { GUEST_TOKEN_KEY: secret, DHAKA_HOST_CAP: "6" },
-    durable_objects: { bindings: [
-      { name: "DHAKA_DRIVES", class_name: "DhakaDriveRooms" },
-      { name: "DHAKA_DISTRICTS", class_name: "DhakaDriveDistrict" },
-    ] },
-    migrations: [{ tag: "dhaka-online-v1", new_sqlite_classes: ["DhakaDriveRooms", "DhakaDriveDistrict"] }],
-  }));
-  worker = Bun.spawn([
-    wrangler, "dev", "--local", "--ip", "127.0.0.1", "--port", port, "--inspector-port", "0",
-    "--show-interactive-dev-session=false", "--log-level", "error",
-  ], {
-    cwd: dir, env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1" },
-    stdout: "ignore", stderr: "inherit",
-  });
-  for (let i = 0; i < 600 && worker.exitCode === null; i++) {
-    const ready = await fetch(base + "/ready").catch(() => null);
-    if (ready && await ready.text() === "ready") return;
-    await Bun.sleep(100);
-  }
-  throw Error("local relay worker did not start");
+  relay = await startRelay({ key: secret, vars: { DHAKA_HOST_CAP: "6" } });
+  base = relay.base;
 }, 90_000);
 
 afterEach(() => {
@@ -69,11 +23,7 @@ afterEach(() => {
 });
 
 afterAll(async () => {
-  if (worker) {
-    worker.kill();
-    await worker.exited;
-  }
-  if (dir) await rm(dir, { recursive: true, force: true });
+  await relay?.stop();
 });
 
 const cookieOf = response => response.headers.get("Set-Cookie")?.split(";")[0];

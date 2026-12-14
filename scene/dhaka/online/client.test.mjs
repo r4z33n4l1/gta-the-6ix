@@ -48,7 +48,7 @@ test("the privacy notice names everything that is sent and how long it is kept",
 
 test("online deck modules resolve against the staged deck and carry no upstream branding", () => {
   const ours = join(repo, "scene/dhaka/deck"), shared = join(repo, "deck");
-  for (const file of ["dhaka-online.js", "dhaka-guest.js", "dhaka-names.js", "dhaka-online.css"]) {
+  for (const file of ["dhaka-online.js", "dhaka-online-rate.js", "dhaka-online-motion.js", "dhaka-guest.js", "dhaka-names.js", "dhaka-online.css"]) {
     const text = readFileSync(join(ours, file), "utf8");
     expect(/6ix/i.test(text), file).toBe(false);
     if (!file.endsWith(".js")) continue;
@@ -66,4 +66,8 @@ test("online deck modules resolve against the staged deck and carry no upstream 
   expect(location).toContain('import("./dhaka-online.js")');
   const city = readFileSync(join(shared, "city.js"), "utf8");
   expect(city).toMatch(/else if \(place\.online\)/);
+  // riders and map markers reach the session through two small hooks.
+  expect(city).toMatch(/online\?\.\(flight \|\| transit\.active[^;]*riding\)/);
+  expect(city).toContain("peers: online.peers()");
+  expect(readFileSync(join(shared, "navigation.js"), "utf8")).toContain("nav.peers");
 });
