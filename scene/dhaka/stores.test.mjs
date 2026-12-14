@@ -130,6 +130,20 @@ test("signs on one wall never overlap", () => {
   expect(overlaps).toBe(0);
 });
 
+test("addStores builds its meshes from the deck's three.js bundle", async () => {
+  const T = await import(stage.path("three.js"));
+  const scene = new T.Scene();
+  const group = stores.addStores(scene);
+  expect(scene.children).toContain(group);
+  const meshes = group.children;
+  expect(meshes.map((m) => m.name)).toEqual(["dhaka-stores-fascia", "dhaka-stores-roof"]);
+  for (const mesh of meshes) {
+    expect(mesh.material.name).toBe("shopfront");
+    expect(mesh.frustumCulled).toBe(false);
+    expect(mesh.geometry.index.count % 6).toBe(0);
+  }
+});
+
 test("lookups find the names around a point", () => {
   expect(stores.storeAt(0, 0)).toBe(false);
   expect(stores.useStores({})).toBe(false);
@@ -140,6 +154,33 @@ test("lookups find the names around a point", () => {
   expect(near.length).toBeGreaterThan(0);
   expect(near.length).toBeLessThanOrEqual(3);
   expect(stores.storeAt(99999, 99999)).toBe(false);
+});
+
+test("a mapped business takes over a baked fictional board on its wall", async () => {
+  const T = await import(stage.path("three.js"));
+  stores.useStores(structuredClone(data));
+  const [x, z, , yaw] = data.signs.find((r) => !r[6] && r[2] < 3);
+  const nx = Math.sin(yaw),
+    nz = Math.cos(yaw);
+  // a 6 m board 0.6 m out from the wall, 3.15 to 4.28 m up, facing the street.
+  const cx = x + nx * 0.43,
+    cz = z + nz * 0.43;
+  const rx = nz * 3,
+    rz = -nx * 3;
+  const corner = (side, y) => [cx + rx * side, y, cz + rz * side];
+  const quad = [corner(-1, 4.28), corner(-1, 3.15), corner(1, 4.28), corner(1, 4.28), corner(-1, 3.15), corner(1, 3.15)];
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute("position", new T.Float32BufferAttribute(quad.flat(), 3));
+  const scene = new T.Scene();
+  scene.add(new T.Mesh(geometry, new T.MeshStandardMaterial({ name: "shop3" })));
+  expect(stores.adoptBoards(scene)).toBe(1);
+  const p = geometry.attributes.position.array;
+  // the board folds to a point.
+  for (let i = 3; i < p.length; i += 3) expect([p[i], p[i + 1], p[i + 2]]).toEqual([p[0], p[1], p[2]]);
+  // and the nearest name moves onto its plane, at its height and width.
+  const moved = stores.storesNear(cx, cz, 2, 1);
+  expect(moved.length).toBe(1);
+  stores.useStores(data);
 });
 
 function recorder() {

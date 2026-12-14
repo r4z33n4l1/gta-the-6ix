@@ -103,18 +103,18 @@ function tier(kind, material) {
   material.emissiveMap = map;
   const slots = t.cols * t.rows;
   const geometry = new T.BufferGeometry();
-  const position = new T.BufferAttribute(new Float32Array(slots * 12), 3);
-  const normal = new T.BufferAttribute(new Float32Array(slots * 12), 3);
-  const uv = new T.BufferAttribute(new Float32Array(slots * 8), 2);
-  for (const a of [position, normal, uv]) a.setUsage(T.DynamicDrawUsage);
-  const order = new Uint16Array(slots * 6);
-  for (let q = 0; q < slots; q++) order.set([0, 2, 1, 2, 3, 1].map((v) => v + q * 4), q * 6);
+  // the deck's three.js bundle exports only what the game uses: no BufferAttribute or Sphere.
+  const position = new T.Float32BufferAttribute(new Float32Array(slots * 12), 3);
+  const normal = new T.Float32BufferAttribute(new Float32Array(slots * 12), 3);
+  const uv = new T.Float32BufferAttribute(new Float32Array(slots * 8), 2);
+  for (const a of [position, normal, uv]) a.setUsage(35048); // gl.DYNAMIC_DRAW
+  const order = [];
+  for (let q = 0; q < slots; q++) order.push(...[0, 2, 1, 2, 3, 1].map((v) => v + q * 4));
   geometry.setAttribute("position", position);
   geometry.setAttribute("normal", normal);
   geometry.setAttribute("uv", uv);
-  geometry.setIndex(new T.BufferAttribute(order, 1));
+  geometry.setIndex(order);
   geometry.setDrawRange(0, 0);
-  geometry.boundingSphere = new T.Sphere(new T.Vector3(), 1e6);
   const mesh = new T.Mesh(geometry, material);
   mesh.name = "dhaka-stores-" + kind;
   mesh.frustumCulled = false;
@@ -210,6 +210,89 @@ function fill(t, budget) {
   return painted;
 }
 
+// the district bakes original tea shops with fictional fascias (materials shop0
+// to shop7). where a real business is mapped on the same wall, its name takes
+// the board's place and the fictional board folds away. walls with no mapped
+// business keep theirs. returns the number of boards replaced.
+export function adoptBoards(scene) {
+  if (!rows || !scene) return 0;
+  scene.updateMatrixWorld?.(true);
+  const boards = [];
+  const a = new T.Vector3(),
+    b = new T.Vector3(),
+    c = new T.Vector3();
+  scene.traverse((mesh) => {
+    if (!mesh.isMesh || !/^shop[0-7]$/.test(mesh.material?.name ?? "")) return;
+    const geometry = mesh.geometry;
+    const position = geometry.attributes.position;
+    const order = geometry.index ? geometry.index.array : Array.from({ length: position.count }, (_, i) => i);
+    // a board is two triangles in one plane; gather triangles by plane and place.
+    const groups = [];
+    for (let t = 0; t + 2 < order.length; t += 3) {
+      const ids = [order[t], order[t + 1], order[t + 2]];
+      const [p, q, r] = ids.map((i, k) => [a, b, c][k].fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld).clone());
+      const nx = (q.y - p.y) * (r.z - p.z) - (q.z - p.z) * (r.y - p.y);
+      const nz = (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+      const length = Math.hypot(nx, nz);
+      if (length < 1e-6) continue;
+      const cx = (p.x + q.x + r.x) / 3,
+        cz = (p.z + q.z + r.z) / 3;
+      let group = groups.find((g) => Math.hypot(g.cx - cx, g.cz - cz) < 4 && g.nx * nx + g.nz * nz > 0.95 * length);
+      if (!group) groups.push((group = { cx, cz, nx: nx / length, nz: nz / length, ids: new Set(), points: [] }));
+      ids.forEach((i) => group.ids.add(i));
+      group.points.push(p, q, r);
+    }
+    for (const g of groups) boards.push({ ...g, mesh });
+  });
+  let adopted = 0;
+  const taken = new Set();
+  for (const board of boards) {
+    // the board spans its points along the wall; its outward side faces the street.
+    const ax = board.nz,
+      az = -board.nx;
+    const along = board.points.map((p) => p.x * ax + p.z * az);
+    const lo = Math.min(...along),
+      hi = Math.max(...along);
+    const ys = board.points.map((p) => p.y);
+    const centre = (lo + hi) / 2;
+    const plane = board.points[0].x * board.nx + board.points[0].z * board.nz;
+    let best = -1,
+      score = Infinity;
+    for (const n of around(board.cx, board.cz, 14, false)) {
+      if (taken.has(n)) continue;
+      const s = rows[n];
+      const nx = Math.sin(s[3]),
+        nz = Math.cos(s[3]);
+      // the same wall: parallel, facing the same way, within a metre of the plane.
+      const facing = nx * board.nx + nz * board.nz;
+      if (Math.abs(facing) < 0.94 || Math.abs(s[0] * board.nx + s[1] * board.nz - plane) > 1.2) continue;
+      const d = Math.abs(s[0] * ax + s[1] * az - centre) + (s[2] > 3 ? 4 : 0);
+      if (d < score) {
+        score = d;
+        best = n;
+      }
+    }
+    if (best < 0) continue;
+    taken.add(best);
+    const s = rows[best];
+    // the triangle winding gives the board's front; the sign shares its plane.
+    const front = Math.sign(Math.sin(s[3]) * board.nx + Math.cos(s[3]) * board.nz) || 1;
+    const nx = board.nx * front,
+      nz = board.nz * front;
+    const x = (centre * ax + plane * board.nx) + nx * 0.03,
+      z = (centre * az + plane * board.nz) + nz * 0.03;
+    rows[best] = [x, z, Math.min(...ys) + 0.02, Math.atan2(nx, nz), hi - lo - 0.04, Math.max(...ys) - Math.min(...ys) - 0.04, 0, s[7], s[8]];
+    // fold the fictional board to a point so nothing of its lettering shows.
+    const position = board.mesh.geometry.attributes.position;
+    const first = board.ids.values().next().value;
+    for (const i of board.ids) position.setXYZ(i, position.getX(first), position.getY(first), position.getZ(first));
+    position.needsUpdate = true;
+    adopted++;
+  }
+  if (adopted) index(rows);
+  return adopted;
+}
+
 // the hud's credit line names up to three businesses beside the road.
 function showNearby(x, z) {
   const line = typeof document !== "undefined" ? document.querySelector?.(".dhaka-nearby") : null;
@@ -266,6 +349,7 @@ export function addStores(scene) {
     .then((response) => (response.ok ? response.json() : null))
     .then((data) => {
       ready = useStores(data);
+      if (ready) adoptBoards(scene);
     })
     .catch(() => {});
   // repaint once the bundled bangla face lands, so no sign keeps a fallback glyph.
