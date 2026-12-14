@@ -787,6 +787,7 @@ function mount(world) {
       reset: () => world.querySelector("[data-testid=restart]").click(),
     });
     drawMap = navigation(map, district, region);
+    drawMap.resized = schedule;
     let resolveStreet;
     function localArrival(point) {
       resolveStreet ??= districtArrivals(district, place.regional ? [] : carriageways, place.leftHandTraffic);
