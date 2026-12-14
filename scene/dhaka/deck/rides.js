@@ -342,7 +342,8 @@ export function createRides({ view, scene, world, renderer, controls }) {
       const fx = Math.sin(p.yaw),
         fz = Math.cos(p.yaw);
       if (mode === "Front") {
-        from = [p.x + fx * (BUS_LENGTH / 2 - 1.2) - fz * 0.6, p.y + 2.4 + tilt * 2, p.z + fz * (BUS_LENGTH / 2 - 1.2) + fx * 0.6];
+        // just ahead of the windscreen at the driver's eye.
+        from = [p.x + fx * (BUS_LENGTH / 2 + 0.25), p.y + 2.3 + tilt * 2, p.z + fz * (BUS_LENGTH / 2 + 0.25)];
         at = [p.x + Math.sin(p.yaw + angle) * 40, p.y + 1.6 - tilt * 20, p.z + Math.cos(p.yaw + angle) * 40];
       } else if (mode === "Stop") {
         const k = s.stop >= 0 ? s.stop : s.next >= 0 ? s.next : ride.stop;
