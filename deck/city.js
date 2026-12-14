@@ -37,6 +37,7 @@ import { createTime } from "./time.js";
 import { cityTransit, transitData } from "./transit.js";
 import { createAudio } from "./audio.js";
 import { modelLoader, releaseDecoder } from "./models.js";
+import { qualityGovernor } from "./quality.js";
 
 async function environment(name) {
   const file = new URL("materials/" + name + "_hdri.hdr", import.meta.url);
@@ -98,7 +99,7 @@ function mount(world) {
   const sound = createAudio(el(".sound"), signal);
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
   let initialTrip, pendingArrival, online;
-  let renderer, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked;
+  let renderer, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, governor;
   let broken = "",
     lastBroken,
     wasMoving = false;
@@ -181,6 +182,7 @@ function mount(world) {
       initialTrip = null;
     }
     if (status.isConnected && pendingArrival) return;
+    governor.frame(timestamp);
 
     const dt = lastTime ? Math.min(0.05, Math.max(0, (now - lastTime) / 1000)) : 1 / 60;
     lastTime = now;
@@ -719,6 +721,15 @@ function mount(world) {
     renderer.setPixelRatio(Math.min(mobile ? 1.25 : 1.5, devicePixelRatio));
     // reading shader logs waits for each compile to finish. only ?debug reads them.
     renderer.debug.checkShaderErrors = new URLSearchParams(location.search).has("debug");
+    governor = qualityGovernor({
+      renderer,
+      lighten: () => place.lighten?.() ?? false,
+      onStep(step) {
+        world.dataset.quality = String(step);
+        renderer.shadowMap.needsUpdate = true;
+        schedule();
+      },
+    });
     view.prepend(renderer.domElement);
     const [region, asset, maps, sky, street, cars, district, activity, footways, transitAssets, pace, gt] =
       await Promise.all([

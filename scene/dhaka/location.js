@@ -4,7 +4,7 @@ import { citySigns } from "./signs.js";
 import { createFleet } from "./fleet.js";
 import { addLandmarks } from "./landmarks.js";
 import { drawNumberPlate } from "./number-plate.js";
-import { MAX, densityControl, trafficTarget } from "./density.js";
+import { MAX, density, densityControl, trafficTarget } from "./density.js";
 import { street } from "./street.js";
 import { createCrowd } from "./crowd.js";
 
@@ -61,6 +61,9 @@ export const place = {
   },
   // street density: low, normal or dhaka, in the pause menu.
   pauseSettings: densityControl,
+  // when frames run long, the governor in quality.js thins the streets a level
+  // for this session (dhaka to normal to low) without touching the setting.
+  lighten: () => density.lighten(),
   drawNumberPlate,
   // opt-in online play with a guest name. nothing connects until the player joins,
   // and a build without the relay (the local 127.0.0.1 server) says so and stays solo.

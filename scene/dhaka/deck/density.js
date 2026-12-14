@@ -33,17 +33,34 @@ function stored() {
 }
 
 let current = stored() ?? defaultLevel();
+// a lighter level the frame-rate governor may impose for this session. it is
+// never saved, and the player's next choice in the pause menu clears it.
+let ceiling = null;
+const effective = () => (ceiling && ORDER.indexOf(ceiling) < ORDER.indexOf(current) ? ceiling : current);
 const listeners = new Set();
 
 export const density = {
   get level() {
     return current;
   },
+  // the level the streets are drawn at now: the setting, or the governor's ceiling.
+  get effective() {
+    return effective();
+  },
   get budget() {
-    return LEVELS[current];
+    return LEVELS[effective()];
+  },
+  // one level lighter than the streets are now; false when already the lightest.
+  lighten() {
+    const index = ORDER.indexOf(effective());
+    if (index <= 0) return false;
+    ceiling = ORDER[index - 1];
+    return true;
   },
   set(level) {
-    if (!ORDER.includes(level) || level === current) return;
+    if (!ORDER.includes(level)) return;
+    ceiling = null;
+    if (level === current) return;
     current = level;
     try {
       globalThis.localStorage?.setItem(KEY, level);
@@ -60,7 +77,7 @@ export const density = {
 const PEAK = 1.6;
 // the street target for traffic-flow.js. demand is the hour's traffic
 // activity. late night thins to about a quarter of the rush, never empty.
-export function trafficTarget(capacity, demand, level = current) {
+export function trafficTarget(capacity, demand, level = effective()) {
   const share = LEVELS[level].vehicles / MAX.vehicles;
   const hour = Math.max(0.26, Math.min(1, (Number.isFinite(demand) ? demand : 1) / PEAK));
   return Math.round(Math.min(capacity, MAX.vehicles) * share * hour);
