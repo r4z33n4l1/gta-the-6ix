@@ -57,7 +57,10 @@ test("poses outside the atlas, odd cars and private fields are dropped", () => {
   expect(cleanPose(pose(0, 0, { track: true }))).toBeUndefined();
   expect(cleanPose(pose(0, 0, { paint: "#123456" }))).toBeUndefined();
   expect(cleanPose(pose(0, 0, { carX: 5 }))).toBeUndefined();
-  expect(cleanPose(pose(0, 0, { walking: true, carX: 1000 }))).toBeUndefined();
+  // a walker may be far from the parked car, after a hired ride for example.
+  // the motion check keeps that car from sliding (plausibility.js).
+  expect(cleanPose(pose(0, 0, { walking: true, carX: 3000 }))?.carX).toBe(3000);
+  expect(cleanPose(pose(0, 0, { walking: true, carX: atlas.x1 + 5 }))).toBeUndefined();
   expect(cleanPose(pose(0, 0, { speed: Infinity }))).toBeUndefined();
   expect(cleanPose(pose(0, 0, { roadY: 45 }))).toEqual(pose(0, 0, { roadY: 45 }));
   expect(cleanPose(null)).toBeUndefined();

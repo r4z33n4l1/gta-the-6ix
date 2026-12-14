@@ -145,7 +145,7 @@ How to read it:
 | Within 270 m | 250 ms |
 | Parked or unchanged | Nothing. Poses are rounded (cm, mrad, 10 rpm), so a parked car repeats the same bytes and is not resent. |
 | Paused, flying, hidden tab | One `away`. After 15 s hidden the socket closes, and it reconnects when the tab returns. |
-| Riding a boat, the MRT or a bus | A coarse position (0.1 m) once a second |
+| Riding a boat, the MRT, a bus or a hired CNG or rickshaw | A coarse position (0.1 m) once a second |
 
 The relay was already the right shape on the server side: it ticks every 80 ms and sends the nearest 8 every frame, ranks 8–16 or peers past 85 m every 145 ms, and peers past 165 m every 240 ms. The new rule is that a room friend beyond 270 m gets an update once a second, which is enough for a map marker. Outgoing frames are free, so the tuning targets incoming messages.
 
@@ -177,10 +177,12 @@ When the requests run out, Cloudflare refuses Durable Object calls until 00:00 U
 
 | Rule | Value |
 |---|---|
-| Vehicle kinds | `sedan`, `trail`, `cng`, `rickshaw`. Riders are `boat`, `metro` or `bus`, carrying only a position. Anything else is refused. |
-| Top speeds (m/s) | Sedan 95, Highland 90, CNG 32, rickshaw 14, on foot 14, boat 25, metro 45, bus 30. A higher reported speed is clamped. |
-| Movement | Each pose is checked against the last accepted one, using the server's clock. It must lie within the faster kind's top speed × elapsed time × 1.25 + 25 m, for both the body and the car. A walker's parked car may not slide away. |
-| Teleports | Refused unless the client first sends `{ type: "travel", reason }`, where reason is one of restart, fly, metro, boat, bus, garage, race or resume. An `away` also counts. Each notice excuses one jump within 20 s, and notices are rationed to 8 a minute. |
+| Vehicle kinds | `sedan`, `trail`, `cng`, `rickshaw`. Riders are `boat` (the water taxi), `metro`, `bus`, or a passenger in a hired `cng` or `rickshaw`, carrying only a position. Anything else is refused. |
+| Top speeds (m/s) | Sedan 95, Highland 90, CNG 32, rickshaw 14, on foot 14, boat 25, metro 45, bus 30. A passenger in a hired CNG 55 and rickshaw 24, which covers the ride's ×4 fast-forward. A higher reported speed is clamped. |
+| Movement | Each pose is checked against the last accepted one, using the server's clock. It must lie within the faster kind's top speed × elapsed time × 1.25 + 25 m, for both the body and the car. A walker's parked car may not slide away, however far the walker goes. A pose held up by the network is also measured from the two references before the last, with their own times. Every pose must also fit an anchor 2–4 s old, so the 25 m slack cannot add up across a burst of poses. |
+| Rides | Boarding checks only the body: the car stays where it was parked. Getting off finds the car either where it was parked or brought along to the stop (the MRT, bus and water taxi bring it). No notice is needed for either, though the client sends one. |
+| Teleports | Refused unless the client first sends `{ type: "travel", reason }`, where reason is one of restart, fly, metro, boat, bus, cng, rickshaw, garage, race or resume. An `away` also counts. Each notice excuses one jump within 20 s, and notices are rationed to 8 a minute. A notice past the ration is ignored, not struck. Only the jump after it is refused. An unknown reason is struck. |
+| Client notices | `Publisher` in `deck/dhaka-online-rate.js` sends a notice before the first pose after a welcome, boarding or leaving a ride, an away longer than 15 s (a flight, a long pause), or any frame-to-frame jump (restart, garage, race reset). `journeys.test.mjs` replays every journey (rides, ×4 fast-forward, flights, `?start=` reloads, hidden tabs, renewals, network stalls and latency spikes) against the relay's own `judge`. All of them end connected with zero strikes. |
 | Atlas | Every position must lie inside the regional atlas. |
 | Violations | The pose is dropped (the car stays where it was) and the seat gets a strike, at most one a second. 8 strikes in a minute close the seat with `4004`, and the game shows "Disconnected for impossible driving". The check's state outlives a reconnect for 2 minutes, so hanging up cannot reset it. |
 | Rate limits | Unchanged: 768-byte messages, a burst of 24 then 20/s (1008), 10 joins a minute per guest, `GUEST_ISSUES` per address and `GUEST_RENAMES`/`GUEST_JOINS` per guest. |

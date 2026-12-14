@@ -96,5 +96,24 @@ test("strikes count once a second and end the seat at the limit", () => {
 test("the guard's reference stays small enough for a socket attachment", () => {
   const g = freshGuard();
   checkMove(g, { ...pose(1, 2), heading: 1, rpm: 3000, paint: "#158577", extra: "x".repeat(500) }, 0);
-  expect(JSON.stringify(g).length).toBeLessThan(200);
+  expect(JSON.stringify(g).length).toBeLessThan(400);
+  // the worst case: a full trail and anchors after a ride, every notice and
+  // strike in use, beside a driver's full quantized pose. a durable object
+  // socket attachment holds at most 2,048 bytes.
+  const full = freshGuard();
+  const at = (x, z) => ({ x: -12345.67 + x, z: 10234.56 + z, carX: -12001.23, carZ: 10000.01, walking: true, speed: 1.4, vehicle: "rickshaw" });
+  for (let i = 0; i < 6; i++) checkMove(full, at(i, i), i * 900);
+  checkMove(full, { travel: "rickshaw", x: -12339.67, z: 10240.56, heading: 0, carX: -12339.67, carZ: 10240.56, speed: 0 }, 6000);
+  for (let i = 0; i < travelsPerMinute; i++) noteTravel(full, "restart", 1_700_000_000_000 + i);
+  for (let i = 0; i < strikeLimit - 1; i++) strike(full, 1_700_000_000_000 + i * 1000);
+  const driver = {
+    account: "0123abcd-0000-4000-8000-000000000000", name: "Gulshan Ghost Rider 99", id: "a1b2c3d4", color: "#158577",
+    room: "dhaka:room:ABCD-EFGH-JKMN",
+    pose: { x: -12345.67, z: 10234.56, heading: 1.234, carX: -12001.23, carZ: 10000.01, carHeading: 1.234, walking: true,
+      speed: 1.4, steering: 0.123, slip: 0.12, impact: 0.12, rpm: 2410, gear: 3, throttle: 0.45, brake: 0.1, roadY: 12.34,
+      roadPitch: 0.123, vehicle: "rickshaw", track: false, paint: "#158577" },
+    timestamp: 1_700_000_000_000, idle: 1_700_000_000_000, refresh: 1_700_000_000_000, credits: 23.5,
+    updated: 1_700_000_000_000, limit: 31, frames: true, guard: full,
+  };
+  expect(JSON.stringify(driver).length).toBeLessThan(1800);
 });

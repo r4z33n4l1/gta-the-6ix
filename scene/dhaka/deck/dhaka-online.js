@@ -16,7 +16,7 @@ import {
   backoff, checkRoom, createRoom, forgetPass, linkedRoom, onlineSupported, privacyNotice, relayStatus, remembered,
   requestPass, roomCode, roomLink, soloReasons, unavailable,
 } from "./dhaka-guest.js";
-import { jumped, keepalive, keepaliveMs, sendInterval, wirePose } from "./dhaka-online-rate.js";
+import { keepalive, keepaliveMs, Publisher, sendInterval } from "./dhaka-online-rate.js";
 import { Arrivals, Motion } from "./dhaka-online-motion.js";
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
@@ -605,9 +605,6 @@ function distantCars(scene, cars, ground) {
   };
 }
 
-
-const round1 = v => Math.round(v * 10) / 10;
-
 // one online session: a relay socket plus the peers it draws. returns the
 // per-frame function the city calls with the local pose (null while hidden)
 // and what the player rides, if anything.
@@ -617,8 +614,9 @@ function session({ scene, camera, renderer, cars, gt, view, signal, schedule, su
   const point = new T.Vector3();
   const ground = surfaceHeight(scene);
   const arrivals = new Arrivals();
-  let people, distant, me, sent, lastSent = -Infinity, previous = 0;
-  let nearest = Infinity, company = 0, lastFrame = null, lastFrameAt = 0, jump = false, rode = null;
+  const publisher = new Publisher();
+  let people, distant, me, previous = 0;
+  let nearest = Infinity, company = 0;
 
   function release(peer) {
     if (!peer.vehicle) return;
@@ -673,7 +671,7 @@ function session({ scene, camera, renderer, cars, gt, view, signal, schedule, su
         // a renewal keeps the seat, so peers stay on screen without a blink.
         if (me !== m.me) for (const peer of peers.values()) remove(peer);
         me = m.me;
-        sent = undefined;
+        publisher.welcome();
         if (m.nearby === true) relay.send({ type: "view", limit: viewLimit });
         suggestPaint?.(m.players.find(player => player.id === me)?.color);
       }
@@ -710,45 +708,15 @@ function session({ scene, camera, renderer, cars, gt, view, signal, schedule, su
   display.room(room);
   const relay = connect(signal, packet, status, room);
 
+  // what to tell the relay this frame, including a travel notice before any
+  // jump: boarding or leaving a ride, a restart, the garage or a long away.
+  const post = packet => relay.send(packet);
   function publish(local, now, riding) {
     if (!me) return;
-    if (!local) {
-      const at = riding?.at;
-      if (travels[riding?.kind] && at && Number.isFinite(at.x) && Number.isFinite(at.z)) {
-        // a rider: a coarse position on the boat, train or bus, once a second.
-        rode = riding.kind;
-        if (now - lastSent < 1000) return;
-        const pose = { travel: riding.kind, x: round1(at.x), z: round1(at.z), heading: 0 };
-        const key = JSON.stringify(pose);
-        if (key !== sent && relay.send({ type: "pose", pose })) {
-          sent = key;
-          lastSent = now;
-        }
-        return;
-      }
-      // paused, flying or in a replay: withdraw the street position.
-      if (sent !== null && relay.send({ type: "away" })) sent = null;
-      return;
-    }
-    // a restart, the garage or the end of a ride moves the car further than it
-    // could drive. tell the relay first, so it excuses the jump.
-    if (lastFrame && jumped(lastFrame, local, (now - lastFrameAt) / 1000)) jump = true;
-    lastFrame = { x: local.x, z: local.z, carX: local.carX, carZ: local.carZ };
-    lastFrameAt = now;
-    if (now - lastSent < sendInterval({ peers: company, nearest, speed: local.speed }) && !jump) return;
     // share the visible car only. credits, unlocks and other saved paints stay local.
-    const pose = wirePose({ ...local, vehicle: models.has(local.vehicle) ? local.vehicle : "sedan" });
-    const key = JSON.stringify(pose);
-    if (key === sent) return;
-    if (jump || rode) {
-      relay.send({ type: "travel", reason: rode ?? "restart" });
-      jump = false;
-      rode = null;
-    }
-    if (relay.send({ type: "pose", pose })) {
-      sent = key;
-      lastSent = now;
-    }
+    const street = local && { ...local, vehicle: models.has(local.vehicle) ? local.vehicle : "sedan" };
+    const interval = street ? sendInterval({ peers: company, nearest, speed: street.speed }) : 1000;
+    publisher.frame(street, now, riding, interval, post);
   }
 
   function frame(local, now, riding) {
