@@ -40,7 +40,7 @@ test("the worker's answers map to the picker's messages", async () => {
 test("the privacy notice names everything that is sent and how long it is kept", () => {
   const text = privacyNotice.en.join(" ");
   for (const phrase of ["guest name", "random ID", "cookie", "car", "paint", "live position", "paused", "transit",
-    "flying", "in memory only", "no analytics", "email", "IP address", "Forget me"]) {
+    "flying", "in memory only", "anonymous health report", "never who", "email", "IP address", "Forget me"]) {
     expect(text).toContain(phrase);
   }
   expect(privacyNotice.bn).toContain("মেমোরিতে");

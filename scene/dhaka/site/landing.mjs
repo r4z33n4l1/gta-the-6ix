@@ -2,6 +2,7 @@
 // its <!-- hosted:name --> regions swapped for public copy: a real /play/ link,
 // the trailer, a controls summary and the full credits. It stays self-contained:
 // inline CSS, no scripts, and only same-origin media and fonts.
+import { telemetryNotice } from "../deck/telemetry.js";
 
 export const HOSTED_CSP = [
   "default-src 'none'",
@@ -111,7 +112,7 @@ export function hostedLanding(local, { trailer = true } = {}) {
     <div class="wrap">
       <p class="kicker">How to play</p>
       <h2 id="controls-title">Controls<span class="bn" lang="bn">নিয়ন্ত্রণ</span></h2>
-      <p class="intro">The game runs entirely in your browser. It needs WebGL and loads about 150 MB on first start, so a desktop on a good connection works best. Phones get touch controls. There are no accounts, no multiplayer and no analytics, and settings stay in your browser.</p>
+      <p class="intro">The game runs entirely in your browser. It needs WebGL and loads about 150 MB on first start, so a desktop on a good connection works best. Phones get touch controls. There are no accounts, settings stay in your browser, and the only analytics are an anonymous health report you can turn off (see Privacy below).</p>
       <ul class="controls">
         ${keys}
       </ul>
@@ -131,8 +132,9 @@ export function hostedLanding(local, { trailer = true } = {}) {
       <p>Bangla text uses Noto Sans Bengali under the SIL Open Font License 1.1. Cars and textures are CC0 (Mint, Poly Haven). Illustrations on this page are original. The trailer is recorded from the game. No third-party music.</p>
     </div>
     <div>
-      <h4>Privacy</h4>
-      <p>No sign-in, cookies, analytics or tracking. The game saves settings in your browser only.</p>
+      <h4 id="privacy">Privacy<span lang="bn"> · গোপনীয়তা</span></h4>
+      <p>No sign-in, ads or tracking. The game saves settings in your browser only. ${escape(telemetryNotice.en)}</p>
+      <p lang="bn">${escape(telemetryNotice.bn)}</p>
     </div>
   </div>
   <p class="fine">Unofficial fan project. Not affiliated with, endorsed by or connected to Rockstar Games, Take-Two Interactive, any game publisher, the City of Dhaka, its transport authorities or the brands and places shown. Place names are used for reference only.</p>`);

@@ -194,6 +194,8 @@ function mount(world) {
     },
   });
   const conditions = cityConditions(view, { schedule, signal });
+  // a city may report anonymous session health (dhaka's telemetry.js).
+  const health = place.telemetry?.({ view, signal, phone: mobile, quality: () => governor?.step ?? 0, paused: () => pausedAt !== null });
   for (const file of ["conditions", "events", "controllers", "garage", "flight-speed", "map-explorer", "pause", "radio"]) {
     const css = document.createElement("link");
     css.rel = "stylesheet";
@@ -222,6 +224,7 @@ function mount(world) {
     }
     if (status.isConnected && pendingArrival) return;
     governor.frame(timestamp);
+    health?.frame(timestamp);
 
     const dt = lastTime ? Math.min(0.05, Math.max(0, (now - lastTime) / 1000)) : 1 / 60;
     lastTime = now;

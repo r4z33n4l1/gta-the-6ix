@@ -3,6 +3,11 @@
 // what trailer.mjs records against.
 //
 //   bun scene/dhaka/site/preview.mjs        -> http://127.0.0.1:8817/
+//
+// The beacon (/api/t) has no Analytics Engine here. DHAKA_TELEMETRY_LOG=1 adds a
+// stand-in binding that prints each data point the Worker would write as a
+// `telemetry {...}` line. The game sends nothing on loopback, so reach the preview
+// under another name to see one (check.mjs-style runs map a test host to 127.0.0.1).
 import { extname, join, normalize } from "node:path";
 import { createWorker } from "./serve.js";
 
@@ -46,11 +51,17 @@ export function directoryAssets(root) {
   };
 }
 
+/** A stand-in for the Analytics Engine binding that prints what it is given. */
+export function loggingDataset(log = (line) => console.log(line)) {
+  return { writeDataPoint: (point) => log("telemetry " + JSON.stringify(point)) };
+}
+
 export async function startPreview({ port = PORT, build = join(here, ".build") } = {}) {
   const media = await Bun.file(join(build, "media.json")).json().catch(() => {
     throw Error("stage the site first: bun scene/dhaka/site/stage.mjs");
   });
   const env = { ASSETS: directoryAssets(join(build, "assets")) };
+  if (process.env.DHAKA_TELEMETRY_LOG) env.TELEMETRY = loggingDataset();
   const worker = createWorker(media);
   return Bun.serve({
     hostname: "127.0.0.1",

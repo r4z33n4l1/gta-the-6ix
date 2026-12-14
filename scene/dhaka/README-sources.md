@@ -8,6 +8,12 @@ Footprints that OpenStreetMap has not mapped come from [Google Open Buildings v3
 
 Streets, lakes, buildings, green spaces, trees, walking paths, plazas and place names come from the [Geofabrik Bangladesh extract](https://download.geofabrik.de/asia/bangladesh.html). The snapshot `bangladesh-261212.osm.pbf`, dated 12 December 2026, is 356,343,120 bytes with SHA-256 `eae9e896d991cffe0bb062b060e943e8459d07c8673c5bb2f5daa9a1bec797d9`.
 
+## Privacy · গোপনীয়তা
+
+The game on the website sends a small anonymous health report when you start and once a minute while you play: a random session number that lives only in this tab, the game version, phone or desktop, a frame-rate range, the graphics quality step, solo or online with the number of players online, and up to three error messages. It never sends your IP address, cookies, browser details, position, name, guest ID or room code. Reports are kept for three months, then deleted. To turn it off, add `?telemetry=0` to the address, or turn on Do Not Track or Global Privacy Control in your browser. Nothing is sent when the game runs on your own computer.
+
+ওয়েবসাইটের গেমটি শুরুতে এবং খেলার সময় প্রতি মিনিটে একটি ছোট বেনামি অবস্থা-রিপোর্ট পাঠায়: শুধু এই ট্যাবে থাকা একটি এলোমেলো সেশন নম্বর, গেমের সংস্করণ, ফোন না ডেস্কটপ, ফ্রেম-রেটের একটি সীমা, গ্রাফিক্স মানের ধাপ, একা না অনলাইনে (অনলাইনে কতজন খেলোয়াড়), এবং সর্বোচ্চ তিনটি ত্রুটির বার্তা। আপনার আইপি ঠিকানা, কুকি, ব্রাউজারের তথ্য, অবস্থান, নাম, গেস্ট আইডি বা রুম কোড কখনো পাঠানো হয় না। রিপোর্ট তিন মাস রাখা হয়, তারপর মুছে যায়। বন্ধ করতে ঠিকানার শেষে `?telemetry=0` যোগ করুন, অথবা ব্রাউজারে Do Not Track বা Global Privacy Control চালু করুন। নিজের কম্পিউটারে চালালে কিছুই পাঠানো হয় না।
+
 ## Rebuild
 
 Download the snapshot into a writable cache directory, then run this command at the repository root.

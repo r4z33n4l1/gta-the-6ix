@@ -17,6 +17,7 @@ import {
   requestPass, roomCode, roomLink, soloReasons, unavailable,
 } from "./dhaka-guest.js";
 import { keepalive, keepaliveMs, Publisher, sendInterval } from "./dhaka-online-rate.js";
+import { telemetryNotice } from "./telemetry.js";
 import { Arrivals, Motion } from "./dhaka-online-motion.js";
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
@@ -66,6 +67,8 @@ function dock(view, signal, actions) {
   const toggle = open => {
     sheet.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
+    // an open sheet rises above the ride app card it drops over (gameplay.css).
+    root.toggleAttribute("data-open", open);
   };
   button.onclick = () => (online ? toggle(sheet.hidden) : actions.join());
   for (const [selector, action] of [[".dhaka-online-friends", "friends"], [".dhaka-online-rename", "rename"], [".dhaka-online-leave", "leave"]]) {
@@ -97,6 +100,8 @@ function dock(view, signal, actions) {
   function population(value = total) {
     total = value;
     const count = Math.max(total, rows.size);
+    // the count alone, for the anonymous session health event (telemetry.js).
+    root.dataset.players = String(count);
     const html = room ? bi("Friends' room", "বন্ধুদের রুম")
       : total ? bi("Dhaka · " + count + " online", "ঢাকা · " + bnDigits(count) + " অনলাইনে") : bi("Dhaka", "ঢাকা");
     if (heading.innerHTML !== html) heading.innerHTML = html;
@@ -197,6 +202,8 @@ function picker(signal) {
         <summary>${bi("What is shared?", "কী শেয়ার হয়?")}</summary>
         ${privacyNotice.en.map(p => `<p>${escape(p)}</p>`).join("")}
         <p lang="bn" class="dhaka-online-bn">${escape(privacyNotice.bn)}</p>
+        <p>${escape(telemetryNotice.en)}</p>
+        <p lang="bn" class="dhaka-online-bn">${escape(telemetryNotice.bn)}</p>
         <button type="button" class="dhaka-online-forget">${bi("Forget me", "আমাকে মুছুন")}</button>
       </details>
       <div class="dhaka-online-actions">

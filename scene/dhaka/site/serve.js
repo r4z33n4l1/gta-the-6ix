@@ -1,7 +1,9 @@
 // The Worker only answers the paths wrangler.jsonc routes to it: chunked media
 // (the trailer videos) reassembled from /_parts/ with byte ranges, which Safari
-// needs for video, and online play. Everything else is a static asset.
+// needs for video, the anonymous session-health beacon (/api/t, telemetry.js)
+// and online play. Everything else is a static asset.
 import { serveMedia } from "../../../hosting/media.js";
+import { TELEMETRY_PATH, handleTelemetry } from "./telemetry.js";
 
 // an hour in the browser, then a cheap etag revalidation: each Worker call counts
 // against the free plan's daily requests, so repeat visits should not re-download.
@@ -15,6 +17,7 @@ export function createWorker(media) {
   return {
     async fetch(request, env) {
       const { pathname } = new URL(request.url);
+      if (pathname === TELEMETRY_PATH) return handleTelemetry(request, env);
       if (Object.hasOwn(media, pathname)) {
         // per connection address, so one client cannot spend the daily Worker
         // allowance on the big files. the binding is optional for local previews.

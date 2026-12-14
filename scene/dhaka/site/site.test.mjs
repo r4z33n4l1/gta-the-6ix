@@ -69,7 +69,7 @@ describe("hosted landing page", () => {
 
 describe("worker config", () => {
   const text = Bun.file(join(here, "wrangler.jsonc")).text();
-  test("is a public workers.dev site with no routes, storage or telemetry; only the online relay binds", async () => {
+  test("is a public workers.dev site with no routes or storage; only the online relay and the telemetry dataset bind", async () => {
     const config = JSON.parse((await text).replace(/^\s*\/\/.*$/gm, ""));
     expect(config.name).toBe("gta-the-dhaka");
     expect(config.workers_dev).toBe(true);
@@ -80,13 +80,17 @@ describe("worker config", () => {
     // online play: two relay Durable Objects (memory only) and edge rate limits, nothing else.
     expect(config.durable_objects.bindings.map((b) => b.name).sort()).toEqual(["DHAKA_DISTRICTS", "DHAKA_DRIVES"]);
     expect(config.migrations).toEqual([{ tag: "dhaka-online-v1", new_sqlite_classes: ["DhakaDriveRooms", "DhakaDriveDistrict"] }]);
-    expect(config.ratelimits.map((r) => r.name).sort()).toEqual(["GUEST_ISSUES", "GUEST_JOINS", "GUEST_RENAMES", "MEDIA_REQUESTS"]);
+    expect(config.ratelimits.map((r) => r.name).sort()).toEqual(["GUEST_ISSUES", "GUEST_JOINS", "GUEST_RENAMES", "MEDIA_REQUESTS", "TELEMETRY_EVENTS"]);
+    expect(config.ratelimits.find((r) => r.name === "TELEMETRY_EVENTS").simple).toEqual({ limit: 4, period: 60 });
+    expect(new Set(config.ratelimits.map((r) => r.namespace_id)).size).toBe(config.ratelimits.length);
+    // anonymous session health: one Workers Analytics Engine dataset, nothing else.
+    expect(config.analytics_engine_datasets).toEqual([{ binding: "TELEMETRY", dataset: "dhaka_telemetry" }]);
     expect(config.assets.directory).toBe("./.build/assets");
     expect(config.assets.run_worker_first).toEqual(["/media/*", "/api/*", "/drive"]);
   });
 
   test("routes only the chunked trailer and online play to the Worker", () => {
-    for (const path of ["/media/trailer.mp4", "/api/guest", "/drive"]) expect(routed(path)).toBe(true);
+    for (const path of ["/media/trailer.mp4", "/api/guest", "/api/t", "/drive"]) expect(routed(path)).toBe(true);
     // the district model and the trailer's parts are free static assets.
     for (const path of ["/", "/play/", "/app.wasm", "/deck/bremner.glb", "/_parts/a.bin", "/deck/city.js"]) expect(routed(path)).toBe(false);
   });

@@ -11,6 +11,11 @@
   color: var(--dhaka-cream, #f7eed8);
   font-family: var(--dhaka-font, system-ui, sans-serif);
 }
+/* the open sheet drops over the wallet and the ride app card (gameplay.css,
+   z-index 3), so it rises above them until it closes; a tap outside closes it. */
+.road-view .dhaka-online[data-open] {
+  z-index: 5;
+}
 .road-view .dhaka-online-toggle {
   display: flex;
   align-items: center;

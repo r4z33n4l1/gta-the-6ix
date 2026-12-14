@@ -1,5 +1,6 @@
 import * as courses from "./courses.js";
 import { setupHud } from "./hud.js";
+import { mountTelemetry } from "./telemetry.js";
 import { citySigns } from "./signs.js";
 import { createFleet } from "./fleet.js";
 import { addLandmarks, roadDeckAt, sites } from "./landmarks.js";
@@ -119,6 +120,9 @@ export const place = {
   online(context) {
     import("./dhaka-online.js").then(module => module.mountOnline(context), () => {});
   },
+  // anonymous session health on the hosted site only (see telemetry.js for what
+  // is sent and the opt-outs). loopback and opted-out pages send nothing.
+  telemetry: mountTelemetry,
   banner(ctx, width, height) {
     ctx.fillStyle = "#005848";
     ctx.fillRect(0, 0, width, height);

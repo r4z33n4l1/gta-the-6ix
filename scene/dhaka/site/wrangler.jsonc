@@ -32,6 +32,11 @@
     { "name": "GUEST_RENAMES", "namespace_id": "71002", "simple": { "limit": 10, "period": 60 } },
     { "name": "GUEST_JOINS", "namespace_id": "71003", "simple": { "limit": 20, "period": 60 } },
     // chunked media (trailer ranges) per connection address.
-    { "name": "MEDIA_REQUESTS", "namespace_id": "71004", "simple": { "limit": 120, "period": 60 } }
-  ]
+    { "name": "MEDIA_REQUESTS", "namespace_id": "71004", "simple": { "limit": 120, "period": 60 } },
+    // the session-health beacon (/api/t) per connection address: a tab sends one a minute.
+    { "name": "TELEMETRY_EVENTS", "namespace_id": "71005", "simple": { "limit": 4, "period": 60 } }
+  ],
+  // anonymous session health (telemetry.js): one data point per event, no address
+  // or headers. Workers Analytics Engine keeps data points for three months.
+  "analytics_engine_datasets": [{ "binding": "TELEMETRY", "dataset": "dhaka_telemetry" }]
 }

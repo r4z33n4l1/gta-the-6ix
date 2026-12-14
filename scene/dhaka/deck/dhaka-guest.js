@@ -38,14 +38,16 @@ export const onlineSupported = () => typeof location !== "undefined" && /^https?
 
 export const privacyNotice = {
   en: [
-    "Online play is optional. Solo driving never connects to a server.",
+    "Online play is optional. Solo driving never connects to the relay; the website only sends the anonymous " +
+      "health report described below.",
     "While you are online we send the guest name you choose, a random ID kept in a cookie on this browser, " +
       "your car, its paint and your live position. Your position is hidden while you are paused, flying or in " +
       "another tab. On transit (a water taxi, the MRT or a bus) others see you on board, not your car.",
     "“Drive with friends” makes a room code that lasts 24 hours. Anyone with the code sees you anywhere in the " +
       "city; the code is signed, not stored.",
     "Nearby drivers see your name, car and position. The server keeps this in memory only while you are " +
-      "connected. Nothing is saved to a database, and there are no analytics, ads or trackers.",
+      "connected. Nothing is saved to a database, and there are no ads or trackers. Online play adds no analytics " +
+      "of its own: the anonymous health report counts only how many players are online, never who.",
     "We never ask for an email address or an account. Cloudflare briefly uses your connection's IP address " +
       "to limit abuse; we do not store it. “Forget me” deletes the cookie and the remembered name.",
   ],
