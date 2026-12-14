@@ -99,7 +99,8 @@
   font-size: 12px;
 }
 .road-view .dhaka-app button.go {
-  background: var(--dhaka-marigold, #f4a923);
+  /* the shared hud styles paint every button; keep this one marigold. */
+  background: var(--dhaka-marigold, #f4a923) !important;
   color: #1c1304 !important;
   font-weight: 650;
 }
