@@ -1583,13 +1583,14 @@ def waterfront():
         for p in (line[0], line[-1]):
             tube("wood", point(p, -1.25), point(p, 0.18), 0.15, 6)
 
-    surface("grass", city.parks.difference(city.asphalt), 0.009, 6)
+    # parks mapped over open water (gulshan lake park) must not grass over the lake.
+    surface("grass", city.parks.difference(city.asphalt).difference(city.lake), 0.009, 6)
     paths = union_all(
         [LineString(p).buffer(1.22, quad_segs=2) for p in city.data["paths"]]
     )
     surface(
         "path",
-        paths.intersection(city.parks).difference(city.asphalt).simplify(0.18),
+        paths.intersection(city.parks).difference(city.asphalt).difference(city.lake).simplify(0.18),
         0.025,
         3,
     )
