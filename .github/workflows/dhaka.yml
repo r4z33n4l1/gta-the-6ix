@@ -1,14 +1,27 @@
 # Dhaka Drive checks for each pull request, each push to a dhaka/** branch and
 # manual runs. Pushes let parallel work borrow GitHub's runners instead of the
-# developer's machine: `gh run download` fetches the web build afterwards. The job only wraps the local
-# runner, so the same sequence runs on a Mac with:
+# developer's machine: `gh run download` fetches the web build afterwards. The
+# jobs only wrap the local runner, so the same sequence runs on a Mac with:
 #
 #   EXACT=/path/to/expo-exact bun scene/dhaka/ci.mjs
 #
-# It builds with ./play-city dhaka --rebuild --build-only against the pinned
-# Exact revision, runs the Rust, Contract and web checks, serves the build on
-# 127.0.0.1:8815 and drives it headless with fixed-camera screenshots that fail
-# on blank pixels. It never deploys, pushes or uses secrets.
+# Here it is split into parallel Linux jobs, each running a slice of ci.mjs
+# with --steps:
+#
+#   geometry  the blender meshes, cached by the hash of their inputs
+#   build     ./play-city dhaka --build-only and the Contract web tests (needs geometry)
+#   rust      staging, the hostless Rust tests and the Contract build (needs geometry)
+#   unit      the bun unit tests
+#   browser   the detector, arrival pins and headless screenshots of build's web-dist
+#   artifact  merges every job's logs and the web build into dhaka-<ref>-<attempt>
+#
+# Jobs hand their logs and the web build on through per-run cache entries, not
+# artifacts, so a run still uploads exactly one artifact with the old layout.
+#
+# The Exact checkout, toolchains, cargo registry, target directories and staged
+# geometry are cached with actions/cache. Caches belong to the branch that saved
+# them (and the default branch), so the first run on each branch is cold. It
+# never deploys, pushes or uses secrets.
 name: dhaka
 
 on:
@@ -27,60 +40,292 @@ concurrency:
 env:
   EXACT_PIN: e1d19108811792027266e7184f8c1d5321cf5aea
   EXACT_FEEDBACK: "0"
+  # bump to drop every cache below.
+  CACHE_VERSION: v1
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: never
 
 jobs:
-  dhaka:
-    # apple silicon with metal, matching the local headless browser flags.
-    runs-on: macos-15
-    timeout-minutes: 150
+  geometry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      key: ${{ steps.key.outputs.key }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
 
-      - uses: oven-sh/setup-bun@v2
+      # everything scene/editions/stage.mjs geometry and the two uv scripts read.
+      - name: Geometry key
+        id: key
+        run: |
+          echo "key=dhaka-geometry-${{ runner.os }}-${{ env.CACHE_VERSION }}-${{ hashFiles('scene/*.py', 'scene/nyc/*.py', 'scene/editions/layout.py', 'scene/editions/stage.mjs', 'scene/dhaka/dhaka.json', 'scene/dhaka/landmarks.py') }}" >> "$GITHUB_OUTPUT"
+
+      - name: Staged geometry
+        id: cache
+        uses: actions/cache@v4
         with:
-          # the version exact pins in its package.json at EXACT_PIN.
+          key: ${{ steps.key.outputs.key }}
+          path: |
+            target/cache/build/dhaka-drive/deck
+            target/cache/build/dhaka-drive/scene
+
+      - uses: oven-sh/setup-bun@v2
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
           bun-version: 1.4.2
 
       - uses: astral-sh/setup-uv@v6
-
-      - name: Exact at the pinned revision
-        run: |
-          git clone --filter=blob:none https://github.com/expo/exact.git "$RUNNER_TEMP/expo-exact"
-          git -C "$RUNNER_TEMP/expo-exact" checkout --detach "$EXACT_PIN"
-          test "$(git -C "$RUNNER_TEMP/expo-exact" rev-parse HEAD)" = "$EXACT_PIN"
-          echo "EXACT=$RUNNER_TEMP/expo-exact" >> "$GITHUB_ENV"
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
-
-      - name: Exact setup
-        run: |
-          cd "$EXACT"
-          bun scripts/exact.mjs setup --platform web
-          bun scripts/exact.mjs setup --check --platform web
-          # Web setup fetches the SDK workspace. Games have a separate lock.
-          bun -e 'import {sdkFetch} from "./game/app/shells.mjs"; const r = sdkFetch(); if (!r.ok) throw Error(r.message)'
+        if: steps.cache.outputs.cache-hit != 'true'
 
       - name: Scene dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
         run: bun install --cwd scene --frozen-lockfile
 
-      - name: Dhaka checks
-        run: bun scene/dhaka/ci.mjs
+      # ci.mjs checks the Exact revision before any step, so the geometry job
+      # gets a shallow copy at the pin. Staging itself never reads it.
+      - name: Exact revision
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          git init -q "$RUNNER_TEMP/expo-exact"
+          git -C "$RUNNER_TEMP/expo-exact" fetch -q --depth 1 --filter=blob:none https://github.com/expo/exact.git "$EXACT_PIN"
+          git -C "$RUNNER_TEMP/expo-exact" checkout -q --detach FETCH_HEAD
+          echo "EXACT=$RUNNER_TEMP/expo-exact" >> "$GITHUB_ENV"
+
+      - name: Blender meshes and footways
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: bun scene/dhaka/ci.mjs --steps geometry --part geometry
+
+      - name: Hand on logs
+        if: always()
+        env:
+          PART: ${{ runner.temp }}/part-geometry
+        run: |
+          mkdir -p "$PART/ci/dhaka"
+          if [ -d target/ci/dhaka ]; then cp -R target/ci/dhaka/. "$PART/ci/dhaka/"; rm -rf "$PART/ci/dhaka/bin"; fi
+          df -h / | tail -1
+
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          key: dhaka-part-geometry-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/part-geometry
+
+  build:
+    needs: geometry
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dhaka-setup
+        with:
+          rust: "true"
+          geometry-key: ${{ needs.geometry.outputs.key }}
+          target-key: web
+
+      - name: Build and Contract web tests
+        run: bun scene/dhaka/ci.mjs --steps launcher,build,contract-web --reuse-geometry --part build
+
+      - name: Hand on logs and the web build
+        if: always()
+        env:
+          PART: ${{ runner.temp }}/part-build
+        run: |
+          mkdir -p "$PART/ci/dhaka"
+          if [ -d target/ci/dhaka ]; then cp -R target/ci/dhaka/. "$PART/ci/dhaka/"; rm -rf "$PART/ci/dhaka/bin"; fi
+          mkdir -p "$PART/cache/build/dhaka-drive/target"
+          if [ -d target/cache/build/dhaka-drive/target/web-dist ]; then cp -R target/cache/build/dhaka-drive/target/web-dist "$PART/cache/build/dhaka-drive/target/"; fi
+          df -h / | tail -1
+
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          key: dhaka-part-build-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/part-build
+
+  rust:
+    needs: geometry
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dhaka-setup
+        with:
+          rust: "true"
+          geometry-key: ${{ needs.geometry.outputs.key }}
+          target-key: test
+
+      - name: Rust and Contract
+        run: bun scene/dhaka/ci.mjs --steps stage,rust,contract --reuse-geometry --part rust
+
+      - name: Hand on logs
+        if: always()
+        env:
+          PART: ${{ runner.temp }}/part-rust
+        run: |
+          mkdir -p "$PART/ci/dhaka"
+          if [ -d target/ci/dhaka ]; then cp -R target/ci/dhaka/. "$PART/ci/dhaka/"; rm -rf "$PART/ci/dhaka/bin"; fi
+          df -h / | tail -1
+
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          key: dhaka-part-rust-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/part-rust
+
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dhaka-setup
+
+      - name: Unit tests
+        run: bun scene/dhaka/ci.mjs --steps unit --part unit
+
+      - name: Hand on logs
+        if: always()
+        env:
+          PART: ${{ runner.temp }}/part-unit
+        run: |
+          mkdir -p "$PART/ci/dhaka"
+          if [ -d target/ci/dhaka ]; then cp -R target/ci/dhaka/. "$PART/ci/dhaka/"; rm -rf "$PART/ci/dhaka/bin"; fi
+          df -h / | tail -1
+
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          key: dhaka-part-unit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/part-unit
+
+  browser:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/dhaka-setup
+
+      # a rerun of this job alone takes the web build from the latest attempt that made one.
+      - name: The web build
+        uses: actions/cache/restore@v4
+        with:
+          key: dhaka-part-build-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: dhaka-part-build-${{ github.run_id }}-
+          fail-on-cache-miss: true
+          path: ${{ runner.temp }}/part-build
+
+      - name: Place the web build
+        run: |
+          mkdir -p target/cache/build/dhaka-drive/target
+          cp -R "$RUNNER_TEMP/part-build/cache/build/dhaka-drive/target/web-dist" target/cache/build/dhaka-drive/target/
+
+      - name: Detector, arrivals and screenshots
+        run: bun scene/dhaka/ci.mjs --steps detector,arrivals,browser --part browser
+
+      - name: Hand on logs
+        if: always()
+        env:
+          PART: ${{ runner.temp }}/part-browser
+        run: |
+          mkdir -p "$PART/ci/dhaka"
+          if [ -d target/ci/dhaka ]; then cp -R target/ci/dhaka/. "$PART/ci/dhaka/"; rm -rf "$PART/ci/dhaka/bin"; fi
+          df -h / | tail -1
+
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          key: dhaka-part-browser-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/part-browser
+
+  # one artifact per run, named as before, with the same layout: ci/dhaka/ for
+  # logs, screenshots and summary.json, cache/build/dhaka-drive/target/web-dist/.
+  artifact:
+    needs: [geometry, build, rust, unit, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - uses: actions/cache/restore@v4
+        with:
+          key: dhaka-part-geometry-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: dhaka-part-geometry-${{ github.run_id }}-
+          path: ${{ runner.temp }}/part-geometry
+
+      - uses: actions/cache/restore@v4
+        with:
+          key: dhaka-part-build-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: dhaka-part-build-${{ github.run_id }}-
+          path: ${{ runner.temp }}/part-build
+
+      - uses: actions/cache/restore@v4
+        with:
+          key: dhaka-part-rust-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: dhaka-part-rust-${{ github.run_id }}-
+          path: ${{ runner.temp }}/part-rust
+
+      - uses: actions/cache/restore@v4
+        with:
+          key: dhaka-part-unit-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: dhaka-part-unit-${{ github.run_id }}-
+          path: ${{ runner.temp }}/part-unit
+
+      - uses: actions/cache/restore@v4
+        with:
+          key: dhaka-part-browser-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: dhaka-part-browser-${{ github.run_id }}-
+          path: ${{ runner.temp }}/part-browser
+
+      - name: Merge
+        env:
+          OUT: ${{ runner.temp }}/out
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          mkdir -p "$OUT/ci/dhaka"
+          for part in geometry build rust unit browser; do
+            if [ -d "$RUNNER_TEMP/part-$part" ]; then cp -R "$RUNNER_TEMP/part-$part/." "$OUT/"; fi
+          done
+          bun -e '
+            const { readdirSync, readFileSync, writeFileSync } = require("node:fs");
+            const dir = process.env.OUT + "/ci/dhaka";
+            const parts = readdirSync(dir).filter((f) => /^summary-.+\.json$/.test(f)).sort()
+              .map((f) => JSON.parse(readFileSync(dir + "/" + f, "utf8")));
+            const jobs = Object.fromEntries(Object.entries(JSON.parse(process.env.RESULTS)).map(([k, v]) => [k, v.result]));
+            const ok = Object.values(jobs).every((r) => r === "success") && parts.every((p) => p.ok);
+            const errors = parts.filter((p) => p.error).map((p) => p.part + ": " + p.error);
+            const summary = {
+              started: parts.map((p) => p.started).sort()[0],
+              finished: parts.map((p) => p.finished).sort().at(-1),
+              ok, jobs, commit: parts[0]?.commit, exactPin: parts[0]?.exactPin, exactCommit: parts[0]?.exactCommit,
+              site: "cache/build/dhaka-drive/target/web-dist", error: errors.join("\n") || undefined,
+              steps: parts.flatMap((p) => p.steps.map((s) => ({ part: p.part, ...s }))),
+            };
+            writeFileSync(dir + "/summary.json", JSON.stringify(summary, null, 2));
+            console.log(JSON.stringify({ ok, jobs, errors }, null, 2));
+          '
 
       - name: Artifact name
-        if: always()
         env:
           REF: ${{ github.event.pull_request.number || github.ref_name }}
         run: echo "ARTIFACT=dhaka-${REF//\//-}-${{ github.run_attempt }}" >> "$GITHUB_ENV"
 
       - name: Keep screenshots, logs and the web build
-        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.ARTIFACT }}
           if-no-files-found: warn
           retention-days: 14
-          path: |
-            target/ci/dhaka/
-            !target/ci/dhaka/bin/
-            target/cache/build/dhaka-drive/target/web-dist/
+          path: ${{ runner.temp }}/out/

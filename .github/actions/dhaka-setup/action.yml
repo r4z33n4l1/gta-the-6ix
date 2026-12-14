@@ -1,0 +1,131 @@
+# Exact at EXACT_PIN with its node modules and Playwright's Chromium, the scene's
+# bun modules, and with rust: "true" the pinned toolchains, the cargo registry,
+# a cached game target directory and the staged geometry. Each piece is cached;
+# a cold cache runs the same commands a developer would.
+name: dhaka setup
+description: Exact, toolchains and caches for the dhaka jobs
+inputs:
+  rust:
+    description: install the Rust toolchains and Exact's web setup
+    default: "false"
+  geometry-key:
+    description: the staged geometry cache key from the geometry job (restored when set)
+    default: ""
+  target-key:
+    description: a name for this job's cargo target cache (web, test), none when empty
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@v2
+      with:
+        # the version exact pins in its package.json at EXACT_PIN.
+        bun-version: 1.4.2
+
+    - name: Paths
+      shell: bash
+      run: |
+        echo "EXACT=$HOME/expo-exact" >> "$GITHUB_ENV"
+        echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+    # the checkout keeps its file times in the cache, so cargo sees the engine's
+    # path crates as unchanged next to a cached target directory.
+    - name: Exact checkout cache
+      id: exact
+      uses: actions/cache@v4
+      with:
+        key: dhaka-exact-${{ runner.os }}-${{ env.CACHE_VERSION }}-${{ env.EXACT_PIN }}
+        path: |
+          ~/expo-exact
+          ~/.cache/ms-playwright
+
+    - name: Exact at the pinned revision
+      if: steps.exact.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        rm -rf "$EXACT"
+        git clone --filter=blob:none https://github.com/expo/exact.git "$EXACT"
+        git -C "$EXACT" checkout --detach "$EXACT_PIN"
+        cd "$EXACT"
+        bun install --frozen-lockfile
+        bun node_modules/playwright-core/cli.js install chromium chromium-headless-shell
+
+    - name: Exact revision
+      shell: bash
+      run: test "$(git -C "$EXACT" rev-parse HEAD)" = "$EXACT_PIN"
+
+    - name: Scene modules cache
+      uses: actions/cache@v4
+      with:
+        key: dhaka-bun-${{ runner.os }}-${{ hashFiles('scene/bun.lock') }}
+        restore-keys: dhaka-bun-${{ runner.os }}-
+        path: ~/.bun/install/cache
+
+    - name: Scene dependencies
+      shell: bash
+      run: bun install --cwd scene --frozen-lockfile
+
+    - uses: astral-sh/setup-uv@v6
+      if: inputs.rust == 'true'
+
+    # only the two toolchains exact pins, not the runner's own stable.
+    - name: Toolchain names
+      id: toolchains
+      if: inputs.rust == 'true'
+      shell: bash
+      run: |
+        stable=$(sed -n 's/^channel = "\(.*\)"/\1/p' "$EXACT/rust-toolchain.toml")
+        nightly=$(sed -n "s/^export const WEB_TOOLCHAIN = '\(.*\)';/\1/p" "$EXACT/scripts/cargo-check.mjs")
+        test -n "$stable" && test -n "$nightly"
+        echo "stable=$stable" >> "$GITHUB_OUTPUT"
+        echo "nightly=$nightly" >> "$GITHUB_OUTPUT"
+
+    - name: Toolchains and cargo registry cache
+      if: inputs.rust == 'true'
+      uses: actions/cache@v4
+      with:
+        key: dhaka-rust-${{ runner.os }}-${{ env.CACHE_VERSION }}-${{ env.EXACT_PIN }}
+        path: |
+          ~/.rustup/toolchains/${{ steps.toolchains.outputs.stable }}-*
+          ~/.rustup/toolchains/${{ steps.toolchains.outputs.nightly }}-*
+          ~/.rustup/update-hashes
+          ~/.cargo/bin/wasm-bindgen*
+          ~/.cargo/bin/wasm2es6js
+          ~/.cargo/.crates.toml
+          ~/.cargo/.crates2.json
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          ~/.cache/exact
+          !~/.cache/exact/game-crates
+
+    - name: Exact web setup
+      if: inputs.rust == 'true'
+      shell: bash
+      run: |
+        cd "$EXACT"
+        bun scripts/exact.mjs setup --platform web
+        bun scripts/exact.mjs setup --check --platform web
+        # Web setup fetches the SDK workspace. Games have a separate lock.
+        bun -e 'import {sdkFetch} from "./game/app/shells.mjs"; const r = sdkFetch(); if (!r.ok) throw Error(r.message)'
+
+    - name: Staged geometry
+      if: inputs.geometry-key != ''
+      uses: actions/cache/restore@v4
+      with:
+        key: ${{ inputs.geometry-key }}
+        fail-on-cache-miss: true
+        path: |
+          target/cache/build/dhaka-drive/deck
+          target/cache/build/dhaka-drive/scene
+
+    # keyed on the engine revision: the dependencies are the bulk of the build
+    # and only the game's own crates change from commit to commit.
+    - name: Cargo target cache
+      if: inputs.target-key != ''
+      uses: actions/cache@v4
+      with:
+        key: dhaka-target-${{ inputs.target-key }}-${{ runner.os }}-${{ env.CACHE_VERSION }}-${{ env.EXACT_PIN }}
+        path: |
+          target/cache/build/dhaka-drive/target
+          !target/cache/build/dhaka-drive/target/web-dist
