@@ -191,6 +191,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/dhaka-setup
+        with:
+          serve: "true"
 
       # a rerun of this job alone takes the web build from the latest attempt that made one.
       - name: The web build

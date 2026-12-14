@@ -186,7 +186,8 @@ try {
     for (let i = 0; ; i++) {
       const ok = await fetch(url + "exact.json").then((r) => r.ok, () => false);
       if (ok) break;
-      if (i > 120 || server.exitCode !== null) throw Error("the local server did not start, see logs/serve*.log");
+      // two minutes: a fresh exact checkout builds its filesystem helper first.
+      if (i > 480 || server.exitCode !== null) throw Error("the local server did not start, see logs/serve*.log");
       await Bun.sleep(250);
     }
     if (wants("browser")) await run("browser", ["bun", "scene/dhaka/check.mjs", url, "--out", join(artifacts, "browser")]);
