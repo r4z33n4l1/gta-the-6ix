@@ -82,6 +82,7 @@ bun test --timeout 60000 scene/dhaka/online/        # unit tests + the relay end
 DHAKA_ONLINE_RELAY=0 bun test scene/dhaka/online/   # skip the wrangler tests
 bun scene/dhaka/online/loadtest.mjs                 # 50-200 bots against a local relay, ~8 min
 bun scene/dhaka/online/check-online.mjs --dist <web-dist>   # two browsers + a phone, screenshots
+bun scene/dhaka/online/check-rides.mjs --dist <web-dist>    # A rides the water taxi, then a hired CNG on ×4; B must keep seeing A, zero relay rejections
 ```
 
 The wrangler tests, the load test and the browser check start the online Worker alone under `wrangler dev --local` (`local-relay.mjs`). The site's large assets never go through wrangler, which leaks loopback sockets with them. Each run writes a random `GUEST_TOKEN_KEY` to a `.dev.vars` in a temporary folder, never in the repo. Wrangler 4 needs Node 22.19 or later on `PATH`. `check-online.mjs` serves a CI-built `web-dist` (`gh run download`) through `serve-online.mjs`, a same-origin loopback stand-in for the site: Exact's static server plus the relay for `/api/*` and `/drive`. The bots (`bots.mjs`) refuse any host but `127.0.0.1` or `localhost`. Never point load at the public site: it spends the free quota real players need.
