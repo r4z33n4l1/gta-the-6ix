@@ -17,8 +17,8 @@
 
 .road-view .dhaka-wallet {
   position: absolute;
-  top: 76px;
-  left: 20px;
+  top: 118px;
+  right: 20px;
   display: grid;
   grid-template-columns: auto auto;
   align-items: baseline;
@@ -54,9 +54,9 @@
 
 .road-view .dhaka-app {
   position: absolute;
-  left: 20px;
-  bottom: 110px;
-  width: min(300px, calc(100% - 40px));
+  right: 20px;
+  top: 196px;
+  width: min(290px, calc(100% - 40px));
   padding: 12px 14px;
   border-radius: 18px;
   background: var(--glass, #072a30e0);
@@ -170,13 +170,14 @@
 
 @media (max-width: 640px) {
   .road-view .dhaka-wallet {
-    top: 70px;
-    left: 12px;
+    top: 112px;
+    right: 12px;
     padding: 6px 10px;
   }
   .road-view .dhaka-app {
-    left: 12px;
-    bottom: 150px;
+    right: 12px;
+    top: 186px;
+    width: min(250px, calc(100% - 24px));
     font-size: 12.5px;
   }
   .road-view .dhaka-alert {

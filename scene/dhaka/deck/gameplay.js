@@ -173,7 +173,7 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
     let body = "",
       actions = "";
     if (state === "offline")
-      body = `<p>Drive passengers around Gulshan, Banani and Hatirjheel for taka. Pick a <b>car</b> or <b>CNG</b> for Chaka, or a <b>cycle rickshaw</b> in the garage for Tring side-street fares.</p>`;
+      body = `<p>Earn taka driving riders. Car or CNG: Chaka. Cycle rickshaw from the garage: Tring.</p>`;
     else if (state === "searching") body = `<p>No ${escape(mode.label)} riders nearby. Drive toward a main road.</p>`;
     else if (state === "offer") {
       body = `<p class="rider">${escape(offer.passenger.name)} <span lang="bn">${escape(offer.passenger.nameBn)}</span> · ${escape(mode.label)}</p>
