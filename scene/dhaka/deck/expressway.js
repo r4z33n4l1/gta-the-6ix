@@ -66,15 +66,16 @@ export async function expressway({ scene, data, height, signal }) {
     return tiles.get(key);
   };
 
-  // every raised polyline as { x, z, y, rise, half } rows.
+  // every raised polyline as { x, z, y, rise, half } rows. landmarks.js draws
+  // the hatirjheel bridge decks, so their carriageways are indexed for the
+  // regional roads and traffic but not drawn here.
   const ribbons = [];
   for (const lane of lanes) {
-    if (lane.kind === "bridge") continue;
     const ys = laneHeights(lane.rows, height);
-    ribbons.push({ name: lane.name, lane, rows: lane.rows.map((r, i) => ({ x: r[0], z: r[1], y: ys[i], rise: r[2], half: r[3] + 0.5 })) });
+    ribbons.push({ name: lane.name, lane, drawn: lane.kind !== "bridge", rows: lane.rows.map((r, i) => ({ x: r[0], z: r[1], y: ys[i], rise: r[2], half: r[3] + 0.5 })) });
   }
   for (const deck of decks)
-    ribbons.push({ name: deck.name, rows: deck.points.map(([x, z, h]) => ({ x, z, y: height(x, z) + h, rise: h, half: deck.w / 2 })) });
+    ribbons.push({ name: deck.name, drawn: true, rows: deck.points.map(([x, z, h]) => ({ x, z, y: height(x, z) + h, rise: h, half: deck.w / 2 })) });
 
   // a spatial index of the raised centreline for the regional road renderer.
   const cells = new Map();
@@ -103,7 +104,7 @@ export async function expressway({ scene, data, height, signal }) {
     return best;
   }
 
-  for (const ribbon of ribbons) build(ribbon);
+  for (const ribbon of ribbons) if (ribbon.drawn) build(ribbon);
   for (const t of tiles.values()) {
     if (!t.solid.empty) group.add((t.mesh = t.solid.mesh(material)));
     if (!t.lamps.empty) group.add((t.glow = t.lamps.mesh(glow)));

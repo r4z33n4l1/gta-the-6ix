@@ -10,7 +10,7 @@ import { journey } from "./drive-controls.js";
 import { sunlight } from "./time.js";
 import { jetties, water } from "./water-routes.js";
 import { WATER, boatPose, clamp, stopsAhead } from "./water-service.js";
-import { BOARDING, nearestJetty, waterNetwork } from "./water-network.js";
+import { BOARDING, kerbArrival, nearestJetty, waterNetwork } from "./water-network.js";
 import { createBoatKit } from "./boats.js";
 import { createRides, ICONS } from "./rides.js";
 
@@ -181,11 +181,18 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
     select.value = String(choice);
     redraw();
   }
+  // the car is left in the street at the jetty, not where it stopped: on the
+  // pavement, a pontoon or a gangway. the next pose carries it there.
+  let parking = false;
   function open(at = near) {
     if (!lastPose || world.dataset.flight === "true") return;
     if (!mode) {
       home();
       rig.park(lastPose);
+      if (at && !lastPose.walking) {
+        journey("walk", ...kerbArrival(at, district.roads));
+        parking = true;
+      }
     }
     clock.close();
     sound.leaveStreet();
@@ -222,7 +229,7 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
   // step ashore at a jetty: on foot at the kerb of its nearest street.
   function ashore(jetty) {
     close();
-    const [x, z, heading] = jetty.landing;
+    const [x, z, heading] = kerbArrival(jetty, district.roads);
     journey("walk", x, z, heading);
     focus();
     schedule();
@@ -366,6 +373,10 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
 
   function update(pose, dt, flight, hour, camera, walkers, closedRoad) {
     lastPose = pose;
+    if (parking && pose.walking) {
+      parking = false;
+      if (mode) rig.park(pose);
+    }
     if (flight && mode) close();
     service.update(dt);
     const boat = mode ? service.focus : null;

@@ -322,6 +322,14 @@ export function createTraffic(scene, district, cars, trafficData, services) {
   function update(pose, dt, flight, hour, people, trams, closedRoad, camera) {
     seconds += dt;
     const streets = closedRoad ? [] : flow.update(pose, dt, flight, hour, people, trams);
+    // a city's raised road decks (dhaka's hatirjheel bridges) lift the street
+    // cars that cross them and pitch them with the hump.
+    if (place.roadDeck)
+      for (const c of streets) {
+        const deck = place.roadDeck(c.x, c.z);
+        c.roadY = deck?.y;
+        c.roadPitch = deck ? Math.atan((deck.grade * (c.dx * deck.tx + c.dz * deck.tz)) / (Math.hypot(c.dx, c.dz) || 1)) : undefined;
+      }
     custom?.observe?.(streets, dt, flight || pose);
     if (dt > 0)
       transfer(

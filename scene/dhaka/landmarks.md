@@ -23,7 +23,7 @@ label on the map and the finish of the Plaza Drop courier job.
 | `jamuna-future-park` | Jamuna Future Park | way 586535435 | the outline extruded to 28 m with glazed floor bands, a red sign band and white cornice; three glass entrance drums on the Progoti Shoroni front; glazed central dome to 35 m |
 | `airport-t3` | Shahjalal International Airport Terminal 3 | way 1172183216 | glass walls up to one roof that waves along the terminal and arches across it (to 34 m), reaching 13 m out over the landside kerb on branching columns above a raised departures road |
 | `hatirjheel-amphitheatre` | Hatirjheel Amphitheatre | way 1065574904; stage at its east lobe | 18 stepped tiers rising about 6 m westward from a round stage at the water, cut to the outline; low open shell over the stage |
-| `hatirjheel-*` | Hatirjheel bridges | ways listed in `SURVEY.bridges` | road decks stay at grade (white fascias, rails, lamps), with twin leaning arches on Modhubag and the Gulshan link bridge and a single arch on the west and Rampura bridges; footbridges are humped decks |
+| `hatirjheel-*` | Hatirjheel bridges | ways listed in `SURVEY.bridges` | white fascias, rails and lamps. The four road decks the water taxi passes under hump to 4.6 m (`RAISED_ROADS`): Modhubag and the Gulshan link bridge, both with twin leaning arches, and the Hatir Jheel Link Road and Police Plaza bridges between Police Plaza and Gulshan Lake. The west and Rampura road decks stay at grade, each with a single arch. Footbridges are humped decks |
 
 ## Sources
 
@@ -37,7 +37,9 @@ label on the map and the finish of the Plaza Drop courier job.
 - Positions, outlines and water come from OpenStreetMap (© OpenStreetMap contributors,
   ODbL 1.0), from the shared Bangladesh extract. The data is inlined in `SURVEY`
   with latitude and longitude rounded to six places. Paired one-way bridge ways
-  (Modhubag and the Gulshan link) are averaged into one deck.
+  (Modhubag, the Gulshan link and the Police Plaza bridge, ways 606381413,
+  697817607 and 1108264285) are averaged into one deck. The Hatir Jheel Link
+  Road bridge (way 444362405) is a single one-way deck (`oneway`).
 - Dimensions come from the English Wikipedia articles on Jatiya Sangsad Bhaban,
   Shaheed Minar (Dhaka) and Bashundhara City. These gave the 155 ft hall, the
   110 ft blocks, the South Plaza rising 20 ft toward Manik Mia Avenue, the
@@ -116,7 +118,16 @@ landmarks.update(sunlight(hour).lights); // optional: night glazing and lamp hea
 - `landmarkAt(x, z, margin)` returns the site whose footprint holds a point.
   Use it to drop regional buildings, and also drop the `osm` ids:
   ways 24448328 and 24448713 are the parliament and the mall themselves.
-- Road bridge decks sit at grade, so traffic passes through. The arches stay
+- The raised road decks (`RAISED_ROADS`) are the only road over the water. The
+  district bake leaves the mapped street under them out: its surface, kerbs,
+  pavement, paint, lamps and parking (`DECKS` in `scene/district.py`, from the
+  landmark plan that `scene/editions/stage.mjs` stages). The lake stays open
+  beneath. The road graph keeps the bridge ways, so street traffic still
+  crosses. `roadDeckAt(x, z)` gives the deck's height and grade, and
+  `deck/traffic.js` lifts and pitches the cars with it (`place.roadDeck`). The
+  player drives the same profile on the carriageways in `scene/dhaka/gardiner.rs`.
+  Regionally, `deck/expressway.js` hands the Modhubag road edges to its deck.
+- The other road bridge decks sit at grade, so traffic passes through. The arches stay
   outside the deck edge until they are 8–10 m up. On the single-arch bridges,
   the hangers slope down to both rails across the lanes. They are only
   visual and have no collision.

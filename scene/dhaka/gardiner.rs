@@ -218,8 +218,9 @@ mod tests {
 
     #[test]
     fn every_ramp_climbs_onto_the_deck_and_returns_to_a_street() {
-        // three expressway carriageways and both directions of two lake bridges.
-        assert!(LANES.len() >= 7);
+        // three expressway carriageways, both directions of three lake bridges
+        // and the one-way link road bridge.
+        assert!(LANES.len() >= 10);
         for (index, lane) in LANES.iter().enumerate() {
             let start = point(lane.rows[0]);
             let tangent = (point(lane.rows[3]) - start).normalize();

@@ -19,8 +19,12 @@ from shapely import (
     union_all,
 )
 from shapely.affinity import scale
+from shapely.ops import substring
 
 SOURCE = Path(__file__).resolve().parent
+# raised road decks that a city's landmarks draw in place of the street: dicts
+# with a world (south, west) "line" and a "width". dhaka stages its own.
+DECKS = []
 midtown = os.environ.get("MIDTOWN_OUTPUT")
 if midtown:
     from nyc import layout
@@ -137,6 +141,29 @@ roads = connected(list(get_roads()))
 roadway = union_all(
     [line.buffer(width / 2, quad_segs=4) for _, width, _, line in roads]
 )
+
+
+def deck_cover(inset, margin):
+    """the ground under the raised decks: each mapped line less inset metres
+    at either end (where the deck is still near grade), grown by margin
+    beyond the deck's half width, with square ends."""
+    shapes = []
+    for deck in DECKS:
+        line = LineString([(x, -z) for x, z in deck["line"]])
+        if line.length > 2 * inset + 1:
+            middle = substring(line, inset, line.length - inset)
+            shapes.append(middle.buffer(deck["width"] / 2 + margin, cap_style="flat"))
+    return union_all(shapes) if shapes else Polygon()
+
+
+# the deck is the only road over the water: no street surface, kerb or
+# pavement under it, and the lake stays open beneath. the road graph keeps the
+# bridge ways, so traffic still crosses (on the deck, see deck/traffic.js).
+# six metres in from each end the deck is already above the kerb.
+decks = deck_cover(6, 1.5)
+roadway = roadway.difference(decks)
+# where street furniture and paint stay off: the whole mapped deck.
+deck_zone = deck_cover(0, 3)
 if midtown:
     lake = reserved = Polygon()
     special = []
@@ -290,6 +317,8 @@ def parking_lanes():
 
 
 pockets, cars = parking_lanes()
+pockets = [p for p in pockets if not deck_zone.intersects(p)]
+cars = [(p, angle) for p, angle in cars if not deck_zone.dwithin(Point(p), 3)]
 # closing the sharp corners gives the pavement a continuous turning radius
 asphalt = (
     union_all([roadway, *pockets])
@@ -297,7 +326,12 @@ asphalt = (
     .buffer(-2.3, quad_segs=3)
     .simplify(0.06)
 )
-walk = asphalt.buffer(4.85, quad_segs=3).simplify(0.08).difference(asphalt)
+walk = (
+    asphalt.buffer(4.85, quad_segs=3)
+    .simplify(0.08)
+    .difference(asphalt)
+    .difference(deck_cover(6, 6.5))
+)
 for geom in [asphalt, walk, roadway, lake, structures, parks]:
     prepare(geom)
 
