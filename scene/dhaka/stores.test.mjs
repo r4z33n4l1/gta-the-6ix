@@ -56,7 +56,8 @@ test("one real business stands on one building only", () => {
   expect(ids.length).toBe(data.signs.length);
   const buildings = new Map();
   for (const [source, building] of ids) {
-    expect(source).toMatch(/^([nwr]\d+|o:[0-9a-f-]+)$/);
+    // osm, overture, or a landmark model's own name.
+    expect(source).toMatch(/^([nwr]\d+|o:[0-9a-f-]+|l:[a-z-]+)$/);
     if (!buildings.has(source)) buildings.set(source, new Set());
     buildings.get(source).add(building);
   }
@@ -111,6 +112,33 @@ test("known businesses sit on their own surveyed building, not its mirror image"
       if (point) expect(Math.hypot(s - point[0], e - point[1]), source).toBeLessThan(25);
     }
   }
+});
+
+test("landmark models and gap-fill towers carry their names on the roof", () => {
+  const roofOf = (source) => data.signs.filter((s, i) => ids[i][0] === source && s[6]);
+  // police plaza is a model, not a survey building: one name, at the model's height.
+  const plaza = roofOf("l:police-plaza");
+  expect(plaza.length).toBe(1);
+  expect(plaza[0][2]).toBeGreaterThan(80);
+  // the banani sheraton is missing from osm; it names an open buildings tower.
+  const sheraton = data.signs.filter((s, i) => s[6] && data.names[s[8]][0] === "Sheraton" && ids[i][1].startsWith("d9"));
+  expect(sheraton.length).toBe(1);
+  expect(sheraton[0][2]).toBeGreaterThan(60);
+  expect(Math.hypot(sheraton[0][0] + 1475, sheraton[0][1] - 1237)).toBeLessThan(120);
+});
+
+test("rooftop names sit on the surveyed roofs", () => {
+  const heights = new Map(survey.buildings.map((b) => [b.id, b.height]));
+  let checked = 0;
+  data.signs.forEach((s, i) => {
+    const key = ids[i][1];
+    if (!s[6] || !key.startsWith("d")) return;
+    const height = heights.get(Number(key.slice(1)));
+    if (height == null) return;
+    expect(Math.abs(s[2] - 0.25 - height), key).toBeLessThan(0.2);
+    checked++;
+  });
+  expect(checked).toBeGreaterThan(150);
 });
 
 test("a complex mapped as several footprints shows its name once", () => {
