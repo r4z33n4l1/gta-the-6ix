@@ -526,10 +526,36 @@ export function navigation(button, district, region) {
     ctx.fillStyle = "#6dffe0";
     ctx.fill();
     ctx.restore();
-    ctx.font = "bold 11px system-ui";
+    const mark = !explorer && northLetter(dpr);
     if (explorer) explorer.paint(ctx);
-    else labelAt("N", w - 17, 19, "#fff");
+    else if (mark) ctx.drawImage(mark, w - 17 - 12, 19 - 16, 24, 24);
+    else {
+      ctx.font = "bold 11px system-ui";
+      labelAt("N", w - 17, 19, "#fff");
+    }
     return zooming;
+  }
+  // the corner map's north mark, lettered once. setting a canvas font or drawing
+  // text on the page's canvas makes chrome recompute the page's style mid-frame,
+  // which cost more than the rest of the corner map together.
+  let northMark;
+  function northLetter(dpr) {
+    if (northMark?.dpr === dpr) return northMark.canvas;
+    if (!globalThis.document) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = Math.round(24 * dpr);
+    const pen = canvas.getContext("2d");
+    pen.setTransform(dpr, 0, 0, dpr, 0, 0);
+    pen.font = "bold 11px system-ui";
+    pen.textAlign = "center";
+    pen.lineJoin = "round";
+    pen.fillStyle = "#fff";
+    pen.strokeStyle = "#0b1726";
+    pen.lineWidth = 3;
+    pen.strokeText("N", 12, 16);
+    pen.fillText("N", 12, 16);
+    northMark = { dpr, canvas };
+    return canvas;
   }
   draw.location = (cx, cy) => {
     if (!transform) return null;

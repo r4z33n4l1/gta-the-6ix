@@ -127,6 +127,12 @@ export function plantTrees(scene, positions, maps) {
 
   // separate spatial batches let three cull blocks outside the camera frustum.
   const cells = new Map();
+  // the cells in reach hang under one group; the rest leave the scene graph, so a
+  // frame's matrix walk and cull pass only visit the trees that can be drawn.
+  const grove = new T.Group();
+  grove.name = "tree-cells";
+  grove.matrixAutoUpdate = false;
+  scene.add(grove);
   const tree = new T.Object3D();
   const span = 112;
   for (const [x, z] of positions) {
@@ -160,8 +166,11 @@ export function plantTrees(scene, positions, maps) {
     });
     leaves.castShadow = trunks.castShadow = true;
     leaves.receiveShadow = trunks.receiveShadow = true;
-    scene.add(leaves, trunks, shadows);
-    Object.assign(cell, { leaves, trunks, shadows });
+    // the instances carry their own placement: the meshes stay at the origin, and
+    // a city of cells need not recompose a matrix each frame.
+    leaves.matrixAutoUpdate = trunks.matrixAutoUpdate = shadows.matrixAutoUpdate = false;
+    const parts = [leaves, trunks, shadows];
+    Object.assign(cell, { leaves, trunks, shadows, parts, planted: false });
     delete cell.items;
   }
   let lastX = Infinity,
@@ -170,9 +179,17 @@ export function plantTrees(scene, positions, maps) {
     if (Math.hypot(x - lastX, z - lastZ) < 12) return;
     lastX = x;
     lastZ = z;
-    for (const { u, v, leaves, trunks, shadows } of cells.values()) {
+    for (const cell of cells.values()) {
+      const { u, v, leaves, trunks, shadows } = cell;
       const distance = Math.hypot(x - u, z - v);
-      leaves.visible = distance < 570;
+      // every part of a cell is hidden beyond 570 m: leave the graph instead.
+      const planted = distance < 570;
+      if (planted !== cell.planted) {
+        cell.planted = planted;
+        if (planted) grove.add(...cell.parts);
+        else grove.remove(...cell.parts);
+      }
+      if (!planted) continue;
       const close = distance < (mobile ? 132 : 230);
       leaves.geometry = close ? crown : sparse;
       trunks.geometry = close ? trunk : distantTrunk;

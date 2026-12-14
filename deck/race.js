@@ -16,6 +16,9 @@ const arrow = '<svg viewBox="0 0 24 24"><path d="M12 21V3m-7 8 7-8 7 8"/></svg>'
 const text = (el, s) => {
   if (el.textContent !== s) el.textContent = s;
 };
+const hide = (el, hidden) => {
+  if (el.hidden !== Boolean(hidden)) el.hidden = Boolean(hidden);
+};
 
 function courseArt(canvas, route) {
   const ctx = canvas.getContext("2d");
@@ -389,7 +392,9 @@ export function createRaces(view, scene, car, district, controls) {
       off = match.d;
       lastPoint = p;
     }
-    timer.hidden = (!race && !challenge) || pose.walking;
+    // a hidden attribute written again, even unchanged, re-matches every
+    // :has(.timing:not([hidden])) rule in the hud's style sheets each frame.
+    hide(timer, (!race && !challenge) || pose.walking);
     button.classList.toggle("running", Boolean(active || challenge?.phase === "racing"));
     let elapsed = 0;
     if (city) {
@@ -404,7 +409,7 @@ export function createRaces(view, scene, car, district, controls) {
       state.rivals = phase === "complete" ? null : field?.rivals;
       if (record) replay.record(race, pose, field?.rivals, hour, broken, parked);
       board.show(race, field);
-      timer.hidden = phase === "complete";
+      hide(timer, phase === "complete");
       timer.dataset.phase = phase;
       text(el(".course-title"), course.name);
       text(

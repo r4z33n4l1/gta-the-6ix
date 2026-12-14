@@ -15,6 +15,7 @@ import { controllers } from "./controllers.js";
 import { pauseMenu } from "./pause.js";
 import * as T from "./three.js";
 import { applyMaterials, textures } from "./surfaces.js";
+import { readouts } from "./readouts.js";
 import { loadCars, parkCars } from "./parking.js";
 import { plantTrees } from "./trees.js";
 import { createCameraRig } from "./camera.js";
@@ -97,6 +98,7 @@ async function uploadTextures(renderer, scene, signal) {
 }
 
 function mount(world) {
+  const readout = readouts(world);
   const startId = new URLSearchParams(location.search).get("start");
   const arrival = place.starts?.find(({ id }) => id === startId);
   const view = document.createElement("div");
@@ -366,7 +368,7 @@ function mount(world) {
     schedule();
   }
   function readFlight() {
-    const raw = world.querySelector("[data-testid=flight]")?.textContent || "";
+    const raw = readout.text("flight") || "";
     if (!ready || raw === lastFlight) return false;
     const previous = flight;
     flight = flightPose(raw, regional?.runways, previous);
@@ -424,12 +426,14 @@ function mount(world) {
     // keep the same renderer and its loaded scene through that transition.
     if (view.parentNode !== world) world.append(view);
     readFlight();
-    const raw = world.querySelector("[data-testid=city-pose]")?.textContent;
-    const nextParked = world.querySelector("[data-testid=parked]")?.textContent || "";
-    const nextBroken = world.querySelector("[data-testid=broken]")?.textContent || "";
-    const damage = Number(world.querySelector("[data-testid=damage]")?.textContent) || 0;
-    const room = world.querySelector("[data-testid=room]")?.textContent || "";
-    const ticks = Number(world.querySelector("[data-testid=ticks]")?.textContent) || 0;
+    const raw = readout.text("city-pose");
+    // the speed readout changes most frames while driving: write it in place too.
+    readout.element("speed");
+    const nextParked = readout.text("parked") || "";
+    const nextBroken = readout.text("broken") || "";
+    const damage = Number(readout.text("damage")) || 0;
+    const room = readout.text("room") || "";
+    const ticks = Number(readout.text("ticks")) || 0;
     if (
       !raw ||
       (raw === lastPose &&
@@ -462,7 +466,7 @@ function mount(world) {
       throttle,
       brake,
     ] = values;
-    const highway = world.querySelector("[data-testid=highway]")?.textContent;
+    const highway = readout.text("highway");
     const [carriageway, roadY, roadPitch] = highway ? highway.split(",").map(Number) : [];
     if (!place.regional && carriageway && !pose?.carriageway && races) races.navigate(null, "");
     const walking = Boolean(onFoot);
@@ -769,6 +773,8 @@ function mount(world) {
     renderer.setPixelRatio(Math.min(mobile ? 1.25 : 1.5, devicePixelRatio));
     // reading shader logs waits for each compile to finish. only ?debug reads them.
     renderer.debug.checkShaderErrors = new URLSearchParams(location.search).has("debug");
+    // ?debug also hands the perf checks the renderer, for renderer.info and a walk of the scene.
+    if (renderer.debug.checkShaderErrors) globalThis.cityDebug = { renderer, scene, camera, T };
     governor = qualityGovernor({
       renderer,
       lighten: () => place.lighten?.() ?? false,
