@@ -559,10 +559,14 @@ export function createHail({ view, scene, district, races, wallet, signal, sched
     const y = ground(at.x, at.z);
     const mode = views[viewIndex];
     if (mode === "seat") {
-      const back = hired.kind === "cng" ? -0.45 : -0.32,
-        height = hired.kind === "cng" ? 1.28 : 1.52;
-      cam.position.set(at.x + at.dx * back, y + height, at.z + at.dz * back);
-      look.set(at.x + at.dx * 12, y + 1.05, at.z + at.dz * 12);
+      // the bench behind the driver, a little to the left, looking past his shoulder.
+      const back = hired.kind === "cng" ? -0.5 : -0.32,
+        height = hired.kind === "cng" ? 1.5 : 1.62,
+        side = hired.kind === "cng" ? 0.36 : 0.22;
+      const sx = at.dz * side,
+        sz = -at.dx * side;
+      cam.position.set(at.x + at.dx * back + sx, y + height, at.z + at.dz * back + sz);
+      look.set(at.x + at.dx * 14 + sx * 2, y + 1.2, at.z + at.dz * 14 + sz * 2);
     } else if (mode === "follow") {
       cam.position.set(at.x - at.dx * 7.5, y + 3.3, at.z - at.dz * 7.5);
       look.set(at.x, y + 1.1, at.z);
