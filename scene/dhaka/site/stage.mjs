@@ -34,6 +34,8 @@ export const KNOWN_HOSTS = new Set([
   "www.adsb.lol", "jcgt.org", "gml.noaa.gov", "developer.mozilla.org", "render.invalid",
   "mint.gg", "creativecommons.org", "polyhaven.com", "openfontlicense.org", "scripts.sil.org",
   "github.com", "fonts.google.com", "opensource.org", "www.apache.org", "threejs.org",
+  // data credits: google open buildings (footprints, heights) and overture maps places.
+  "sites.research.google", "docs.overturemaps.org", "overturemaps.org",
 ]);
 const LOOPBACK = /\b(?:127\.0\.0\.1|localhost|\[::1\]|0\.0\.0\.0)\b/;
 
