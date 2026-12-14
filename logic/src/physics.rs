@@ -1097,7 +1097,20 @@ mod tests {
 
     #[test]
     fn walking_and_low_speed_taps_cannot_knock_down_a_lamp() {
-        let (id, &[x, z, r, _]) = PROPS.iter().enumerate().find(|(_, p)| p[3] == 1.).unwrap();
+        // the first lamp with open ground on the approach side, so the tap meets
+        // only the lamp: in a dense city the first lamp may stand by a wall or bin.
+        let widest = AXLE + CAR_RADIUS;
+        let (id, &[x, z, r, _]) = PROPS
+            .iter()
+            .enumerate()
+            .find(|&(id, p)| {
+                let mut others = vec![0; PROPS.len()];
+                others[id] = 1;
+                let start = Vec2::new(p[0], p[1]) + Vec2::Y * (widest + p[2] + 0.001);
+                p[3] == 1.
+                    && contact(start, widest + 1., &others).is_none_or(|c| c.depth <= 0.)
+            })
+            .expect("a lamp with a clear approach");
         let lamp = Vec2::new(x, z);
         for walking in [false, true] {
             let radius = if walking {
