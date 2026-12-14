@@ -191,7 +191,11 @@ export async function createTerrain(scene, profile) {
   column = (west - bounds[1]) / cells;
   const [data, texture, border] = await Promise.all([
     asset(profile ? "world.bin" : "lebanon-height.bin").then((r) => r.arrayBuffer()),
-    new T.TextureLoader().loadAsync(new URL(profile ? "world.webp" : "lebanon-color.webp", import.meta.url).href),
+    // decode the atlas off the main thread now; its first upload would
+    // otherwise decode it there, a long stall on a slow machine.
+    new T.TextureLoader()
+      .loadAsync(new URL(profile ? "world.webp" : "lebanon-color.webp", import.meta.url).href)
+      .then((texture) => Promise.resolve(texture.image?.decode?.()).catch(() => {}).then(() => texture)),
     profile ? null : asset("lebanon-border.json").then((r) => r.json()),
   ]);
   if (data.byteLength !== stride * stride * 2) throw new Error("Invalid elevation grid");

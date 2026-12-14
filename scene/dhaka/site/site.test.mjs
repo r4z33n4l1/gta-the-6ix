@@ -82,12 +82,13 @@ describe("worker config", () => {
     expect(config.migrations).toEqual([{ tag: "dhaka-online-v1", new_sqlite_classes: ["DhakaDriveRooms", "DhakaDriveDistrict"] }]);
     expect(config.ratelimits.map((r) => r.name).sort()).toEqual(["GUEST_ISSUES", "GUEST_JOINS", "GUEST_RENAMES", "MEDIA_REQUESTS"]);
     expect(config.assets.directory).toBe("./.build/assets");
-    expect(config.assets.run_worker_first).toEqual(["/media/*", "/deck/bremner.glb", "/_parts/*", "/api/*", "/drive"]);
+    expect(config.assets.run_worker_first).toEqual(["/media/*", "/api/*", "/drive"]);
   });
 
-  test("routes only chunked media and online play to the Worker", () => {
-    for (const path of ["/media/trailer.mp4", "/deck/bremner.glb", "/_parts/a.bin", "/api/guest", "/drive"]) expect(routed(path)).toBe(true);
-    for (const path of ["/", "/play/", "/app.wasm", "/deck/bremner.glb.x", "/deck/city.js"]) expect(routed(path)).toBe(false);
+  test("routes only the chunked trailer and online play to the Worker", () => {
+    for (const path of ["/media/trailer.mp4", "/api/guest", "/drive"]) expect(routed(path)).toBe(true);
+    // the district model and the trailer's parts are free static assets.
+    for (const path of ["/", "/play/", "/app.wasm", "/deck/bremner.glb", "/_parts/a.bin", "/deck/city.js"]) expect(routed(path)).toBe(false);
   });
 });
 
@@ -154,7 +155,7 @@ async function fakeGame(root, extra = {}) {
     await mkdir(dirname(join(root, name)), { recursive: true });
     await writeFile(join(root, name), body);
   }
-  // over the 20 MB part size, so the stage must chunk it behind the Worker.
+  // a draco district is about 15 MB; over the old 20 MB part size, it still ships whole.
   await writeFile(join(root, "deck/bremner.glb"), new Uint8Array(21 * 1024 * 1024).fill(7));
 }
 
@@ -176,13 +177,23 @@ describe("stage", () => {
     expect(await read("index.html").text()).toContain('href="/play/"');
     expect(await read("deck/landing/index.html").text()).toBe(await read("index.html").text());
     expect(await read("_headers").text()).toContain("X-Content-Type-Options: nosniff");
-    for (const name of ["bake.json", ".exact-build.json", "deck/bremner.glb", "media/trailer.mp4"]) expect(await read(name).exists()).toBe(false);
-    expect(Object.keys(chunked).sort()).toEqual(["/deck/bremner.glb", "/media/hero-loop.mp4", "/media/trailer.mp4"]);
-    expect(chunked["/deck/bremner.glb"].parts).toHaveLength(2);
-    expect((await readdir(join(assets, "_parts"))).length).toBeGreaterThan(2);
+    for (const name of ["bake.json", ".exact-build.json", "media/trailer.mp4"]) expect(await read(name).exists()).toBe(false);
+    expect(Object.keys(chunked).sort()).toEqual(["/media/hero-loop.mp4", "/media/trailer.mp4"]);
+    expect(read("deck/bremner.glb").size).toBe(21 * 1024 * 1024);
+    // one part for each short fake video.
+    expect((await readdir(join(assets, "_parts"))).length).toBe(2);
     expect(await read("media/poster.jpg").exists()).toBe(true);
     expect(await Bun.file(join(build, "media.json")).json()).toEqual(chunked);
     expect(before.groups["trailer media"].files).toBe(3);
+  });
+
+  test("refuses a game file over 25 MiB, such as an uncompressed district", async () => {
+    const game = join(scratch, "plain");
+    await fakeGame(game);
+    await writeFile(join(game, "deck/bremner.glb"), new Uint8Array(26 * 1024 * 1024));
+    await expect(stage({ game, trailer: false, build: join(scratch, "b5"), log: () => {} })).rejects.toThrow(
+      /deck\/bremner.glb: \d+ bytes is over the 25 MiB asset limit/,
+    );
   });
 
   test("refuses a build that is not Dhaka, or a missing trailer", async () => {
@@ -233,7 +244,7 @@ describe("stage", () => {
 const built = process.env.DHAKA_WEB_DIST;
 test.skipIf(!built)("the real Dhaka build stages and passes the audit", async () => {
   const { after, media } = await stage({ game: built, trailer: false, build: join(scratch, "real"), log: () => {} });
-  expect(Object.keys(media)).toContain("/deck/bremner.glb");
+  expect(Object.keys(media)).toEqual([]);
   expect(after.files).toBeLessThan(20000);
 }, 120000);
 

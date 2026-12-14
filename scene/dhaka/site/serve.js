@@ -1,6 +1,6 @@
 // The Worker only answers the paths wrangler.jsonc routes to it: chunked media
-// (the 116 MB district model and the trailer videos) reassembled from /_parts/
-// with byte ranges, which Safari needs for video. Everything else is a static asset.
+// (the trailer videos) reassembled from /_parts/ with byte ranges, which Safari
+// needs for video, and online play. Everything else is a static asset.
 import { serveMedia } from "../../../hosting/media.js";
 
 // an hour in the browser, then a cheap etag revalidation: each Worker call counts

@@ -9,6 +9,7 @@ The [MIT license](LICENSE) covers the original source code and documentation by 
 | [Exact](https://github.com/expo/exact), including the generated CLI and starter code | [MIT](deck/exact-license.txt), © 2026 650 Industries, Inc. (Expo) |
 | [Three.js](https://github.com/mrdoob/three.js), bundled in `deck/three.js` | [MIT](deck/three-license.txt), © 2010-2026 Three.js authors |
 | [Earcut 3.0.2](https://github.com/mapbox/earcut/tree/v3.0.2), included in Three.js | [ISC](deck/three-license.txt), © 2024 Mapbox |
+| [Draco](https://github.com/google/draco) glTF decoder, in `deck/draco/` | [Apache 2.0](deck/draco/draco-license.txt), © 2017 The Draco Authors |
 
 Dependencies installed separately retain their own licenses. The [scene](scene/package.json) and [hosting](hosting/package.json) manifests list the direct JavaScript dependencies.
 
