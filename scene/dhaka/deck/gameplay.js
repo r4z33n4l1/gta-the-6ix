@@ -57,6 +57,7 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
   view.append(hud);
   const $ = (s) => hud.querySelector(s);
   const app = $(".dhaka-app");
+  const alertBox = $(".dhaka-alert");
 
   let online = false,
     offer = null,
@@ -488,13 +489,13 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
     dropMark.visible = Boolean(trip && trip.phase === "ride");
     if (dropMark.visible) dropMark.position.set(offer.drop.at[0], ground(offer.drop.at[0], offer.drop.at[1]) + 3.5, offer.drop.at[1]);
     const pulse = 0.26 + 0.1 * Math.sin(clockTicks / 9);
-    pickupMark.material.opacity = dropMark.material.opacity = pulse;
+    if (pickupMark.visible || dropMark.visible) pickupMark.material.opacity = dropMark.material.opacity = pulse;
 
-    if (clockTicks > alertUntil) $(".dhaka-alert").hidden = true;
-    hud.hidden = busy;
+    if (clockTicks > alertUntil && !alertBox.hidden) alertBox.hidden = true;
+    if (hud.hidden !== busy) hud.hidden = busy;
     render();
     // keep frames coming while anything here changes or waits on a stop.
-    return online || (level > 0 && level < 1) || police.blocking || !$(".dhaka-alert").hidden || Boolean(hazard.active.length);
+    return online || (level > 0 && level < 1) || police.blocking || !alertBox.hidden || Boolean(hazard.active.length);
   }
 
   showWallet();

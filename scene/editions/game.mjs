@@ -63,6 +63,8 @@ export async function stageGame(repo, root, city) {
     if (dhaka && name.endsWith(".txt") && !SHARED_TEXT.includes(name)) continue;
     await copy(join(repo, "deck", name), "deck/" + name);
   }
+  // the district loader's draco decoder, used when a build compresses its model.
+  await cp(join(repo, "deck/draco"), join(root, "deck/draco"), { recursive: true });
   if (dhaka) await stageDhakaMedia(repo, root);
   else {
     await cp(join(repo, "deck/materials"), join(root, "deck/materials"), { recursive: true });

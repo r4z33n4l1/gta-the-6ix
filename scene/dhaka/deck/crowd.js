@@ -26,6 +26,13 @@ import {
 } from "./people.js";
 import { createStreetLife, stallSites } from "./street-life.js";
 
+// send only the instances in use to the gpu, not the whole capacity.
+function upload(attribute, count) {
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, count * attribute.itemSize);
+  attribute.needsUpdate = true;
+}
+
 const TAU = Math.PI * 2;
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const square = (a, b) => a * a + b * b;
@@ -668,11 +675,12 @@ export function createCrowd(inner, { scene, district, footways, activity, view }
     for (const mesh of [...Object.values(batches), umbrellas, shadows]) {
       mesh.visible = mesh.count > 0;
       if (!mesh.visible) continue;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      // only the instances drawn this frame go to the gpu.
+      upload(mesh.instanceMatrix, mesh.count);
+      if (mesh.instanceColor) upload(mesh.instanceColor, mesh.count);
       for (const name of ["aSkin", "aTop", "aBottom", "aAccent", "aWalk"]) {
         const a = mesh.geometry.attributes[name];
-        if (a) a.needsUpdate = true;
+        if (a) upload(a, mesh.count);
       }
     }
     return n;

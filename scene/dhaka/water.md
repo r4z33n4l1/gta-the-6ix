@@ -50,5 +50,5 @@ Each jetty has three points. `x, z` is the mapped terminal. `berth` is where the
 - **Seams.** Water areas are clipped to 300 m around the routes, so where Gulshan-Badda Lake continues beyond that box, the drawn surface ends in a straight edge over the painted lake.
 - **Jetties.** Only the terminals mapped in OpenStreetMap are served. The water taxi's other real-world stops, such as Moghbazar, are not mapped and so are not served. Pontoons stand on the shore side of each berth and may overlap a steep mapped bank. The Thoda Gudara and unnamed Keraniganj ghats have no Bengali name in the data.
 - **Timetables and fleets are simulated.** Real departure times and fares are not modelled.
-- **No boat audio.** The ride keeps the street ambience. Engine and horn sounds are left for later. No audio was copied.
+- **Boat audio is ambient.** Near Hatirjheel, Gulshan Lake and the Buriganga the street mix adds lapping water, distant diesels, water-taxi toots and launch horns ([`deck/dhaka-audio.js`](deck/dhaka-audio.js)). They are synthesised and are not tied to a particular boat. The ride has no engine sound of its own.
 - **Streaming.** During a ride, `deck/city.js` streams the regional world around the boat through `transit.rider`. Without that line, distant parts of a long ride would show no buildings.

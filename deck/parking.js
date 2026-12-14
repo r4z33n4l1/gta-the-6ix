@@ -3,9 +3,10 @@ import { mobile } from "./mobile.js";
 import { surfaceHeight } from "./spatial.js";
 import * as T from "./three.js";
 import { canvasMap } from "./surfaces.js";
+import { modelLoader } from "./models.js";
 
 export function loadCars() {
-  const loader = new T.GLTFLoader();
+  const loader = modelLoader();
   return Promise.all(
     ["realistic-modern-car", "red-crossover-suv"].map(async (name) => {
       const path = (mobile ? "mobile/" : "") + name + ".glb";

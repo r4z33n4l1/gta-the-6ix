@@ -73,7 +73,7 @@ export async function auditSite(root, { trailer = true, chunked = {} } = {}) {
     const name = relative(root, path);
     count++;
     const size = (await stat(path)).size;
-    // files over the limit are fine here when the Worker serves them in parts (see stage()).
+    // files over the limit are fine here only when the Worker serves them in parts (the trailer, see stage()).
     if (size > MAX_FILE && !routed("/" + name)) problems.push(name + ": " + size + " bytes is over the 25 MiB asset limit");
     if (/6ix/i.test(name)) problems.push(name + ": project branding in a file name");
     const top = name.split("/")[0];
@@ -211,7 +211,10 @@ export async function stage({ game = DEFAULT_GAME, media = DEFAULT_MEDIA, traile
   if (problems.length) throw Error("the staged Dhaka site must not ship:\n  " + problems.join("\n  "));
 
   const before = await inventory(staging);
-  const chunked = await packMedia(staging);
+  // only the trailer videos are split, for byte ranges behind the Worker. every
+  // game file, the draco district included, is a plain static asset under 25 MiB:
+  // the audit above refuses a larger one, such as an uncompressed district model.
+  const chunked = await packMedia(staging, { include: (url) => url.startsWith("/media/") });
   for (const path of Object.keys(chunked)) {
     if (!routed(path)) throw Error(path + " was chunked but wrangler.jsonc run_worker_first does not route it to the Worker");
   }

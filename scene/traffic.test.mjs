@@ -1,6 +1,6 @@
 import { test, expect } from "bun:test";
 import * as T from "../deck/three.js";
-import { demand, intersections, roadNetwork, trafficFlow } from "../deck/traffic-flow.js";
+import { demand, intersections, pedestriansNear, roadNetwork, trafficFlow } from "../deck/traffic-flow.js";
 import { signalHeads } from "../deck/traffic.js";
 import survey from "../deck/traffic.json";
 import district from "../deck/district.json";
@@ -189,4 +189,26 @@ test("a driver yields before a turning streetcar reaches a crossing, then clears
   expect(car.speed).toBeLessThan(0.1);
   for (let i = 0; i < 130; i++) sim.update(focus, 1 / 30);
   expect(car.z).toBeLessThan(crossingZ);
+});
+
+test("the walker grid hands each vehicle every walker it could brake for", () => {
+  let seed = 7;
+  const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const people = Array.from({ length: 900 }, () => ({
+    x: (random() - 0.5) * 600,
+    z: (random() - 0.5) * 600,
+    y: random() < 0.2 ? 0.3 : 0.02,
+    path: random() < 0.1 ? { crossing: true } : undefined,
+  }));
+  const near = pedestriansNear(people);
+  for (let n = 0; n < 300; n++) {
+    const car = { x: (random() - 0.5) * 600, z: (random() - 0.5) * 600 };
+    const found = new Set(near(car));
+    for (const walker of people) {
+      const counted = !(walker.y > 0.1 && !walker.path?.crossing);
+      // 39 m ahead, 11 m beside a bend and a 1.4 m step make 41.9 m at most.
+      if (counted && Math.hypot(walker.x - car.x, walker.z - car.z) < 42) expect(found.has(walker)).toBe(true);
+      if (!counted) expect(found.has(walker)).toBe(false);
+    }
+  }
 });

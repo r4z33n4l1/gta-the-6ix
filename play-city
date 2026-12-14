@@ -56,6 +56,8 @@ if [[ "$build" != auto || ! -f "$site/index.html" || ! -f "$site/deck/bremner.gl
   fi
   bun scene/editions/stage.mjs "$city" app
   (cd "$dir" && bun scene/collisions.mjs && bun exact.mjs web-build)
+  # players download a draco district, leaner photographs and gzipped skies.
+  if [[ "$city" == dhaka ]]; then bun scene/dhaka/compress.mjs "$site"; fi
 fi
 bun -e '
   const [path, city] = process.argv.slice(1);

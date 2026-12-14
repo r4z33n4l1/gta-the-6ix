@@ -13,7 +13,8 @@ const contentTypes = {
 };
 
 // only run on the disposable copy that will be uploaded as static assets.
-export async function packMedia(root) {
+// include(url) may limit which files are considered at all.
+export async function packMedia(root, { include = () => true } = {}) {
   const manifest = {};
   const directory = join(root, "_parts");
   await mkdir(directory);
@@ -28,6 +29,7 @@ export async function packMedia(root) {
         continue;
       }
       if (!entry.isFile()) throw new Error("expected an ordinary file at " + path);
+      if (!include(url)) continue;
       const file = Bun.file(path);
       const size = file.size;
       const type = contentTypes[extname(entry.name).toLowerCase()];

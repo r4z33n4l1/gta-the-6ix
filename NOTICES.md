@@ -9,6 +9,7 @@ The [MIT license](LICENSE) covers the original source code and documentation by 
 | [Exact](https://github.com/expo/exact), including the generated CLI and starter code | [MIT](deck/exact-license.txt), © 2026 650 Industries, Inc. (Expo) |
 | [Three.js](https://github.com/mrdoob/three.js), bundled in `deck/three.js` | [MIT](deck/three-license.txt), © 2010-2026 Three.js authors |
 | [Earcut 3.0.2](https://github.com/mapbox/earcut/tree/v3.0.2), included in Three.js | [ISC](deck/three-license.txt), © 2024 Mapbox |
+| [Draco](https://github.com/google/draco) glTF decoder, in `deck/draco/` | [Apache 2.0](deck/draco/draco-license.txt), © 2017 The Draco Authors |
 
 Dependencies installed separately retain their own licenses. The [scene](scene/package.json) and [hosting](hosting/package.json) manifests list the direct JavaScript dependencies.
 
@@ -55,5 +56,5 @@ GTA: The Dhaka is an unofficial, in-development edition of the original open-sou
 - Map data for Dhaka © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The [Dhaka pipeline](docs/PIPELINE.md) records the extracts, derived files and modifications. Keep this attribution with the Dhaka map pack and any screenshots of it.
 - The [local landing page](scene/dhaka/landing/README.md) in `scene/dhaka/landing/` uses original hand-coded SVG illustrations made for the Dhaka edition, system fonts and no third-party photographs, artwork, fonts or audio. It does not use the Toronto edition's artwork, wordmark, film, music or branding, which remain excluded from the MIT license as described above.
 - The in-game signs and interface use two locally bundled weights of Noto Sans Bengali, © 2025 The Noto Project Authors, under the [SIL Open Font License 1.1](scene/dhaka/deck/dhaka-bangla-OFL.txt). The unmodified Bengali subsets come from Fontsource 5.3.1.
-- The Mint sedan and crossover, plus Poly Haven materials and skies, use the CC0 assets credited above. Dhaka's three-wheelers, pedal rickshaws, buses, shop illustrations and synthesised audio are original to this edition.
+- The Mint sedan and crossover, plus Poly Haven materials and skies, use the CC0 assets credited above. Dhaka's three-wheelers, pedal rickshaws, buses and shop illustrations are original to this edition. Its street ambience and radio stations are synthesised and composed in code. They use no recordings, including the Toronto street clips and radio songs credited above. The [Dhaka sound sources](scene/dhaka/README-sources.md#sound) list each one.
 - Dhaka place names and Bangla signs are used for reference. The landmarks on the landing page are generic silhouettes. The Dhaka edition is not affiliated with or endorsed by any game publisher, Dhaka city corporation, transport authority, operator or brand.

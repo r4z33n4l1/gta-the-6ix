@@ -60,7 +60,8 @@ export function chooseOffer({ mode, serial, position, route }) {
     const pickup = choices[(offset + i) % choices.length];
     const drops = others(pickup);
     const first = Math.floor(unit(serial, 2) * drops.length);
-    for (let j = 0; j < drops.length; j++) {
+    // each try is a street search, so a handful per pickup keeps the frame smooth.
+    for (let j = 0; j < Math.min(drops.length, 6); j++) {
       const drop = drops[(first + j) % drops.length];
       const trip = route(pickup.at, drop.at);
       if (!trip || trip.length < mode.near[0] || trip.length > mode.near[1]) continue;
