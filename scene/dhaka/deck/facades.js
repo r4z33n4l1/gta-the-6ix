@@ -73,6 +73,8 @@ export const SPECIAL = { led: 1, fins: 2, bronze: 4, clad: 8, frame: 16, canopy:
 const [GLASS, RESIDENTIAL, PODIUM, VILLA, MALL, MOSQUE, TIN] = TYPES.map((_, i) => i);
 
 const TILE = 400;
+// how brightly the lit windows and shops glow at full night.
+const NIGHT = 1.0;
 // milliseconds of detail building per idle slice.
 const SLICE = 4;
 // details fade into the haze well before this; past it a tile is not drawn.
@@ -1551,8 +1553,8 @@ export function addFacades(scene, url = new URL("facades.json", import.meta.url)
     group,
     // lights: 0 by day to 1 at night.
     update(lights = 0) {
-      for (const material of walls) material.emissiveIntensity = 0.7 * lights;
-      for (const material of lit) material.emissiveIntensity = 0.7 * lights;
+      for (const material of walls) material.emissiveIntensity = NIGHT * lights;
+      for (const material of lit) material.emissiveIntensity = NIGHT * lights;
     },
     dispose() {
       disposed = true;
