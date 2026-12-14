@@ -83,9 +83,10 @@ def ground(b, city):
     b.surface("path", ground.difference(city.lake), -0.055, 3.5)
     b.surface("lake", city.lake, -0.85)
     b.edges("concrete", city.lake, -0.88, 0)
-    b.surface("grass", city.parks.difference(city.asphalt), 0.012, 6)
+    # parks mapped over open water (gulshan lake park) must not grass or pave over the lake.
+    b.surface("grass", city.parks.difference(city.asphalt).difference(city.lake), 0.012, 6)
     city.paths = union_all([LineString(p).buffer(1.15) for p in city.data["paths"]])
-    b.surface("path", city.paths.intersection(city.parks).simplify(0.14), 0.035, 3)
+    b.surface("path", city.paths.intersection(city.parks).difference(city.lake).simplify(0.14), 0.035, 3)
     plazas = union_all([Polygon(p).buffer(0) for p in city.data["plazas"]])
     b.surface(
         "stone", plazas.intersection(city.area).difference(city.asphalt), 0.16, 3.2
