@@ -52,6 +52,7 @@ SITES = {
     "Banani Road 11": (23.79380, 90.40330),
     "Gulshan 2 Circle": (23.79445, 90.41430),
     "Hatirjheel": (23.76340, 90.40880),
+    "Police Plaza Concord": (23.772958, 90.415691),
     "Tejgaon": (23.76560, 90.39540),
     "Bashundhara City": (23.75105, 90.39040),
     "Jatiya Sangsad Bhaban": (23.76240, 90.37830),

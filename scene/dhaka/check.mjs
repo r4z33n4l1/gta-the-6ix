@@ -116,20 +116,20 @@ const pose = (page) =>
   page.getByTestId("city-pose").evaluate((el) => el.textContent.split(",").map(Number));
 const speed = (page) => page.getByTestId("speed").evaluate((el) => Number(el.textContent));
 
-async function open(mobile = false) {
+async function open(mobile = false, hour = 15) {
   const context = await browser.newContext({
     viewport: mobile ? { width: 390, height: 844 } : VIEWPORT,
     isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 1,
   });
   // a fixed afternoon and clear sky, so screenshots do not depend on the wall clock.
-  await context.addInitScript((key) => {
+  await context.addInitScript(([key, hour]) => {
     try {
-      localStorage.setItem(key + "/v1/clock", JSON.stringify({ mode: "fixed", hour: 15 }));
+      localStorage.setItem(key + "/v1/clock", JSON.stringify({ mode: "fixed", hour }));
       localStorage.setItem(key + "/v1/conditions", JSON.stringify({ option: "clear", planes: false }));
     } catch {
       /* the check still runs; screenshots may vary */
     }
-  }, KEY);
+  }, [KEY, hour]);
   const origin = new URL(url);
   // the game must not reach outside the local server. block and report.
   await context.route("**/*", (route) => {
@@ -218,6 +218,7 @@ async function game() {
   const credits = page.locator(".dhaka-credit");
   await credits.waitFor();
   assert.ok((await credits.textContent()).includes("© OpenStreetMap contributors"));
+  assert.ok((await credits.textContent()).includes("Google Open Buildings"), "credit the building heights");
   assert.ok(await page.evaluate(async () => {
     await document.fonts.ready;
     return [600, 700].every(weight => document.fonts.check(weight + ' 22px "Dhaka Bangla"', "ঢাকা"));
@@ -332,7 +333,7 @@ async function game() {
 
   const phone = await open(true);
   await phone.page.waitForTimeout(1500);
-  const credit = phone.page.locator(".dhaka-credit a");
+  const credit = phone.page.locator('.dhaka-credit a[href*="openstreetmap"]');
   await credit.waitFor();
   const rect = await credit.boundingBox();
   const screen = phone.page.viewportSize();
@@ -343,10 +344,47 @@ async function game() {
   await phone.page.context().close();
 }
 
+// the hero mall from the atlas, then the icon: t looks at the parliament from
+// there, and from gulshan 1 after dark, where only its skyline copy is in range.
+async function landmarks() {
+  const { page, canvas } = await open();
+  await page.locator(".journey-open").click();
+  const destinations = page.locator(".journey-pick select");
+  const pins = await destinations.locator("option").evaluateAll((options) =>
+    options.map((option) => ({ label: option.textContent, value: option.value })));
+  const plaza = pins.find((pin) => pin.label.includes("Police Plaza"));
+  assert.ok(plaza, "missing atlas destination Police Plaza Concord");
+  await destinations.selectOption(plaza.value);
+  await page.locator('[data-do="drive"]').click();
+  await page.waitForFunction(() => {
+    const p = document.querySelector("[data-testid=city-pose]").textContent.split(",").map(Number);
+    return Math.hypot(p[0] - 849, p[1] - 113) < 120;
+  }, null, { timeout: 20000 });
+  await page.waitForTimeout(1800);
+  await sceneShot(page, canvas, "police-plaza");
+  await page.getByTestId("world").focus();
+  await page.keyboard.press("t");
+  await page.waitForTimeout(1500);
+  report.lookAt = await page.locator(".road-view .look").first().textContent().catch(() => null);
+  await sceneShot(page, canvas, "parliament-look");
+  await page.context().close();
+
+  const night = await open(false, 20.5);
+  await night.page.waitForTimeout(1500);
+  await night.page.getByTestId("world").focus();
+  await night.page.keyboard.press("t");
+  await night.page.waitForTimeout(1500);
+  await sceneShot(night.page, night.canvas, "parliament-night");
+  await night.page.context().close();
+}
+
 let error;
 try {
   await detectorSelfTest();
-  if (!selfTest) await game();
+  if (!selfTest) {
+    await game();
+    await landmarks();
+  }
 } catch (e) {
   error = e;
   fail(e.stack || e.message);
