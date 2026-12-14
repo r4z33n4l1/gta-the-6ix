@@ -147,6 +147,7 @@ export function createTrainKit(colour = line6.colour) {
     const m = new T.Matrix4();
     const q = new T.Quaternion();
     const one = new T.Vector3(1, 1, 1);
+    const local = new T.Vector3();
     // place each car on the track: pose(k) -> { x, y, z, yaw, pitch }.
     function update(pose, doors, side) {
       let n = 0;
@@ -162,14 +163,13 @@ export function createTrainKit(colour = line6.colour) {
           for (const d of DOORS)
             for (const leafSide of [-1, 1]) {
               const open = s * flip === side ? doors * 0.72 : 0;
-              const local = new T.Vector3(s * 1.48, 1.0, d + leafSide * (0.37 + open));
-              local.applyMatrix4(car.matrix);
+              local.set(s * 1.48, 1.0, d + leafSide * (0.37 + open)).applyMatrix4(car.matrix);
               q.setFromEuler(car.rotation);
               m.compose(local, q, one);
               leaves.setMatrixAt(n++, m);
             }
       }
-      leaves.instanceMatrix.needsUpdate = true;
+      if (n) leaves.instanceMatrix.needsUpdate = true;
     }
     return {
       group,

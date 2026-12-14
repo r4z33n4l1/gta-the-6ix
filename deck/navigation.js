@@ -21,6 +21,8 @@ const landmarks = place.landmarks ?? [
   [-897.44, -1640.67, "St. Lawrence"],
 ];
 
+const INSET_MS = 50;
+
 // horizontal metres in the corner map and the driver's gps. keep low-speed
 // manoeuvres steady, then ease into a wider view between 10 and 150 km/h.
 function drivingSpan(speed) {
@@ -153,12 +155,30 @@ export function navigation(button, district, region) {
   const address = button.querySelector(".street");
   let last;
   let transform;
+  // the corner map repaints at about 20 hz; frames in between keep the last
+  // picture and carry their time into the next zoom step.
+  let skipped = 0;
+  // reading clientWidth mid-frame forces a layout after each hud change. the
+  // corner map takes its size from the last layout instead; the open map,
+  // which pans and zooms, still reads it directly.
+  let size = null;
+  if (globalThis.ResizeObserver) {
+    new ResizeObserver(() => {
+      size = [canvas.clientWidth, canvas.clientHeight];
+      draw.resized?.();
+    }).observe(canvas);
+  }
   const targets = [],
     pins = [];
   function draw(pose, nav, dt) {
     const full = button.getAttribute("aria-expanded") === "true";
-    const w = canvas.clientWidth,
-      h = canvas.clientHeight;
+    if (!full && last && !last.full && performance.now() - last.at < INSET_MS) {
+      skipped += dt;
+      return true;
+    }
+    dt += skipped;
+    skipped = 0;
+    const [w, h] = full || !size ? [canvas.clientWidth, canvas.clientHeight] : size;
     if (!w || !h) return false;
 
     const explorer = full ? draw.explorer : null;
@@ -195,6 +215,7 @@ export function navigation(button, district, region) {
       return zooming;
     last = {
       ...pose,
+      at: performance.now(),
       span,
       revision,
       regionalRoute,
@@ -239,7 +260,20 @@ export function navigation(button, district, region) {
         ctx.scale(scale, scale);
         surface(ctx, camera, w, h);
         ctx.restore();
-      } else ctx.drawImage(atlas, left, top, width * scale, height * scale);
+      } else {
+        // copy only the part of the district bitmap that lands on the canvas.
+        const across = width * scale,
+          down = height * scale;
+        const x0 = Math.max(0, left),
+          y0 = Math.max(0, top),
+          x1 = Math.min(w, left + across),
+          y1 = Math.min(h, top + down);
+        if (x1 > x0 && y1 > y0) {
+          const kx = atlas.width / across,
+            ky = atlas.height / down;
+          ctx.drawImage(atlas, (x0 - left) * kx, (y0 - top) * ky, (x1 - x0) * kx, (y1 - y0) * ky, x0, y0, x1 - x0, y1 - y0);
+        }
+      }
       ctx.strokeStyle = "#eebd80";
       ctx.lineWidth = 1.5;
       ctx.setLineDash([5, 4]);

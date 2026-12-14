@@ -28,7 +28,7 @@ export function streetGraph(roads) {
   const nodes = new Map();
   function node(point) {
     const key = point.join(",");
-    if (!nodes.has(key)) nodes.set(key, { point, edges: [] });
+    if (!nodes.has(key)) nodes.set(key, { point, edges: [], index: nodes.size });
     return nodes.get(key);
   }
   function connect(a, b, name) {
@@ -64,32 +64,37 @@ export function streetGraph(roads) {
   function leg(from, to) {
     const source = nearest(from),
       end = nearest(to);
-    const cost = new Map([[source, 0]]),
-      previous = new Map(),
-      open = [source],
-      queued = new Set(open);
+    // costs, links back and queue marks by node index: the same search as a
+    // map per node, several times faster when a city plans its courses at load.
+    const cost = new Float64Array(nodes.size).fill(Infinity),
+      back = new Array(nodes.size),
+      via = new Array(nodes.size),
+      queued = new Uint8Array(nodes.size),
+      open = [source];
+    cost[source.index] = 0;
+    queued[source.index] = 1;
     // shortest route over shared street nodes, following one-way carriageways.
     for (let i = 0; i < open.length; i++) {
       const current = open[i];
-      queued.delete(current);
+      queued[current.index] = 0;
       for (const { next, name, length } of current.edges) {
-        const score = cost.get(current) + length;
-        if (score >= (cost.get(next) ?? Infinity)) continue;
-        cost.set(next, score);
-        previous.set(next, { node: current, name });
-        if (!queued.has(next)) {
+        const score = cost[current.index] + length;
+        if (score >= cost[next.index]) continue;
+        cost[next.index] = score;
+        back[next.index] = current;
+        via[next.index] = name;
+        if (!queued[next.index]) {
           open.push(next);
-          queued.add(next);
+          queued[next.index] = 1;
         }
       }
     }
-    if (!cost.has(end)) return null;
+    if (cost[end.index] === Infinity) return null;
     const line = [];
     let cursor = end;
     while (cursor !== source) {
-      const { node, name } = previous.get(cursor);
-      line.push({ point: cursor.point, name });
-      cursor = node;
+      line.push({ point: cursor.point, name: via[cursor.index] });
+      cursor = back[cursor.index];
     }
     line.push({ point: source.point, name: line.at(-1)?.name || source.edges[0]?.name || "Destination" });
     return line.reverse();

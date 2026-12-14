@@ -90,6 +90,7 @@ export function createRides({ view, scene, world, renderer, controls }) {
   let ride = null; // { line, dir, stop, vehicle, alight, boarded }
   let lastPose = null;
   let moving = false;
+  let crowdClock = 0;
   let viewIndex = 0,
     angle = 0,
     tilt = 0,
@@ -391,7 +392,9 @@ export function createRides({ view, scene, world, renderer, controls }) {
     }
     for (const t of trainPool) t.model.group.visible = t.used;
     moving = trainPool.some((t) => t.used);
-    // platform crowds at the stations being drawn.
+    // platform crowds at the stations being drawn, a few times a second.
+    crowdClock += 1;
+    if (crowdClock % 15) return;
     for (const [st, entry] of metroScene.built) {
       const headway = 420;
       const waiting = {};

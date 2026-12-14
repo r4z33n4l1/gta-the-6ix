@@ -4,7 +4,7 @@ import { citySigns } from "./signs.js";
 import { createFleet } from "./fleet.js";
 import { addLandmarks } from "./landmarks.js";
 import { drawNumberPlate } from "./number-plate.js";
-import { MAX, densityControl, trafficTarget } from "./density.js";
+import { MAX, density, densityControl, trafficTarget } from "./density.js";
 import { street } from "./street.js";
 import { createCrowd } from "./crowd.js";
 import { drawTransitLayer } from "./transit-map.js";
@@ -71,6 +71,9 @@ export const place = {
   },
   // street density: low, normal or dhaka, in the pause menu.
   pauseSettings: densityControl,
+  // when frames run long, the governor in quality.js thins the streets a level
+  // for this session (dhaka to normal to low) without touching the setting.
+  lighten: () => density.lighten(),
   drawNumberPlate,
   // the expressway, mrt line 6 and the bus routes on the m map and the atlas.
   mapOverlay: drawTransitLayer,
