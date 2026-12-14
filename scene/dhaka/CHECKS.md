@@ -8,7 +8,7 @@ EXACT=/path/to/expo-exact bun scene/dhaka/ci.mjs --skip-build  # reuse the last 
 EXACT=/path/to/expo-exact bun scene/dhaka/ci.mjs --steps stage,rust,contract --reuse-geometry  # one slice
 ```
 
-`--steps` takes any of `launcher, detector, geometry, build, stage, unit, rust, contract, contract-web, arrivals, browser` and runs them in that order. `geometry` stages the Blender meshes alone, and `stage` stages the game without the wasm build. `--reuse-geometry` keeps meshes already staged in the build folder (`./play-city dhaka --refresh`). `--part <name>` writes `summary-<name>.json` instead of `summary.json`, and the workflow's `artifact` job merges the parts.
+`--steps` takes any of `launcher, detector, geometry, build, stage, unit, rust, contract, contract-web, arrivals, browser, transit` and runs them in that order. `geometry` stages the Blender meshes alone, and `stage` stages the game without the wasm build. `--reuse-geometry` keeps meshes already staged in the build folder (`./play-city dhaka --refresh`). `--part <name>` writes `summary-<name>.json` instead of `summary.json`, and the workflow's `artifact` job merges the parts.
 
 The checks run in order and stop on the first failure.
 

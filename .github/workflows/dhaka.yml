@@ -13,7 +13,8 @@
 #             packaged game), the Contract build and web tests (needs geometry).
 #             It saves the shared Exact cache, Contract compilers included.
 #   rust      staging and the hostless Rust tests (needs geometry)
-#   browser   the detector, arrival pins and headless screenshots of build's web-dist,
+#   browser   the detector, arrival pins, headless screenshots and the transit check
+#             of build's web-dist,
 #             on macOS for its GPU
 #   artifact  merges every job's logs and the web build into dhaka-<ref>-<attempt>
 #
@@ -63,7 +64,7 @@ jobs:
       - name: Geometry key
         id: key
         run: |
-          echo "key=dhaka-geometry-${{ runner.os }}-${{ env.CACHE_VERSION }}-${{ hashFiles('scene/*.py', 'scene/nyc/*.py', 'scene/editions/layout.py', 'scene/editions/stage.mjs', 'scene/dhaka/dhaka.json', 'scene/dhaka/landmarks.py') }}" >> "$GITHUB_OUTPUT"
+          echo "key=dhaka-geometry-${{ runner.os }}-${{ env.CACHE_VERSION }}-${{ hashFiles('scene/*.py', 'scene/nyc/*.py', 'scene/editions/layout.py', 'scene/editions/stage.mjs', 'scene/dhaka/dhaka.json', 'scene/dhaka/landmarks.py', 'deck/three.js', 'scene/dhaka/deck/landmarks*.js') }}" >> "$GITHUB_OUTPUT"
 
       - name: Staged geometry
         id: cache
@@ -211,8 +212,8 @@ jobs:
           mkdir -p target/cache/build/dhaka-drive/target
           cp -R "ci-parts/build/cache/build/dhaka-drive/target/web-dist" target/cache/build/dhaka-drive/target/
 
-      - name: Detector, arrivals and screenshots
-        run: bun scene/dhaka/ci.mjs --steps launcher,detector,arrivals,browser --part browser
+      - name: Detector, arrivals, screenshots and transit
+        run: bun scene/dhaka/ci.mjs --steps launcher,detector,arrivals,browser,transit --part browser
 
       - name: Hand on logs
         if: always()
