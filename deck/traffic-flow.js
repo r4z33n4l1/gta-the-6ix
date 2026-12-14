@@ -509,6 +509,34 @@ function neighbours(fleet) {
   };
 }
 
+// walkers a vehicle might yield to, bucketed by 45 m cells. progress() looks
+// 39 m ahead and up to 11 m beside a bending path, plus a walker's next step,
+// so the 3 x 3 block around a vehicle holds every walker it could brake for.
+// those above the road and not crossing it are left out, as progress() does.
+export function pedestriansNear(people) {
+  const cells = new Map();
+  const key = (i, j) => i * 65536 + j;
+  for (const walker of people) {
+    if (walker.y > 0.1 && !walker.path?.crossing) continue;
+    const k = key(Math.floor(walker.x / 45), Math.floor(walker.z / 45));
+    let list = cells.get(k);
+    if (!list) cells.set(k, (list = []));
+    list.push(walker);
+  }
+  const out = [];
+  return (car) => {
+    out.length = 0;
+    const i = Math.floor(car.x / 45),
+      j = Math.floor(car.z / 45);
+    for (let a = i - 1; a <= i + 1; a++)
+      for (let b = j - 1; b <= j + 1; b++) {
+        const list = cells.get(key(a, b));
+        if (list) for (const walker of list) out.push(walker);
+      }
+    return out;
+  };
+}
+
 export function trafficFlow(roads, sites, heads = [], capacity = 32, services = [], assign) {
   const { spawns, junctions } = roadNetwork(roads, services);
   const activity = demand(sites);
@@ -620,8 +648,10 @@ export function trafficFlow(roads, sites, heads = [], capacity = 32, services = 
     }
     // a dense street only compares each vehicle with those in nearby cells.
     const near = fleet.length > 64 && dt > 0 ? neighbours(fleet) : null;
+    const walkers = people.length > 64 && dt > 0 ? pedestriansNear(people) : null;
     for (const car of fleet) {
-      if (dt > 0) progress(car, dt, near ? near(car) : fleet, people, trams, driver, lights.signal);
+      if (dt > 0)
+        progress(car, dt, near ? near(car) : fleet, walkers ? walkers(car) : people, trams, driver, lights.signal);
       for (const end of [-1, 1])
         obstacles.push({
           x: car.x + end * car.dx,

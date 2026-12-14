@@ -36,12 +36,64 @@ import { cityClock } from "./clock.js";
 import { createTime } from "./time.js";
 import { cityTransit, transitData } from "./transit.js";
 import { createAudio } from "./audio.js";
+import { modelLoader, releaseDecoder } from "./models.js";
+import { qualityGovernor } from "./quality.js";
 
 async function environment(name) {
   const file = new URL("materials/" + name + "_hdri.hdr", import.meta.url);
-  const image = await new T.HDRLoader().loadAsync(file.href);
-  image.mapping = T.EquirectangularReflectionMapping;
-  return image;
+  // a build may store the radiance file gzipped under the same name (dhaka's
+  // does); the browser inflates it and hands the same bytes to the loader.
+  const response = await fetch(file);
+  if (!response.ok) throw Error("Missing environment " + name);
+  let bytes = await response.blob();
+  const magic = new Uint8Array(await bytes.slice(0, 2).arrayBuffer());
+  if (magic[0] === 0x1f && magic[1] === 0x8b)
+    bytes = await new Response(bytes.stream().pipeThrough(new DecompressionStream("gzip"))).blob();
+  const url = URL.createObjectURL(bytes);
+  try {
+    const image = await new T.HDRLoader().loadAsync(url);
+    image.mapping = T.EquirectangularReflectionMapping;
+    return image;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+// a macrotask boundary between heavy setup stages, so input, the host's
+// own messages and a test driver's evaluations get answered while the city
+// loads. a posted message avoids the 4 ms floor of nested timeouts.
+function breathe() {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      resolve();
+    };
+    channel.port2.postMessage(0);
+  });
+}
+
+// send every texture the scene holds to the gpu a few at a time. the first
+// frame would otherwise upload them all in one long task.
+async function uploadTextures(renderer, scene, signal) {
+  const textures = new Set();
+  const collect = (value) => value?.isTexture && !value.isRenderTargetTexture && textures.add(value);
+  scene.traverse((object) => {
+    for (const material of [object.material].flat()) {
+      if (!material) continue;
+      for (const value of Object.values(material)) collect(value);
+      for (const uniform of Object.values(material.uniforms ?? {})) collect(uniform?.value);
+    }
+  });
+  let since = performance.now();
+  for (const texture of textures) {
+    if (signal.aborted) return;
+    renderer.initTexture(texture);
+    if (performance.now() - since > 30) {
+      await breathe();
+      since = performance.now();
+    }
+  }
 }
 
 function mount(world) {
@@ -84,7 +136,7 @@ function mount(world) {
   const sound = createAudio(el(".sound"), signal);
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
   let initialTrip, pendingArrival, online;
-  let renderer, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, landmarks;
+  let renderer, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, governor, landmarks;
   let broken = "",
     lastBroken,
     wasMoving = false;
@@ -167,6 +219,7 @@ function mount(world) {
       initialTrip = null;
     }
     if (status.isConnected && pendingArrival) return;
+    governor.frame(timestamp);
 
     const dt = lastTime ? Math.min(0.05, Math.max(0, (now - lastTime) / 1000)) : 1 / 60;
     lastTime = now;
@@ -704,6 +757,17 @@ function mount(world) {
   async function start() {
     renderer = new T.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     renderer.setPixelRatio(Math.min(mobile ? 1.25 : 1.5, devicePixelRatio));
+    // reading shader logs waits for each compile to finish. only ?debug reads them.
+    renderer.debug.checkShaderErrors = new URLSearchParams(location.search).has("debug");
+    governor = qualityGovernor({
+      renderer,
+      lighten: () => place.lighten?.() ?? false,
+      onStep(step) {
+        world.dataset.quality = String(step);
+        renderer.shadowMap.needsUpdate = true;
+        schedule();
+      },
+    });
     view.prepend(renderer.domElement);
     const [region, asset, maps, sky, street, cars, district, activity, footways, transitAssets, pace, gt] =
       await Promise.all([
@@ -712,7 +776,7 @@ function mount(world) {
           : place.flight
             ? loadRegion(signal)
             : null,
-        new T.GLTFLoader().loadAsync(new URL("bremner.glb", import.meta.url).href),
+        modelLoader().loadAsync(new URL("bremner.glb", import.meta.url).href),
         textures(),
         environment("kloofendal_48d_partly_cloudy_puresky"),
         environment("urban_street_01"),
@@ -731,7 +795,7 @@ function mount(world) {
         place.garage && !place.garage.includes("gt")
           ? null
           : new T.GLTFLoader().loadAsync(new URL(mobile ? "mobile/vector-gt.glb" : "vector-gt.glb", import.meta.url).href),
-      ]);
+      ]).finally(releaseDecoder);
     if (signal.aborted) return;
     scene.background = sky;
     scene.environment = street;
@@ -745,6 +809,8 @@ function mount(world) {
     parking = parkCars(scene, cars, positions);
     bounds = district.bounds;
     props = createProps(scene, district, parking);
+    await breathe();
+    if (signal.aborted) return;
     races = createRaces(view, scene, cars[0], district, {
       positions,
       pace,
@@ -773,7 +839,10 @@ function mount(world) {
       },
       reset: () => world.querySelector("[data-testid=restart]").click(),
     });
+    await breathe();
+    if (signal.aborted) return;
     drawMap = navigation(map, district, region);
+    drawMap.resized = schedule;
     let resolveStreet;
     function localArrival(point) {
       resolveStreet ??= districtArrivals(district, place.regional ? [] : carriageways, place.leftHandTraffic);
@@ -874,6 +943,8 @@ function mount(world) {
       },
       teleport,
     });
+    await breathe();
+    if (signal.aborted) return;
     walkers = createPedestrians(
       scene, district, renderer, crowdActivity(activity.sites), footways,
       streetClearance(district, { parking, radius: 0.28 }),
@@ -900,6 +971,8 @@ function mount(world) {
         streetClearance(district, { parking, radius: 0.24 }));
       raccoons = createRaccoons(scene);
     }
+    await breathe();
+    if (signal.aborted) return;
     lighting = createTime(scene, renderer, sky, street, district);
     weather = createWeather(scene, renderer, district);
     places = createPlaces(view, scene, camera, cars, {
@@ -953,6 +1026,11 @@ function mount(world) {
         },
       });
     }
+    await uploadTextures(renderer, scene, signal);
+    // build every shader the loaded city needs while the loading card is up,
+    // in parallel where the driver allows, so the first drive doesn't stall.
+    await renderer.compileAsync(scene, camera).catch(() => {});
+    if (signal.aborted) return;
     resize();
     readPose();
     ready = true;

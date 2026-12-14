@@ -45,3 +45,18 @@ A footprint is measured when at least 30% of its 2 m cells have building presenc
 `footprints.py` streams the v3 S2 tile `375` from the public bucket `open-buildings-data`, with no account or key. It keeps polygons inside the collection extent with confidence 0.75 or more and at least 40 m². The collector adds one only where at most 10% of it lies on a mapped OSM building and at most 10% on water. It must also stay clear of the landmark footprints, and it goes through the same carriageway and size rules as OSM buildings. Added buildings have `footprint: "openbuildings"`, ids from 9,000,000,000,000 up, and a measured height or the same footprint estimate.
 
 In this snapshot, the district rectangle holds 36,466 footprints: 34,446 from OSM and 2,020 from Open Buildings (602 of them in the fine core). 61% are measured, 9% use `building:levels` and 0.5% a `height` tag, leaving 30% estimated, mostly sheds and small outbuildings. [region/osm-fixes.md](region/osm-fixes.md) lists the tallest unmapped towers so that a person can map them in OSM.
+
+## Sound
+
+The Dhaka edition ships no audio files. Every sound is synthesised in the browser with Web Audio from code in `deck/`. Nothing is recorded, sampled, streamed or downloaded, and none of the Toronto edition's radio songs or street recordings are used. `scene/editions/dhaka.mjs` keeps `deck/radio/` and `deck/ambience/` out of the build and fails it if they appear.
+
+| Sound | Source | Licence |
+| --- | --- | --- |
+| Horn chorus, rickshaw bells, CNG putter, traffic drone and crowd murmur | `deck/street-synth.js`, original synthesis | MIT, with the game's code |
+| Crows, wordless bus-conductor and vendor calls, market clatter, motorbike and CNG pass-bys, motorbike swarm, bazaar murmur, rain on tin roofs, lapping water, boat diesels, water-taxi and launch horns | `scene/dhaka/deck/dhaka-audio*.js`, original synthesis | MIT, with the game's code |
+| Radio: Jamjot (traffic desk), Ektara (baul-inspired folk) and Gali Beat (hip-hop) | `scene/dhaka/deck/dhaka-radio-stations.js`, composed in code | MIT, with the game's code |
+| Engine, tyres, crashes, monsoon rain and thunder | the shared `deck/audio.js`, original synthesis | MIT |
+
+The station names, bulletins and melodies are fictional and original. The bulletins appear as Bangla and English text on the radio screen and are never spoken. The radio's brand, টং FM, is not a real station.
+
+There is no call to prayer. No qualifying CC0 recording was added, and a synthesised imitation of a human call would not be appropriate.
