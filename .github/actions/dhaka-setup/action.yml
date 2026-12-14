@@ -29,6 +29,8 @@ runs:
       shell: bash
       run: |
         echo "EXACT=$HOME/expo-exact" >> "$GITHUB_ENV"
+        # one browser folder on both systems (macOS otherwise uses ~/Library/Caches).
+        echo "PLAYWRIGHT_BROWSERS_PATH=$HOME/.cache/ms-playwright" >> "$GITHUB_ENV"
         echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
     # the checkout keeps its file times in the cache, so cargo sees the engine's
@@ -52,11 +54,13 @@ runs:
         git -C "$EXACT" checkout -q --detach FETCH_HEAD
         cd "$EXACT"
         bun install --frozen-lockfile
-        bun node_modules/playwright-core/cli.js install chromium chromium-headless-shell
 
-    - name: Exact revision
+    - name: Exact revision and Playwright's Chromium
       shell: bash
-      run: test "$(git -C "$EXACT" rev-parse HEAD)" = "$EXACT_PIN"
+      run: |
+        test "$(git -C "$EXACT" rev-parse HEAD)" = "$EXACT_PIN"
+        # a no-op when the cached browsers are there.
+        cd "$EXACT" && bun node_modules/playwright-core/cli.js install chromium chromium-headless-shell
 
     - name: Scene modules cache
       uses: actions/cache@v4
