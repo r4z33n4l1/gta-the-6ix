@@ -166,6 +166,28 @@ ADDRESS = re.compile(
     re.I,
 )
 
+# words that only say what a shop sells. a name made of nothing else ("Saloon",
+# "Tailor Shop", "Electronics Shop", "Bakery Shop") is a category, not a business.
+TRADE = set("""
+shop shops store stores saloon salon parlour parlor beauty tailor tailors tailoring electronics
+electronic electric electrical bakery bakers pharmacy pharma medicine medicines medical hall
+restaurant hotel cafe tea stall general grocery groceries mobile phone phones telecom computer
+computers hardware furniture cloth cloths clothing fashion fashions garments garment shoe shoes
+laundry dry cleaner cleaners barber hair cutting gift gifts cosmetics cosmetic sweets sweet meat
+fish fruit fruits vegetable vegetables mini super mart center centre corner point kitchen food
+foods juice coffee atm booth repair repairs service servicing workshop garage motor motors car
+bike auto parts decorator printing press photocopy photostat library book books stationery
+stationary optics optical dental clinic diagnostic jewellers jewellery jewelry glass aluminium
+tiles sanitary paint variety varieties departmental department superstore supershop house
+the and of a n dokan ghor bitan bhandar enterprise traders trading agency store's shop's police box
+""".split())
+
+
+def generic(text):
+    words = re.findall(r"[a-z]+", unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower())
+    return bool(words) and all(w in TRADE for w in words)
+
+
 # "135# House", "House No 12", "Plot 4/A": an address, not a name.
 HOUSE = re.compile(r"^(?=.*\d)(?:[\d/#.,-]+|house|home|road|plot|no|flat|block|holding|\s)+$", re.I)
 
@@ -250,7 +272,7 @@ def names(tags):
         if text and BENGALI.search(text):
             bn = text
             break
-    if en.lower() in GENERIC or ADDRESS.match(en) or HOUSE.match(en) or "mapper" in en.lower():
+    if en.lower() in GENERIC or ADDRESS.match(en) or HOUSE.match(en) or "mapper" in en.lower() or generic(en):
         en = ""
     if bn and not en and HOUSE.match(tags.get("name:en", "")):
         bn = ""
@@ -449,7 +471,7 @@ def overture_row(row, point, index, osm_places):
     primary = AREA_SUFFIX.sub("", primary).strip(" -,") or primary
     en = primary if primary and LATIN.match(primary) else ""
     bn = primary if primary and BENGALI.search(primary) else ""
-    if not en and not bn or en.lower() in GENERIC:
+    if not en and not bn or en.lower() in GENERIC or generic(en):
         return "name", None
     near = index.query(Point(point).buffer(45))
     if any(
@@ -537,6 +559,16 @@ class Walls:
                 continue
             roads = self.road_index.query(ray, predicate="intersects")
             street = min(roads, key=lambda r: self.roads[r].distance(Point(mid)), default=None)
+            # a wall faces a street only if it runs along it. an end wall whose ray runs
+            # down the pavement to a far crossing is not a shopfront.
+            if street is not None:
+                road = self.roads[street]
+                t = road.project(Point(mid))
+                p1, p2 = road.interpolate(max(0, t - 2)), road.interpolate(min(road.length, t + 2))
+                tx, ty = p2.x - p1.x, p2.y - p1.y
+                along = math.hypot(tx, ty)
+                if along > 0.5 and abs(dx * tx + dy * ty) / (length * along) < 0.6:
+                    continue
             out.append((a, b, (nx, ny), length, self.road_names[street] if street is not None else "", gap))
         self.faces[i] = out
         return out
@@ -641,8 +673,9 @@ FLOOR, BASE = 3.3, 2.7
 
 def sign_size(en, bn, wide=False):
     chars = max(len(en), len(bn) * 0.85, 4)
-    width = 1.3 + 0.3 * chars
-    return min(7.6, max(2.4, width)) if not wide else min(9.5, max(3.2, width))
+    width = 1.2 + 0.28 * chars
+    # a dhaka fascia is about a shopfront wide: 2.4 to 6.5 m, a mall's up to 8.5 m.
+    return min(6.5, max(2.4, width)) if not wide else min(8.5, max(3.2, width))
 
 
 def roof_size(text, wall):
@@ -679,50 +712,65 @@ def place_signs(walls, places, buildings):
 
         f = min(range(len(faces)), key=lambda k: (score(faces[k]), k))
         by_wall[i, f].append(p)
-    signs = []
-    for (i, f), group in sorted(by_wall.items(), key=lambda kv: (str(walls.ids[kv[0][0]]), kv[0][1])):
-        a, b, (nx, ny), length, road, _ = walls.facades(i)[f]
-        height = walls.heights[i]
-        floors = max(1, min(6, int((height - 1.2 - BASE) / FLOOR) + 1))
-        used = [[] for _ in range(floors)]
+    signs, packing, overflow = [], {}, []
+
+    def wall(key):
+        """a wall's geometry and its per-floor taken spans, kept across passes."""
+        if key not in packing:
+            i, f = key
+            a, b, n, length, _, _ = walls.facades(i)[f]
+            height = walls.heights[i]
+            floors = max(1, min(6, int((height - 1.2 - BASE) / FLOOR) + 1))
+            packing[key] = (a, b, n, length, height, [[] for _ in range(floors)])
+        return packing[key]
+
+    def put(key, p):
+        """place p on wall key, or return why not."""
+        a, b, (nx, ny), length, height, used = wall(key)
+        w = min(sign_size(p["en"], p["bn"], p["style"] == "mall"), length - 0.4)
+        if w < 2.0:
+            return "wall too short"
+        h = max(0.7, min(1.0, w / 5))
         ux, uy = (b[0] - a[0]) / length, (b[1] - a[1]) / length
-        # malls and banks first, then larger businesses, so the ground floor holds the best known.
-        rank = {"mall": 0, "bank": 1, "hotel": 1, "health": 2, "tower": 4}
+        along = (p["point"][0] - a[0]) * ux + (p["point"][1] - a[1]) * uy
+        spot = None
+        for floor in range(len(used)):
+            if BASE + floor * FLOOR + h > height - 0.4:
+                break
+            spot = free(used[floor], min(max(along, 0.2 + w / 2), length - 0.2 - w / 2), w, length)
+            if spot is not None:
+                used[floor].append((spot - w / 2, spot + w / 2))
+                break
+        if spot is None:
+            return "wall full"
+        cx, cy = a[0] + ux * spot + nx * 0.16, a[1] + uy * spot + ny * 0.16
+        signs.append({"p": p, "x": cx, "y": BASE + floor * FLOOR, "e": cy, "n": (nx, ny), "w": w, "h": h,
+                      "roof": False, "building": walls.ids[key[0]], "top": height})
+        return None
+
+    # malls and banks first, then larger businesses, so the ground floor holds the best known.
+    rank = {"mall": 0, "bank": 1, "hotel": 1, "health": 2, "tower": 4}
+    for key, group in sorted(by_wall.items(), key=lambda kv: (str(walls.ids[kv[0][0]]), kv[0][1])):
         for p in sorted(group, key=lambda p: (rank.get(p["style"], 3), p["osm"] is None, p["en"] or p["bn"])):
-            w = min(sign_size(p["en"], p["bn"], p["style"] == "mall"), length - 0.4)
-            if w < 2.0:
-                stats["wall too short"] += 1
-                p["why"] = "wall too short"
-                continue
-            h = max(0.72, min(1.1, w / 4.6))
-            along = (p["point"][0] - a[0]) * ux + (p["point"][1] - a[1]) * uy
-            spot = None
-            for floor in range(floors):
-                if BASE + floor * FLOOR + h > height - 0.4:
-                    break
-                spot = free(used[floor], min(max(along, 0.2 + w / 2), length - 0.2 - w / 2), w, length)
-                if spot is not None:
-                    used[floor].append((spot - w / 2, spot + w / 2))
-                    break
-            if spot is None:
-                stats["wall full"] += 1
-                p["why"] = "wall full"
-                continue
-            cx, cy = a[0] + ux * spot + nx * 0.16, a[1] + uy * spot + ny * 0.16
-            signs.append(
-                {
-                    "p": p,
-                    "x": cx,
-                    "y": BASE + floor * FLOOR,
-                    "e": cy,
-                    "n": (nx, ny),
-                    "w": w,
-                    "h": h,
-                    "roof": False,
-                    "building": walls.ids[i],
-                    "top": height,
-                }
-            )
+            why = put(key, p)
+            if why:
+                overflow.append((key, p, why))
+    # a full wall spills onto the building's other street walls, the nearest first.
+    for key, p, why in overflow:
+        i = key[0]
+        others = sorted(
+            (LineString(f[:2]).distance(Point(p["point"])), k)
+            for k, f in enumerate(walls.facades(i))
+            if (i, k) != key
+        )
+        for _, k in others:
+            why = put((i, k), p)
+            if not why:
+                stats["spilled to another wall"] += 1
+                break
+        if why:
+            stats[why] += 1
+            p["why"] = why
     return signs, stats
 
 
@@ -778,7 +826,7 @@ def building_names(walls, buildings):
     for group in named.values():
         group.sort(key=lambda b: (-b["outline"].area, b["osm"]))
         for k, bld in enumerate(group):
-            if any(bld["outline"].distance(big["outline"]) < 150 for big in group[:k] if big["osm"] not in twins):
+            if any(bld["outline"].distance(big["outline"]) < 600 for big in group[:k] if big["osm"] not in twins):
                 twins.add(bld["osm"])
     for bld in sorted(buildings, key=lambda b: b["osm"]):
         text = bld["en"] or bld["bn"]
