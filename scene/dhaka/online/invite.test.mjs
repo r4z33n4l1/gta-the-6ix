@@ -36,15 +36,16 @@ test("codes are typed loosely but forged or foreign codes fail", async () => {
 test("two rooms made in the same hour differ, and guessing is hopeless", async () => {
   const now = Date.now();
   const codes = new Set();
-  for (let i = 0; i < 200; i++) codes.add((await createRoom(secret, now)).code);
-  expect(codes.size).toBe(200);
+  for (let i = 0; i < 2000; i++) codes.add((await createRoom(secret, now)).code);
+  // 24 random bits: a clash among 2000 rooms in one hour is about 1 in 8.
+  expect(codes.size).toBeGreaterThanOrEqual(1999);
   // random codes in the live window: none of 2000 guesses verify.
   const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-  const prefix = [...codes][0].slice(0, 4);
+  const prefix = [...codes][0].slice(0, 3);
   let hits = 0;
   for (let i = 0; i < 2000; i++) {
     let guess = prefix;
-    for (let j = 0; j < 8; j++) guess += alphabet[Math.floor(Math.random() * 32)];
+    for (let j = 0; j < 9; j++) guess += alphabet[Math.floor(Math.random() * 32)];
     if (await verifyRoom([secret], guess, now)) hits++;
   }
   expect(hits).toBe(0);
@@ -53,4 +54,13 @@ test("two rooms made in the same hour differ, and guessing is hopeless", async (
 test("a code from the far future is refused", async () => {
   const later = await createRoom(secret, Date.now() + 10 * 24 * 3600e3);
   expect(await verifyRoom([secret], later.code, Date.now())).toBeNull();
+});
+
+test("the twelve-bit hour wraps safely across months", async () => {
+  for (const days of [0, 170, 171, 340, 900]) {
+    const now = Date.UTC(2026, 0, 1) + days * 24 * 3600e3 + 1234567;
+    const { code, expires } = await createRoom(secret, now);
+    expect((await verifyRoom([secret], code, now + 60_000))?.expires).toBe(expires);
+    expect(await verifyRoom([secret], code, expires + 1)).toBeNull();
+  }
 });

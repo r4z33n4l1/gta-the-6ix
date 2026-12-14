@@ -11,6 +11,12 @@ const secret = "relay-test-secret-".padEnd(48, "z");
 const sockets = new Set();
 let relay, base;
 
+const pose = (x, z, extra = {}) => ({
+  x, z, heading: 0.4, carX: x, carZ: z, carHeading: 0.4, walking: false, speed: 9, steering: 0,
+  slip: 0, impact: 0, rpm: 2500, gear: 2, throttle: 0.3, brake: 0, roadY: 0, roadPitch: 0,
+  vehicle: "sedan", track: false, paint: "#158577", ...extra,
+});
+
 beforeAll(async () => {
   if (!enabled) return;
   relay = await startRelay({ key: secret, vars: { DHAKA_HOST_CAP: "6" } });

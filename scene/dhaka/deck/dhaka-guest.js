@@ -40,14 +40,19 @@ export const privacyNotice = {
   en: [
     "Online play is optional. Solo driving never connects to a server.",
     "While you are online we send the guest name you choose, a random ID kept in a cookie on this browser, " +
-      "your car, its paint and your live position. Your position is hidden while you are paused, on transit or flying.",
+      "your car, its paint and your live position. Your position is hidden while you are paused, flying or in " +
+      "another tab. On transit (a water taxi, the MRT or a bus) others see you on board, not your car.",
+    "“Drive with friends” makes a room code that lasts 24 hours. Anyone with the code sees you anywhere in the " +
+      "city; the code is signed, not stored.",
     "Nearby drivers see your name, car and position. The server keeps this in memory only while you are " +
       "connected. Nothing is saved to a database, and there are no analytics, ads or trackers.",
     "We never ask for an email address or an account. Cloudflare briefly uses your connection's IP address " +
       "to limit abuse; we do not store it. “Forget me” deletes the cookie and the remembered name.",
   ],
   bn: "অনলাইন খেলা ঐচ্ছিক। অনলাইনে থাকার সময় আমরা পাঠাই: আপনার বাছাই করা নাম, এই ব্রাউজারের কুকিতে রাখা একটি " +
-    "এলোমেলো আইডি, আপনার গাড়ি, রং ও চলমান অবস্থান। এগুলো শুধু সংযুক্ত থাকা অবধি সার্ভারের মেমোরিতে থাকে। " +
+    "এলোমেলো আইডি, আপনার গাড়ি, রং ও চলমান অবস্থান। বিরতি বা উড়ানের সময় অবস্থান লুকানো থাকে। " +
+    "বন্ধুদের রুমের কোড যার কাছে আছে, সে আপনাকে শহরের যেকোনো জায়গায় দেখবে। " +
+    "এগুলো শুধু সংযুক্ত থাকা অবধি সার্ভারের মেমোরিতে থাকে। " +
     "কোনো ডেটাবেস, অ্যানালিটিক্স বা ইমেইল নেই।",
 };
 
