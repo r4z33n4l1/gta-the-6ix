@@ -69,20 +69,24 @@ describe("hosted landing page", () => {
 
 describe("worker config", () => {
   const text = Bun.file(join(here, "wrangler.jsonc")).text();
-  test("is a public workers.dev site with no routes, bindings beyond assets, or telemetry", async () => {
+  test("is a public workers.dev site with no routes, storage or telemetry; only the online relay binds", async () => {
     const config = JSON.parse((await text).replace(/^\s*\/\/.*$/gm, ""));
     expect(config.name).toBe("gta-the-dhaka");
     expect(config.workers_dev).toBe(true);
     expect(config.observability).toEqual({ enabled: false });
-    for (const key of ["routes", "route", "d1_databases", "durable_objects", "kv_namespaces", "r2_buckets", "vars", "send_email", "ratelimits"]) {
+    for (const key of ["routes", "route", "d1_databases", "kv_namespaces", "r2_buckets", "vars", "send_email"]) {
       expect(config[key]).toBeUndefined();
     }
+    // online play: two relay Durable Objects (memory only) and edge rate limits, nothing else.
+    expect(config.durable_objects.bindings.map((b) => b.name).sort()).toEqual(["DHAKA_DISTRICTS", "DHAKA_DRIVES"]);
+    expect(config.migrations).toEqual([{ tag: "dhaka-online-v1", new_sqlite_classes: ["DhakaDriveRooms", "DhakaDriveDistrict"] }]);
+    expect(config.ratelimits.map((r) => r.name).sort()).toEqual(["GUEST_ISSUES", "GUEST_JOINS", "GUEST_RENAMES"]);
     expect(config.assets.directory).toBe("./.build/assets");
-    expect(config.assets.run_worker_first).toEqual(["/media/*", "/deck/bremner.glb", "/_parts/*"]);
+    expect(config.assets.run_worker_first).toEqual(["/media/*", "/deck/bremner.glb", "/_parts/*", "/api/*", "/drive"]);
   });
 
-  test("routes only chunked media to the Worker", () => {
-    for (const path of ["/media/trailer.mp4", "/deck/bremner.glb", "/_parts/a.bin"]) expect(routed(path)).toBe(true);
+  test("routes only chunked media and online play to the Worker", () => {
+    for (const path of ["/media/trailer.mp4", "/deck/bremner.glb", "/_parts/a.bin", "/api/guest", "/drive"]) expect(routed(path)).toBe(true);
     for (const path of ["/", "/play/", "/app.wasm", "/deck/bremner.glb.x", "/deck/city.js"]) expect(routed(path)).toBe(false);
   });
 });

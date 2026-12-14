@@ -1,4 +1,6 @@
-# Dhaka Drive checks for each pull request. The job only wraps the local
+# Dhaka Drive checks for each pull request, each push to a dhaka/** branch and
+# manual runs. Pushes let parallel work borrow GitHub's runners instead of the
+# developer's machine: `gh run download` fetches the web build afterwards. The job only wraps the local
 # runner, so the same sequence runs on a Mac with:
 #
 #   EXACT=/path/to/expo-exact bun scene/dhaka/ci.mjs
@@ -11,12 +13,15 @@ name: dhaka
 
 on:
   pull_request:
+  push:
+    branches: ["dhaka/**"]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: dhaka-${{ github.event.pull_request.number }}
+  group: dhaka-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 env:
@@ -62,11 +67,17 @@ jobs:
       - name: Dhaka checks
         run: bun scene/dhaka/ci.mjs
 
+      - name: Artifact name
+        if: always()
+        env:
+          REF: ${{ github.event.pull_request.number || github.ref_name }}
+        run: echo "ARTIFACT=dhaka-${REF//\//-}-${{ github.run_attempt }}" >> "$GITHUB_ENV"
+
       - name: Keep screenshots, logs and the web build
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: dhaka-${{ github.event.pull_request.number }}-${{ github.run_attempt }}
+          name: ${{ env.ARTIFACT }}
           if-no-files-found: warn
           retention-days: 14
           path: |

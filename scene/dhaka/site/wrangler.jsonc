@@ -14,7 +14,21 @@
     "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "none",
-    // only chunked media runs the Worker; every other file is a plain static asset.
-    "run_worker_first": ["/media/*", "/deck/bremner.glb", "/_parts/*"]
-  }
+    // chunked media and online play run the Worker; every other file is a plain static asset.
+    "run_worker_first": ["/media/*", "/deck/bremner.glb", "/_parts/*", "/api/*", "/drive"]
+  },
+  // online play (scene/dhaka/online/INTEGRATION.md): guest passes and the relay.
+  // nothing is persisted; GUEST_TOKEN_KEY is a wrangler secret, never in git.
+  "durable_objects": {
+    "bindings": [
+      { "name": "DHAKA_DRIVES", "class_name": "DhakaDriveRooms" },
+      { "name": "DHAKA_DISTRICTS", "class_name": "DhakaDriveDistrict" }
+    ]
+  },
+  "migrations": [{ "tag": "dhaka-online-v1", "new_sqlite_classes": ["DhakaDriveRooms", "DhakaDriveDistrict"] }],
+  "ratelimits": [
+    { "name": "GUEST_ISSUES", "namespace_id": "71001", "simple": { "limit": 6, "period": 60 } },
+    { "name": "GUEST_RENAMES", "namespace_id": "71002", "simple": { "limit": 10, "period": 60 } },
+    { "name": "GUEST_JOINS", "namespace_id": "71003", "simple": { "limit": 20, "period": 60 } }
+  ]
 }
