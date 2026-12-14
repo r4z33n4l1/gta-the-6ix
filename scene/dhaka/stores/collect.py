@@ -21,6 +21,7 @@ import json
 import gzip
 import math
 import re
+import shutil
 import unicodedata
 import subprocess
 import sys
@@ -502,11 +503,11 @@ class Walls:
 
     def building_for(self, point, reach):
         p = Point(point)
-        hits = [i for i in self.index.query(p, predicate="intersects")]
+        hits = [i for i in self.index.query(p, predicate="intersects") if self.zone[i] != "landmark"]
         if hits:
             return min(hits, key=lambda i: self.shapes[i].area)
-        near = self.index.query(p, predicate="dwithin", distance=reach)
-        if not len(near):
+        near = [i for i in self.index.query(p, predicate="dwithin", distance=reach) if self.zone[i] != "landmark"]
+        if not near:
             return None
         return min(near, key=lambda i: (self.shapes[i].distance(p), i))
 
@@ -541,7 +542,26 @@ class Walls:
         return out
 
 
-def district_walls(walls):
+# landmark models that read as named buildings: their names go on the roof.
+NAMED_MODELS = {"police-plaza", "bashundhara-city", "sonargaon", "intercontinental", "jamuna-future-park"}
+
+
+def landmark_plan():
+    """the plan stage.mjs builds the district with: osm ways the landmark models
+    replace, and each model's footprint, height and plot (world south, west)."""
+    bun = shutil.which("bun")
+    if not bun:
+        print("bun not found: placing signs without the landmark plan", file=sys.stderr)
+        return {"osm": [], "sites": []}
+    out = subprocess.run([bun, str(HERE / "plan.mjs")], check=True, capture_output=True, text=True).stdout
+    return json.loads(out)
+
+
+def survey_ring(ring):
+    return Polygon([(x, -z) for x, z in ring]).buffer(0)
+
+
+def district_walls(walls, plan):
     """dhaka.json footprints with the road clearance stage.mjs cuts out of them."""
     data = json.loads((DHAKA / "dhaka.json").read_text())
     area = box(*data["bounds"])
@@ -549,14 +569,20 @@ def district_walls(walls):
     roadway = union_all([LineString(r["points"]).buffer(r["width"] / 2, quad_segs=4) for r in roads])
     clearance = roadway.buffer(1.2)
     extent = area.buffer(95, join_style="mitre")
+    # as stage.mjs: the models' ways are dropped and their plots carved out of the rest.
+    replaced = set(plan["osm"])
+    plots = [survey_ring(site["plot"]) for site in plan["sites"] if site["plot"]]
+    reserved = union_all(plots) if plots else Polygon()
     for b in data["buildings"]:
-        if len(b["points"]) < 3:
+        if len(b["points"]) < 3 or b["id"] in replaced:
             continue
         shape = Polygon(b["points"]).buffer(0)
         if shape.area < 15 or not extent.intersects(shape) and b["height"] < 35:
             continue
         if not area.intersects(shape):
             continue
+        if reserved.intersects(shape):
+            shape = shape.difference(reserved.buffer(0.15))
         if clearance.intersects(shape):
             shape = shape.difference(clearance)
         geoms = getattr(shape.simplify(0.28 if CORE.intersects(shape) else 0.65), "geoms", None)
@@ -568,6 +594,13 @@ def district_walls(walls):
         walls.road_names.append(r["name"])
         walls.widths.append(r["width"])
     return data
+
+
+def landmark_walls(walls, plan):
+    """the models' footprints, for blocking and rooftop names. businesses never snap to them."""
+    for site in plan["sites"]:
+        if site["id"] in NAMED_MODELS:
+            walls.add(orient(survey_ring(site["footprint"]), 1.0), site["height"], ("l", site["id"], site["name"]), "landmark")
 
 
 def regional_walls(walls):
@@ -781,6 +814,97 @@ def building_names(walls, buildings):
     return signs, stats
 
 
+def roof_sign(walls, i, p):
+    """lettering along the roof of building i, on its longest wall facing the widest road."""
+    faces = walls.facades(i)
+    if not faces:
+        return None
+    height = walls.heights[i]
+    k = max(range(len(faces)), key=lambda k: (faces[k][3] - faces[k][5] * 0.5, -k))
+    a, b, (nx, ny), length, _, _ = faces[k]
+    if length < 7:
+        return None
+    mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+    w, h = roof_size(max(p["en"], p["bn"], key=len), length)
+    return {"p": p | {"point": (mx, my)}, "x": mx + nx * 0.05, "e": my + ny * 0.05, "y": height + 0.25, "n": (nx, ny), "w": w, "h": h, "roof": True, "building": walls.ids[i], "top": height}
+
+
+def model_names(walls):
+    """rooftop names on the landmark models that stand for named buildings."""
+    out = []
+    for i, zone in enumerate(walls.zone):
+        if zone != "landmark":
+            continue
+        _, site, name = walls.ids[i]
+        sign = roof_sign(walls, i, {"osm": "l:" + site, "en": name, "bn": "", "style": "tower", "tag": "landmark", "brand": "", "street": ""})
+        if sign:
+            out.append(sign)
+    return out
+
+
+# businesses that name the tower they fill, by osm tag, in order of preference.
+TENANTS = {"tourism=hotel": 0, "shop=mall": 1, "amenity=hospital": 2}
+
+
+def tower_names(walls, placed, roofs):
+    """a tall building with no name of its own (an open buildings gap-fill tower,
+    say) takes the name of the hotel, mall or hospital that fills it."""
+    named = {s["building"] for s in roofs}
+    best = {}
+    for s in placed:
+        p, key = s["p"], s["building"]
+        if p.get("tag") not in TENANTS or key in named or s["top"] < 30:
+            continue
+        # overture positions can be off by a block, so only osm businesses name towers here.
+        if p["osm"] is None:
+            continue
+        rank = (TENANTS[p["tag"]], str(p["osm"]))
+        if key not in best or rank < best[key][0]:
+            best[key] = (rank, p)
+    out = []
+    index = {key: i for i, key in enumerate(walls.ids)}
+    for key, (_, p) in sorted(best.items(), key=lambda kv: str(kv[0])):
+        sign = roof_sign(walls, index[key], p)
+        if sign:
+            out.append(sign)
+    return out
+
+
+# dhaka.json gives open buildings gap-fill footprints ids from 9e12 up.
+GAP_FILL = 9_000_000_000_000
+
+
+def hotel_towers(walls, placed, roofs):
+    """the tallest towers missing from osm come from open buildings, unnamed. a
+    big hotel is the likeliest tenant of one: each gap-fill tower of 60 m or more
+    takes the nearest overture hotel within 120 m (its point can be a block off),
+    one to one, and the hotel moves there from its fascia, so it still stands on
+    one building. this is how the banani sheraton finds its tower."""
+    taken = {s["building"] for s in roofs}
+    towers = [
+        i for i, key in enumerate(walls.ids)
+        if walls.zone[i] == "district" and key[1] >= GAP_FILL and walls.heights[i] >= 60 and key not in taken
+    ]
+    hotels = [s for s in placed if s["p"]["osm"] is None and s["p"]["style"] == "hotel"]
+    pairs = sorted(
+        (walls.shapes[i].distance(Point(s["p"]["point"])), str(walls.ids[i]), str(s["p"]["overture"]), i, k)
+        for i in towers
+        for k, s in enumerate(hotels)
+        if walls.shapes[i].distance(Point(s["p"]["point"])) < 120
+    )
+    used_towers, used_hotels, out = set(), set(), []
+    for _, _, _, i, k in pairs:
+        if walls.ids[i] in used_towers or k in used_hotels:
+            continue
+        sign = roof_sign(walls, i, hotels[k]["p"])
+        if sign:
+            used_towers.add(walls.ids[i])
+            used_hotels.add(k)
+            out.append(sign)
+    moved = {id(hotels[k]) for k in used_hotels}
+    return out, [s for s in placed if id(s) not in moved]
+
+
 def compact(signs, entrances):
     """stores.json: shared name table and flat sign rows in game metres."""
     table, index = [], {}
@@ -827,9 +951,20 @@ def main():
     overture, dropped, fates = read_overture(parquet, places + held)
     walls = Walls()
     walls.widths = []
-    district_walls(walls)
+    plan = landmark_plan()
+    district_walls(walls, plan)
+    landmark_walls(walls, plan)
     regional_walls(walls)
     walls.finish()
+    # a business inside a landmark model's footprint or plot has no wall of its own
+    # to hang on; the model carries its name instead.
+    modelled = union_all([survey_ring(site["plot"] or site["footprint"]).buffer(3) for site in plan["sites"]])
+    prepare(modelled)
+    inside_model = [p for p in places if modelled.contains(Point(p["point"]))]
+    places = [p for p in places if not modelled.contains(Point(p["point"]))]
+    models = [site["name"] for site in plan["sites"]]
+    overture = [p for p in overture if not modelled.contains(Point(p["point"])) and not any(similar(p["en"] or p["bn"], m) for m in models)]
+    osm.buildings = [b for b in osm.buildings if not modelled.contains(b["outline"].representative_point())]
     named, bstats = building_names(walls, osm.buildings)
     roof = [s for s in named if s.get("roof")]
     # a building whose name is also a mapped business keeps one sign, the business's.
@@ -839,6 +974,11 @@ def main():
     candidates, twins = merge_twins(places + overture + entrance)
     wall_signs, stats = place_signs(walls, candidates, osm.buildings)
     stats["mapped twice"] = twins
+    stats["inside a landmark model"] = len(inside_model)
+    roof += model_names(walls) + tower_names(walls, wall_signs, roof)
+    hotels, wall_signs = hotel_towers(walls, wall_signs, roof)
+    roof += hotels
+    stats["hotel names moved to towers"] = len(hotels)
     signs = wall_signs + roof
     table, rows, ids = compact(signs, entrance)
     # the streets to match most closely: how much of what is mapped there got a sign.
