@@ -58,9 +58,7 @@ export const place = {
     { id: "bus", x: -27.9, z: 27.8, heading: -1.515, station: "bus:Dhaka Chaka" },
     { id: "boat", x: 884.7, z: 115.8, heading: -0.192, station: "water:police-plaza" },
     { id: "expressway", x: -1122.65, z: 1662.35, heading: 1.3765 },
-    // the water taxi from fdc, under modhubag and the gulshan link bridge, and
     // the street approach to each raised hatirjheel road deck.
-    { id: "boat-fdc", x: 2802.2, z: 1496.2, heading: -1.3399, station: "water:fdc" },
     { id: "modhubag-bridge", x: 2254.2, z: 672.6, heading: -2.6332 },
     { id: "gulshan-link-bridge", x: 1513, z: 308.1, heading: -2.2947 },
     { id: "link-road-bridge", x: 854.2, z: -13.8, heading: -0.1685 },

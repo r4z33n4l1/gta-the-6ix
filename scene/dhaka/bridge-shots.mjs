@@ -4,9 +4,11 @@
 //
 //   bun scene/dhaka/bridge-shots.mjs [url] [--out dir] [--before]
 //
-// --before photographs a build from before the decks (no bridge start links):
-// the fdc leg is reached by pressing b from gulshan avenue, which boards the
-// first line at its first stop.
+// both legs board at police plaza with the ticket's select: toward fdc under
+// the gulshan link and modhubag, toward gulshan lake under the link road and
+// police plaza bridges. --before photographs a build from before these decks
+// (no bridge start links); its gulshan lake leg, which had no "Under" status,
+// is photographed every 3 s past the link road.
 import { chromium } from "../../.exact/checkout/node_modules/playwright-core/index.mjs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -89,11 +91,14 @@ async function until(page, pattern, timeout, label) {
 // passes under each named bridge, or at the point it should, before the decks.
 async function ride(start, bridges, end, name) {
   const page = await open(start);
-  if (before && start === "gulshan-avenue") {
-    await page.waitForTimeout(2000);
-    await page.keyboard.press("b");
-  }
   await page.waitForFunction(() => document.querySelector("[data-testid=world]")?.dataset.transit === "water", null, { timeout: 60000 });
+  // a ticket toward the other end of the line, chosen from the ride's select.
+  await page.evaluate((end) => {
+    const select = document.querySelector(".rail-view:not([hidden]) select");
+    const option = [...select.options].find((o) => o.text.endsWith("to " + end));
+    select.value = option.value;
+    select.dispatchEvent(new Event("change"));
+  }, end);
   await page.keyboard.press("c");
   await page.keyboard.press("c");
   await until(page, /^Next ·/, 120000, name + " leaves");
@@ -115,7 +120,7 @@ async function ride(start, bridges, end, name) {
 }
 
 // a fixed number of frames along the leg, for a build with no "Under" status.
-async function rideFrames(start, name, count) {
+async function rideFrames(start, name, count, every = 12000, wait = 0) {
   const page = await open(start);
   if (start === "gulshan-avenue") {
     await page.waitForTimeout(2000);
@@ -125,10 +130,11 @@ async function rideFrames(start, name, count) {
   await page.keyboard.press("c");
   await page.keyboard.press("c");
   await until(page, /^Next ·/, 120000, name + " leaves");
+  await page.waitForTimeout(wait);
   for (let i = 0; i < count; i++) {
     report.statuses.push(name + " " + i + ": " + (await status(page).catch(() => "")));
     await shot(page, "before-" + name + "-" + String(i).padStart(2, "0"));
-    await page.waitForTimeout(12000);
+    await page.waitForTimeout(every);
   }
   await page.context().close();
 }
@@ -170,10 +176,11 @@ const decks = [
 ];
 try {
   if (before) {
-    await rideFrames("gulshan-avenue", "fdc-leg", 24);
-    await rideFrames("boat", "plaza-leg", 12);
+    await ride("boat", decks.slice(0, 2).reverse(), "FDC", "fdc");
+    // about 310 m from police plaza to the two link road bridges.
+    await rideFrames("boat", "plaza-leg", 14, 3000, 35000);
   } else {
-    await ride("boat-fdc", decks.slice(0, 2), "Police Plaza", "fdc");
+    await ride("boat", decks.slice(0, 2).reverse(), "FDC", "fdc");
     await ride("boat", decks.slice(2), "Gulshan Lake", "plaza");
     for (const { id } of decks) await approach(id).catch((e) => report.failures.push(id + ": " + e.message));
   }
