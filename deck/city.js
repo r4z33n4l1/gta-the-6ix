@@ -59,6 +59,43 @@ async function environment(name) {
   }
 }
 
+// a macrotask boundary between heavy setup stages, so input, the host's
+// own messages and a test driver's evaluations get answered while the city
+// loads. a posted message avoids the 4 ms floor of nested timeouts.
+function breathe() {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      channel.port1.close();
+      resolve();
+    };
+    channel.port2.postMessage(0);
+  });
+}
+
+// send every texture the scene holds to the gpu a few at a time. the first
+// frame would otherwise upload them all in one long task.
+async function uploadTextures(renderer, scene, signal) {
+  const textures = new Set();
+  const collect = (value) => value?.isTexture && !value.isRenderTargetTexture && textures.add(value);
+  scene.traverse((object) => {
+    for (const material of [object.material].flat()) {
+      if (!material) continue;
+      for (const value of Object.values(material)) collect(value);
+      for (const uniform of Object.values(material.uniforms ?? {})) collect(uniform?.value);
+    }
+  });
+  let since = performance.now();
+  for (const texture of textures) {
+    if (signal.aborted) return;
+    renderer.initTexture(texture);
+    if (performance.now() - since > 30) {
+      await breathe();
+      since = performance.now();
+    }
+  }
+}
+
 function mount(world) {
   const startId = new URLSearchParams(location.search).get("start");
   const arrival = place.starts?.find(({ id }) => id === startId);
@@ -771,6 +808,8 @@ function mount(world) {
     parking = parkCars(scene, cars, positions);
     bounds = district.bounds;
     props = createProps(scene, district, parking);
+    await breathe();
+    if (signal.aborted) return;
     races = createRaces(view, scene, cars[0], district, {
       positions,
       pace,
@@ -799,6 +838,8 @@ function mount(world) {
       },
       reset: () => world.querySelector("[data-testid=restart]").click(),
     });
+    await breathe();
+    if (signal.aborted) return;
     drawMap = navigation(map, district, region);
     drawMap.resized = schedule;
     let resolveStreet;
@@ -901,6 +942,8 @@ function mount(world) {
       },
       teleport,
     });
+    await breathe();
+    if (signal.aborted) return;
     walkers = createPedestrians(
       scene, district, renderer, crowdActivity(activity.sites), footways,
       streetClearance(district, { parking, radius: 0.28 }),
@@ -927,6 +970,8 @@ function mount(world) {
         streetClearance(district, { parking, radius: 0.24 }));
       raccoons = createRaccoons(scene);
     }
+    await breathe();
+    if (signal.aborted) return;
     lighting = createTime(scene, renderer, sky, street, district);
     weather = createWeather(scene, renderer, district);
     places = createPlaces(view, scene, camera, cars, {
@@ -980,6 +1025,7 @@ function mount(world) {
         },
       });
     }
+    await uploadTextures(renderer, scene, signal);
     // build every shader the loaded city needs while the loading card is up,
     // in parallel where the driver allows, so the first drive doesn't stall.
     await renderer.compileAsync(scene, camera).catch(() => {});
