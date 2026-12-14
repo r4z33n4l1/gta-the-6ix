@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { auditDhaka, CARS, DHAKA, stageDhakaMedia } from "../editions/dhaka.mjs";
+import { isDraco, isGzip } from "./compress.mjs";
 
 const repo = resolve(import.meta.dir, "../..");
 const scratch = await mkdtemp(join(tmpdir(), "dhaka-stage-"));
@@ -51,9 +52,18 @@ test.skipIf(!output)("the packaged game has its own district, credits, identity 
     expect(read("deck/" + name).size, name).toBeGreaterThan(0);
   }
   const hash = async (file) => new Bun.CryptoHasher("sha256").update(await file.bytes()).digest("hex");
-  const district = await hash(read("deck/bremner.glb"));
-  expect(district).toBe(await hash(Bun.file(join(output, "deck/bremner.glb"))));
-  expect(district).not.toBe(await hash(Bun.file(join(repo, "deck/bremner.glb"))));
+  // the build folder keeps the plain model; players download its draco copy.
+  const plain = await hash(Bun.file(join(output, "deck/bremner.glb")));
+  expect(plain).not.toBe(await hash(Bun.file(join(repo, "deck/bremner.glb"))));
+  const served = await read("deck/bremner.glb").bytes();
+  expect(isDraco(served)).toBe(true);
+  expect(served.byteLength).toBeLessThan(30e6);
+  const card = (await read("assets.json").json()).assets.find((asset) => asset.name === "deck/bremner.glb");
+  expect(card).toMatchObject({ bytes: served.byteLength, sha256: new Bun.CryptoHasher("sha256").update(served).digest("hex") });
+  for (const name of ["draco_wasm_wrapper.js", "draco_decoder.wasm", "draco-license.txt"])
+    expect(read("deck/draco/" + name).size, name).toBeGreaterThan(0);
+  for (const sky of ["kloofendal_48d_partly_cloudy_puresky", "urban_street_01"])
+    expect(isGzip(await read("deck/materials/" + sky + "_hdri.hdr").bytes()), sky).toBe(true);
   const notices = await read("deck/map-sources.txt").text();
   expect(notices).toContain("© OpenStreetMap contributors");
   expect(notices).toContain("SIL Open Font License");

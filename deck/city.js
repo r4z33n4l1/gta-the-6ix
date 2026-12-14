@@ -36,12 +36,26 @@ import { cityClock } from "./clock.js";
 import { createTime } from "./time.js";
 import { cityTransit, transitData } from "./transit.js";
 import { createAudio } from "./audio.js";
+import { modelLoader, releaseDecoder } from "./models.js";
 
 async function environment(name) {
   const file = new URL("materials/" + name + "_hdri.hdr", import.meta.url);
-  const image = await new T.HDRLoader().loadAsync(file.href);
-  image.mapping = T.EquirectangularReflectionMapping;
-  return image;
+  // a build may store the radiance file gzipped under the same name (dhaka's
+  // does); the browser inflates it and hands the same bytes to the loader.
+  const response = await fetch(file);
+  if (!response.ok) throw Error("Missing environment " + name);
+  let bytes = await response.blob();
+  const magic = new Uint8Array(await bytes.slice(0, 2).arrayBuffer());
+  if (magic[0] === 0x1f && magic[1] === 0x8b)
+    bytes = await new Response(bytes.stream().pipeThrough(new DecompressionStream("gzip"))).blob();
+  const url = URL.createObjectURL(bytes);
+  try {
+    const image = await new T.HDRLoader().loadAsync(url);
+    image.mapping = T.EquirectangularReflectionMapping;
+    return image;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 function mount(world) {
@@ -711,7 +725,7 @@ function mount(world) {
           : place.flight
             ? loadRegion(signal)
             : null,
-        new T.GLTFLoader().loadAsync(new URL("bremner.glb", import.meta.url).href),
+        modelLoader().loadAsync(new URL("bremner.glb", import.meta.url).href),
         textures(),
         environment("kloofendal_48d_partly_cloudy_puresky"),
         environment("urban_street_01"),
@@ -730,7 +744,7 @@ function mount(world) {
         place.garage && !place.garage.includes("gt")
           ? null
           : new T.GLTFLoader().loadAsync(new URL(mobile ? "mobile/vector-gt.glb" : "vector-gt.glb", import.meta.url).href),
-      ]);
+      ]).finally(releaseDecoder);
     if (signal.aborted) return;
     scene.background = sky;
     scene.environment = street;

@@ -25,7 +25,7 @@ This folder is separate from [`hosting/`](../../../hosting/README.md), which is 
 
 ## Limits and chunking
 
-Cloudflare static assets allow 25 MiB per file and 20,000 files per version on the free plan. The Dhaka build has about 255 files totalling 163 MB. Only the generated district model `deck/bremner.glb` (111 MB) is over the size limit. The stage splits it into 20 MB parts under `/_parts/`, and the Worker joins them again for full and ranged requests. MP4s are always split into 4 MB parts so that range requests behave the same everywhere. The stage stops if a chunked file is not routed to the Worker by `run_worker_first`, or if any uploaded file is still over 25 MiB.
+Cloudflare static assets allow 25 MiB per file and 20,000 files per version on the free plan. The build's [compress step](../compress.mjs) Draco-encodes the generated district model `deck/bremner.glb` to about 15 MB, so no game file is over the limit now. The stage still splits any file over 25 MiB into 20 MB parts under `/_parts/`, and the Worker joins them again for full and ranged requests; `/deck/bremner.glb` stays routed to the Worker in case an uncompressed build is staged. MP4s are always split into 4 MB parts so that range requests behave the same everywhere. The stage stops if a chunked file is not routed to the Worker by `run_worker_first`, or if any uploaded file is still over 25 MiB.
 
 The game sets no COOP or COEP headers and uses no `SharedArrayBuffer`, the same as upstream's `/play/`. Cloudflare serves `.wasm` as `application/wasm` and revalidates assets by ETag. `_headers` adds `nosniff`, `no-referrer` and `X-Frame-Options: DENY` on the landing page.
 
