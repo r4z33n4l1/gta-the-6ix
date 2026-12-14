@@ -717,6 +717,8 @@ function mount(world) {
   async function start() {
     renderer = new T.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     renderer.setPixelRatio(Math.min(mobile ? 1.25 : 1.5, devicePixelRatio));
+    // reading shader logs waits for each compile to finish. only ?debug reads them.
+    renderer.debug.checkShaderErrors = new URLSearchParams(location.search).has("debug");
     view.prepend(renderer.domElement);
     const [region, asset, maps, sky, street, cars, district, activity, footways, transitAssets, pace, gt] =
       await Promise.all([
@@ -967,6 +969,10 @@ function mount(world) {
         },
       });
     }
+    // build every shader the loaded city needs while the loading card is up,
+    // in parallel where the driver allows, so the first drive doesn't stall.
+    await renderer.compileAsync(scene, camera).catch(() => {});
+    if (signal.aborted) return;
     resize();
     readPose();
     ready = true;
