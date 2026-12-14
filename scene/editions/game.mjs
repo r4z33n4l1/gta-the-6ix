@@ -86,7 +86,7 @@ export async function stageGame(repo, root, city) {
     throw error;
   });
   // city extras are copied last, so they replace shared files of the same name.
-  const staged = dhaka ? /\.(js|bin|css|woff2|txt)$/ : /\.(js|bin)$/;
+  const staged = dhaka ? /\.(js|bin|css|woff2|txt)$|^stores\.json$/ : /\.(js|bin)$/;
   for (const name of extras) {
     if (staged.test(name)) await copy(source("deck/" + name), "deck/" + name);
     if (name.endsWith(".bin")) await copy(source("deck/" + name), "logic/src/" + name);

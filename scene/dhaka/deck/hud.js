@@ -5,6 +5,8 @@ export const district = {
   to: { en: "Banani Road 11", bn: "বনানী রোড ১১" },
 };
 export const credit = "© OpenStreetMap contributors";
+// shop and restaurant names also come from overture maps places (cdla permissive 2.0).
+export const placesCredit = { text: "Places: Overture Maps", href: "https://docs.overturemaps.org/attribution/" };
 const osm = 'a[href="https://www.openstreetmap.org/copyright"]';
 
 // returns a cleanup function. safe to call before or after the road view exists.
@@ -23,8 +25,17 @@ export function setupHud(world) {
     const extent = doc.createElement("span");
     extent.className = "dhaka-extent";
     extent.append(quiet(doc, "Map area: "), part(doc, district.from), ...arrow(doc), part(doc, district.to));
+    // stores.js writes the nearest mapped businesses here as the player drives.
+    const nearby = doc.createElement("span");
+    nearby.className = "dhaka-nearby";
+    const places = doc.createElement("a");
+    places.className = "dhaka-places-credit";
+    places.setAttribute("href", placesCredit.href);
+    places.setAttribute("target", "_blank");
+    places.setAttribute("rel", "noopener");
+    places.textContent = placesCredit.text;
     link.before(line);
-    line.append(extent, link);
+    line.append(nearby, extent, link, places);
     // the standard credit text stays exactly as osm asks for it.
     link.textContent = credit;
     return true;

@@ -1,0 +1,180 @@
+import { afterAll, expect, test } from "bun:test";
+import { copyFileSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { stageDeck, testPlace } from "./stage-deck.mjs";
+
+// stores.json: real business and building names placed on the district's walls.
+const here = import.meta.dir;
+const data = JSON.parse(readFileSync(join(here, "deck/stores.json"), "utf8"));
+const survey = JSON.parse(readFileSync(join(here, "dhaka.json"), "utf8"));
+const stage = stageDeck("stores", testPlace());
+afterAll(() => stage.dispose());
+// signs.js lives beside location.js and is staged into deck/ by the build.
+copyFileSync(join(here, "signs.js"), stage.path("signs.js"));
+const art = await import(stage.path("stores-art.js"));
+const stores = await import(stage.path("stores.js"));
+
+const BENGALI = /[ঀ-৿]/;
+const LATIN = /^[\x00-ɏ‘-”–—]+$/;
+
+test("stores.json credits its sources and stays small", () => {
+  expect(data.attribution).toContain("© OpenStreetMap contributors");
+  expect(data.attribution).toContain("Overture Maps");
+  expect(readFileSync(join(here, "deck/stores.json")).length).toBeLessThan(800_000);
+  expect(data.styles).toEqual(art.styleNames);
+});
+
+test("thousands of real names, english and bangla in their own scripts", () => {
+  expect(data.signs.length).toBeGreaterThan(5000);
+  expect(data.names.length).toBeGreaterThan(4000);
+  let both = 0;
+  for (const [en, bn] of data.names) {
+    expect(en || bn).toBeTruthy();
+    if (en) expect(en).toMatch(LATIN);
+    if (bn) expect(bn).toMatch(BENGALI);
+    if (en && bn) both++;
+    expect((en ?? "").length).toBeLessThanOrEqual(46);
+    // an address is not a name.
+    expect(en ?? "").not.toMatch(/^\d+\s*#?\s*house$/i);
+  }
+  expect(both).toBeGreaterThan(200);
+  const all = new Set(data.names.map((n) => n[0]));
+  for (const known of ["Navana Tower", "Police Plaza Concord", "Gulshan Shopping Center"]) {
+    const found = [...all].some((n) => n?.toLowerCase().includes(known.toLowerCase().split(" ")[0]));
+    expect(found).toBe(true);
+  }
+});
+
+test("every sign has a sane size, height and facing", () => {
+  const roofs = data.signs.filter((s) => s[6]);
+  expect(roofs.length).toBeGreaterThan(100);
+  for (const [x, z, y, yaw, w, h, roof, style, name] of data.signs) {
+    expect(Number.isFinite(x + z + y + yaw)).toBe(true);
+    expect(x).toBeGreaterThan(-3200);
+    expect(x).toBeLessThan(5300);
+    expect(Math.abs(yaw)).toBeLessThanOrEqual(Math.PI + 0.01);
+    expect(style).toBeLessThan(data.styles.length);
+    expect(name).toBeLessThan(data.names.length);
+    if (roof) {
+      expect(w).toBeLessThanOrEqual(42);
+      expect(y).toBeGreaterThan(10);
+    } else {
+      expect(w).toBeGreaterThanOrEqual(1.9);
+      expect(w).toBeLessThanOrEqual(9.6);
+      expect(h).toBeGreaterThanOrEqual(0.7);
+      expect(y).toBeGreaterThanOrEqual(2.6);
+      expect(y).toBeLessThan(25);
+    }
+  }
+});
+
+// survey points are [south, east]; the game is [south, west].
+function wallDistance(x, z, buildings) {
+  const s = x,
+    e = -z;
+  let best = Infinity;
+  for (const b of buildings) {
+    const [x0, y0, x1, y1] = b.box;
+    if (s < x0 - 3 || s > x1 + 3 || e < y0 - 3 || e > y1 + 3) continue;
+    const p = b.points;
+    for (let i = 0; i < p.length; i++) {
+      const [ax, ay] = p[i],
+        [bx, by] = p[(i + 1) % p.length];
+      const dx = bx - ax,
+        dy = by - ay;
+      const t = Math.max(0, Math.min(1, ((s - ax) * dx + (e - ay) * dy) / (dx * dx + dy * dy || 1)));
+      best = Math.min(best, Math.hypot(s - ax - t * dx, e - ay - t * dy));
+    }
+  }
+  return best;
+}
+
+test("district fascias sit on a mapped building wall, facing out", () => {
+  const [n, e, s, w] = survey.bounds;
+  const buildings = survey.buildings.map((b) => {
+    const xs = b.points.map((p) => p[0]),
+      ys = b.points.map((p) => p[1]);
+    return { points: b.points, box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] };
+  });
+  const district = data.signs.filter((r) => !r[6] && r[0] > n && r[0] < s && -r[1] > e && -r[1] < w);
+  expect(district.length).toBeGreaterThan(1500);
+  // a fixed sample keeps the check fast and the same on every run.
+  const sample = district.filter((_, i) => i % 23 === 0);
+  let near = 0;
+  for (const [x, z] of sample) if (wallDistance(x, z, buildings) < 2.2) near++;
+  // the game cuts road clearance out of some footprints, so a few sit inside the mapped outline.
+  expect(near / sample.length).toBeGreaterThan(0.9);
+});
+
+test("signs on one wall never overlap", () => {
+  const byWall = new Map();
+  for (const r of data.signs.filter((r) => !r[6])) {
+    const key = `${Math.round(r[3] * 10)}:${r[2]}`;
+    if (!byWall.has(key)) byWall.set(key, []);
+    byWall.get(key).push(r);
+  }
+  let overlaps = 0;
+  for (const group of byWall.values()) {
+    group.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    for (let i = 0; i < group.length; i++)
+      for (let j = i + 1; j < Math.min(group.length, i + 6); j++) {
+        const [a, b] = [group[i], group[j]];
+        // only signs in the same plane can overlap: across the wall, not just near it.
+        const nx = Math.sin(a[3]),
+          nz = Math.cos(a[3]);
+        const across = Math.abs((b[0] - a[0]) * nx + (b[1] - a[1]) * nz);
+        const along = Math.abs((b[0] - a[0]) * nz - (b[1] - a[1]) * nx);
+        if (across < 0.3 && along < (a[4] + b[4]) / 2 - 0.15) overlaps++;
+      }
+  }
+  expect(overlaps).toBe(0);
+});
+
+test("lookups find the names around a point", () => {
+  expect(stores.storeAt(0, 0)).toBe(false);
+  expect(stores.useStores({})).toBe(false);
+  expect(stores.useStores(data)).toBe(true);
+  const [x, z] = data.signs.find((r) => !r[6]);
+  expect(stores.storeAt(x, z)).toBe(true);
+  const near = stores.storesNear(x, z, 40, 3);
+  expect(near.length).toBeGreaterThan(0);
+  expect(near.length).toBeLessThanOrEqual(3);
+  expect(stores.storeAt(99999, 99999)).toBe(false);
+});
+
+function recorder() {
+  const drawn = [];
+  const state = { font: "", fillStyle: "" };
+  const ctx = new Proxy(state, {
+    get(target, key) {
+      if (key === "fillText") return (text) => drawn.push({ text, font: target.font });
+      if (key === "measureText") return (text) => ({ width: text.length * 10 });
+      if (key in target) return target[key];
+      if (key === "createLinearGradient") return () => ({ addColorStop() {} });
+      return () => {};
+    },
+    set(target, key, value) {
+      target[key] = value;
+      return true;
+    },
+  });
+  return { ctx, drawn };
+}
+
+test("fascias draw the real name, bangla in the bundled face, for every style", () => {
+  for (const style of art.styleNames) {
+    const { ctx, drawn } = recorder();
+    art.drawFascia(ctx, 500, 100, "Prince Pharma", "প্রিন্স ফার্মা", style);
+    expect(drawn.map((d) => d.text)).toEqual(["Prince Pharma", "প্রিন্স ফার্মা"]);
+    expect(drawn[1].font).toContain("Dhaka Bangla");
+  }
+  const { ctx, drawn } = recorder();
+  art.drawRoof(ctx, 1000, 120, "Navana Tower", "");
+  expect(drawn.map((d) => d.text)).toEqual(["NAVANA TOWER"]);
+});
+
+test("chains get the plain category style, not a brand's", () => {
+  const source = readFileSync(join(here, "deck/stores-art.js"), "utf8") + readFileSync(join(here, "deck/stores.js"), "utf8");
+  for (const brand of ["KFC", "Pizza Hut", "Aarong", "Bata", "Shwapno", "logo"])
+    expect(source.toLowerCase()).not.toContain(brand.toLowerCase() + '"');
+});

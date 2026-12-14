@@ -3,6 +3,7 @@ import { setupHud } from "./hud.js";
 import { citySigns } from "./signs.js";
 import { createFleet } from "./fleet.js";
 import { addLandmarks } from "./landmarks.js";
+import { addStores, storeAt } from "./stores.js";
 import { drawNumberPlate } from "./number-plate.js";
 import { MAX, densityControl, trafficTarget } from "./density.js";
 import { street } from "./street.js";
@@ -36,6 +37,13 @@ export const place = {
     accent: "#08665c",
   },
   garage: ["sedan", "trail"],
+  // ?start=<id> spawns on a shopping street, for screenshots of the real store signs.
+  starts: [
+    { id: "gulshan-avenue", road: { x: -150, z: -5 } },
+    { id: "banani-11", road: { x: -1159, z: 1374.4 } },
+    { id: "kemal-ataturk", road: { x: -1502, z: 1396 } },
+    { id: "kawran-bazar", x: 3260, z: 2452, heading: -1.903 },
+  ],
   leftHandTraffic: true,
   taxis: false,
   phone: false,
@@ -46,7 +54,13 @@ export const place = {
   ghosts: false,
   citySigns,
   setupHud,
-  addLandmarks,
+  addLandmarks(scene) {
+    addLandmarks(scene);
+    // real shop, bank and building names on the walls, from stores.json.
+    addStores(scene);
+  },
+  // road-life leaves its generic shopfront off a wall that carries a real one.
+  storeAt,
   createFleet,
   // street vehicles are sized for the busiest density; the setting and the
   // hour pick how many of them are on the road.

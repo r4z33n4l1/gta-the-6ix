@@ -30,3 +30,30 @@ The district is a single deck. The collector drops tunnels, negative layers, lay
 Water includes lakes, ponds, reservoirs, canals and river areas, mapped as closed ways or multipolygon relations. Gulshan Lake, its Banani and Baridhara arms and Hatirjheel are the largest. Polygons are clipped 400 m beyond the rectangle and split through islands to give simple rings. Parks include parks, gardens, playgrounds, recreation grounds, grass and woods. Paths are footways, paths, cycleways and steps that cross a park. Points of interest are named neighbourhoods, attractions and parks.
 
 Buildings are limited to the rectangle plus 95 m. Footprints smaller than 20 m² are omitted. The collector also drops footprints that are more than half on a carriageway. Outlines are simplified to 0.3 m. Heights use the `height` tag, then `building:levels` at 3.2 m a level (`source: "levels"`). Otherwise the height is estimated from the footprint as 6, 12 or 20 m (`source: "estimate"`). Inner courtyards are filled. Most Dhaka buildings have no height tags, so the skyline is approximate.
+
+## Shop and building names
+
+`deck/stores.json` puts the real names of shops, restaurants, banks, pharmacies, hospitals, schools, mosques, offices, hotels and named buildings on the walls they stand behind. `stores/collect.py` builds it, and `stores/counts.json` records what it kept, by source, zone and category.
+
+- [OpenStreetMap](https://www.openstreetmap.org/copyright) supplies most of the names, from the same Geofabrik extract as `dhaka.json`. The collector keeps nodes and areas tagged `shop`, `amenity` (restaurants, cafes, fast food, banks, pharmacies, hospitals, clinics, schools, places of worship, fuel and similar), `office`, `tourism=hotel`, `craft`, `healthcare` or `brand`, and buildings that have a `name`. It keeps `name`, `name:en`, `name:bn`, `brand` and `addr:street`. The data is © OpenStreetMap contributors, under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). `stores.json` is a derived database under the same licence.
+- [Overture Maps Foundation Places](https://docs.overturemaps.org/guides/places/) fills gaps where OpenStreetMap has no storefront. The theme is published under the [CDLA Permissive 2.0](https://cdla.dev/permissive-2-0/), and its Foursquare records are under Apache 2.0. Each row lists its sources and their licences. The collector keeps only rows whose every source is CDLA Permissive 2.0 (Meta, Microsoft, Uberall, PinMeTo, DAC) or CC0 1.0 (AllThePlaces). Foursquare rows are left out. A row must also have a storefront category, a confidence of at least 0.9 and no OpenStreetMap business with a similar name within 45 m. Overture does not require attribution, but the game credits it as "Places: Overture Maps" beside "© OpenStreetMap contributors". CDLA Permissive 2.0 allows the data to be combined with the ODbL database, as long as the CDLA terms stay with it.
+- No Google Maps, Google Places or Street View data or imagery is used, and no page was scraped.
+
+Names are shown as plain text in a generic style for their category, such as a green cross for pharmacies or a pediment for banks. Chains such as KFC, Pizza Hut or Aarong get the same plain style as everyone else. No logo, brand artwork, trademark colour scheme or slogan is used. English comes from `name:en` or a Latin `name`, and Bangla from `name:bn` or a Bengali `name`. A sign shows both when both are mapped, and one when only one is mapped. It never shows a transliteration. Descriptions after a comma or a bar, addresses such as "House 12", and generic labels such as "Pharmacy" are dropped.
+
+Placement uses the walls the game draws. In the detailed district, the walls are the `dhaka.json` footprints, with the same road clearance and simplification as `scene/editions/stage.mjs`. Outside it, they are the regional boxes in `region/world.json.gz`. A business goes on the building that contains it, or the nearest one within 22 m in the district and 30 m in the region. It faces the street-facing wall nearest to it, and a wall facing its `addr:street` wins. Signs on one wall are packed side by side and then floor by floor, up to six floors, at 2.7 m and every 3.3 m above that. Named towers of at least 22 m, or 14 m when the name says Tower, Plaza, Centre, Complex, Mall, Market or Bhaban, get rooftop lettering along their longest street wall. Other named buildings get a sign over the entrance.
+
+The covered area runs from the district's north edge to Dhanmondi, which is survey `[-2900, -4800, 5000, 1950]` (south, east). It includes Gulshan, Banani, Mohakhali, Tejgaon, Hatirjheel, Kawran Bazar, Panthapath and Dhanmondi. The game draws only the signs near the camera, from two canvas atlases: 64 fascias within 150 m and 32 rooftop names within 950 m, or 16 rooftop names on phones, which also use half-size atlases. Road-life's generic shopfronts stay only on walls that have no real sign within 9 m.
+
+### Rebuild
+
+```sh
+cache="${TMPDIR:-/tmp}/dhaka-stores"
+mkdir -p "$cache"
+# optional: overture places for the same box. it is about 11 MB, so keep it out of git.
+uvx overturemaps download --bbox=90.366,23.733,90.440,23.810 -f geoparquet --type=place -o "$cache/places.parquet"
+uv run scene/dhaka/stores/collect.py /path/to/bangladesh-261212.osm.pbf "$cache/places.parquet"
+bun test scene/dhaka/stores.test.mjs
+```
+
+The places file used here was downloaded on 13 December 2026. Rerun the collector whenever `dhaka.json` or `region/world.json.gz` changes, for example after a height join, so rooftop names sit on the roofs the game draws. Without the parquet path, the collector uses OpenStreetMap only.

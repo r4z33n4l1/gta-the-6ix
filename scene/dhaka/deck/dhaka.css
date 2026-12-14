@@ -321,3 +321,21 @@ body:has(a[href^="/__dev/open"]) .road-view .dhaka-credit {
     text-shadow: none;
   }
 }
+
+/* real businesses beside the road (stores.js) and the overture places credit */
+:root .road-view .dhaka-nearby {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--dhaka-marigold);
+}
+:root .road-view .dhaka-nearby:empty {
+  display: none;
+}
+:root .road-view .dhaka-credit a.dhaka-places-credit {
+  opacity: 0.85;
+}
+@media (max-width: 720px) {
+  :root .road-view .dhaka-nearby {
+    display: none;
+  }
+}
