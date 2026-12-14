@@ -29,6 +29,8 @@
   "ratelimits": [
     { "name": "GUEST_ISSUES", "namespace_id": "71001", "simple": { "limit": 6, "period": 60 } },
     { "name": "GUEST_RENAMES", "namespace_id": "71002", "simple": { "limit": 10, "period": 60 } },
-    { "name": "GUEST_JOINS", "namespace_id": "71003", "simple": { "limit": 20, "period": 60 } }
+    { "name": "GUEST_JOINS", "namespace_id": "71003", "simple": { "limit": 20, "period": 60 } },
+    // chunked media (the district model, trailer ranges) per connection address.
+    { "name": "MEDIA_REQUESTS", "namespace_id": "71004", "simple": { "limit": 120, "period": 60 } }
   ]
 }

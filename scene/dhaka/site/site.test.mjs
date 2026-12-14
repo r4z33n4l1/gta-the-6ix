@@ -80,7 +80,7 @@ describe("worker config", () => {
     // online play: two relay Durable Objects (memory only) and edge rate limits, nothing else.
     expect(config.durable_objects.bindings.map((b) => b.name).sort()).toEqual(["DHAKA_DISTRICTS", "DHAKA_DRIVES"]);
     expect(config.migrations).toEqual([{ tag: "dhaka-online-v1", new_sqlite_classes: ["DhakaDriveRooms", "DhakaDriveDistrict"] }]);
-    expect(config.ratelimits.map((r) => r.name).sort()).toEqual(["GUEST_ISSUES", "GUEST_JOINS", "GUEST_RENAMES"]);
+    expect(config.ratelimits.map((r) => r.name).sort()).toEqual(["GUEST_ISSUES", "GUEST_JOINS", "GUEST_RENAMES", "MEDIA_REQUESTS"]);
     expect(config.assets.directory).toBe("./.build/assets");
     expect(config.assets.run_worker_first).toEqual(["/media/*", "/deck/bremner.glb", "/_parts/*", "/api/*", "/drive"]);
   });
@@ -115,6 +115,18 @@ describe("worker", () => {
     expect(part.status).toBe(206);
     expect(part.headers.get("content-range")).toBe("bytes 3-8/10");
     expect([...new Uint8Array(await part.arrayBuffer())]).toEqual([3, 4, 5, 6, 7, 8]);
+  });
+
+  test("limits chunked media per connection address", async () => {
+    let calls = 0;
+    const limiter = { limit: async ({ key }) => ({ success: key === "media:1.2.3.4" && ++calls <= 2 }) };
+    const ask = (ip) => worker.fetch(new Request("https://gta-the-dhaka.example.workers.dev/media/trailer.mp4", { headers: { "CF-Connecting-IP": ip } }), { ASSETS: assets, MEDIA_REQUESTS: limiter });
+    expect((await ask("1.2.3.4")).status).toBe(200);
+    expect((await ask("1.2.3.4")).status).toBe(200);
+    const third = await ask("1.2.3.4");
+    expect(third.status).toBe(429);
+    expect(third.headers.get("retry-after")).toBe("60");
+    expect((await ask("5.6.7.8")).status).toBe(429);
   });
 
   test("hides the parts and passes everything else to the assets", async () => {
