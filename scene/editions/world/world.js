@@ -85,8 +85,15 @@ export async function loadWorld(signal) {
     };
     const drawBase = createMapLayer(data, roads, terrain.image);
     const pickRoad = (p) => (roads.gap(p.x, p.z) < 0 ? context.localArrival(p) : pinArrival(data, roads, p));
+    // a city may draw its own layer (transit, say) over the atlas base.
+    const atlasBase = place.mapOverlay
+      ? (ctx, view) => {
+          drawBase(ctx, view);
+          place.mapOverlay(ctx, view);
+        }
+      : drawBase;
     const options = {
-      drawBase,
+      drawBase: atlasBase,
       pickRoad,
       ...context,
       data,

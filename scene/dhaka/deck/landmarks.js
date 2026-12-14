@@ -73,6 +73,7 @@ const tone = {
   mirror: "#3b5566",
   water: "#ffffff",
   lamp: "#ffd7a1",
+  asphalt: "#3d4044",
 };
 
 // ---------------------------------------------------------------- geometry kit
@@ -524,11 +525,16 @@ export function landmarkAt(x, z, margin = 0) {
   return null;
 }
 
+// the road bridges the water taxi passes under hump to this crest. rust drives
+// the same profile (scene/dhaka/gardiner.rs, from transit/collect.py).
+export const RAISED_ROADS = { "hatirjheel-modhubag": 4.6, "hatirjheel-gulshan-link": 4.6 };
+
 // a bridge deck's height above grade, d metres along its mapped line:
-// footbridges arch over the boats; road decks stay at grade for traffic.
+// footbridges arch over the boats, and so do the raised road decks. the other
+// road decks stay at grade for traffic.
 export function deckRise(site, d) {
-  if (site.kind !== "foot") return 0;
-  const crest = Math.min(6, 1.5 + site.length * 0.035);
+  const crest = site.kind === "foot" ? Math.min(6, 1.5 + site.length * 0.035) : RAISED_ROADS[site.id] ?? 0;
+  if (!crest) return 0;
   return crest * Math.sin((Math.PI * Math.max(0, Math.min(site.length, d))) / site.length);
 }
 
@@ -550,7 +556,7 @@ export function bridgeSoffit(site, x, z, margin = 0) {
     walked += l;
   }
   if (!best || best.off > site.width / 2 + 0.8 + margin) return null;
-  return site.kind === "foot" ? deckRise(site, best.d) - 0.5 : -0.7;
+  return site.kind === "foot" ? deckRise(site, best.d) - 0.5 : RAISED_ROADS[site.id] ? deckRise(site, best.d) - 0.9 : -0.7;
 }
 
 // ------------------------------------------------- national parliament house
@@ -1106,7 +1112,7 @@ function policePlaza(kit, site) {
 
 // the lake's crossings: white fascias and rails along the mapped deck, lamp
 // posts, a leaning parabolic arch over the long road spans, and humped decks
-// for the footbridges. road decks stay at grade so traffic passes through.
+// for the footbridges and the raised road decks. other road decks stay at grade.
 function bridge(kit, site) {
   kit.world();
   const line = site.line;
@@ -1124,7 +1130,8 @@ function bridge(kit, site) {
       nz = (bx - ax) / l;
     const ya = hump(run),
       yb = hump(run + l);
-    if (foot) {
+    const raised = !foot && RAISED_ROADS[site.id];
+    if (foot || raised) {
       const deck = [];
       const p = (x, y, z) => [x, y, z];
       const corners = [
@@ -1133,8 +1140,12 @@ function bridge(kit, site) {
         p(bx - nx * half, yb, bz - nz * half),
         p(ax - nx * half, ya, az - nz * half),
       ];
-      quad(deck, ...corners, [0, 1, 0]);
-      const under = corners.map(([x, y, z]) => [x, y - 0.5, z]);
+      if (raised) {
+        const road = [];
+        quad(road, ...corners, [0, 1, 0]);
+        kit.add("solid", mesh(road), tone.asphalt);
+      } else quad(deck, ...corners, [0, 1, 0]);
+      const under = corners.map(([x, y, z]) => [x, y - (raised ? 0.9 : 0.5), z]);
       quad(deck, ...under, [0, -1, 0]);
       for (const side of [1, -1]) {
         const k = side > 0 ? [0, 1] : [3, 2];
@@ -1149,10 +1160,10 @@ function bridge(kit, site) {
         b = [bx + ox, yb, bz + oz];
       if (!foot) {
         const fascia = [];
-        const lo = -0.7,
+        const lo = raised ? -0.9 : -0.7,
           hi = 0.4;
-        quad(fascia, [a[0], lo, a[2]], [b[0], lo, b[2]], [b[0], hi, b[2]], [a[0], hi, a[2]], [side * nx, 0, side * nz]);
-        quad(fascia, [a[0], hi, a[2]], [b[0], hi, b[2]], [b[0] - nx * side * 0.5, hi, b[2] - nz * side * 0.5], [a[0] - nx * side * 0.5, hi, a[2] - nz * side * 0.5], [0, 1, 0]);
+        quad(fascia, [a[0], ya + lo, a[2]], [b[0], yb + lo, b[2]], [b[0], yb + hi, b[2]], [a[0], ya + hi, a[2]], [side * nx, 0, side * nz]);
+        quad(fascia, [a[0], ya + hi, a[2]], [b[0], yb + hi, b[2]], [b[0] - nx * side * 0.5, yb + hi, b[2] - nz * side * 0.5], [a[0] - nx * side * 0.5, ya + hi, a[2] - nz * side * 0.5], [0, 1, 0]);
         kit.add("solid", mesh(fascia), tone.white);
       }
       kit.strut(tone.steel, [a[0], a[1] + 1.05, a[2]], [b[0], b[1] + 1.05, b[2]], 0.1);
