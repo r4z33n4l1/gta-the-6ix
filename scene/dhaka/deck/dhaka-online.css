@@ -190,6 +190,81 @@
   opacity: 0.6;
 }
 
+/* drive with friends, arrivals and departures. */
+.dhaka-online[data-room] i {
+  box-shadow: 0 0 0 2px #fff, 0 0 7px #78f6d561;
+}
+.dhaka-online-room {
+  margin: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  color: #f4d38a;
+}
+.dhaka-online-sheet li[data-away] {
+  opacity: 0.6;
+}
+.dhaka-online-toasts {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  width: max-content;
+  max-width: min(300px, calc(100vw - 24px));
+  pointer-events: none;
+}
+.dhaka-online-sheet:not([hidden]) ~ .dhaka-online-toasts {
+  display: none;
+}
+.dhaka-online-toasts li {
+  background: #04191df0;
+  box-shadow: var(--rim, inset 0 0 0 1px #f7eed824);
+  border-radius: 14px;
+  padding: 7px 12px;
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  animation: dhaka-online-toast 4.5s ease forwards;
+}
+@keyframes dhaka-online-toast {
+  0% { opacity: 0; transform: translateY(-4px); }
+  6%, 85% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dhaka-online-toasts li { animation: none; }
+}
+.dhaka-online-share {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 8px 0 4px;
+}
+.dhaka-online-share[hidden] {
+  display: none;
+}
+.dhaka-online-code {
+  font: 700 22px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.08em;
+  color: #f4d38a;
+  user-select: all;
+}
+.dhaka-online-friends-dialog .dhaka-online-create {
+  margin-top: 6px;
+}
+.dhaka-online-friends-dialog input {
+  text-transform: uppercase;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  letter-spacing: 0.06em;
+}
+
 @media (max-width: 640px) {
   .road-view .dhaka-online {
     top: 64px;
@@ -197,5 +272,17 @@
   }
   .road-view .dhaka-online-toggle .dhaka-online-bn {
     display: none;
+  }
+  .dhaka-online-sheet {
+    width: min(260px, calc(100vw - 24px));
+  }
+  .dhaka-online-toasts .dhaka-online-bn {
+    display: none;
+  }
+  .dhaka-online-picker {
+    padding: 18px 16px;
+  }
+  .dhaka-online-picker button {
+    min-height: 44px;
   }
 }
