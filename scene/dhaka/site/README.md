@@ -15,7 +15,7 @@ This folder is separate from [`hosting/`](../../../hosting/README.md), which is 
 
 | File | Purpose |
 | --- | --- |
-| `wrangler.jsonc` | Worker `gta-the-dhaka`. `workers_dev: true`, no routes, observability off. Static assets from `.build/assets`, and only `/media/*`, `/deck/bremner.glb` and `/_parts/*` run the Worker |
+| `wrangler.jsonc` | Worker `gta-the-dhaka`. `workers_dev: true`, no routes, observability off. Static assets from `.build/assets`; only `/media/*`, `/deck/bremner.glb`, `/_parts/*` and online play (`/api/*`, `/drive`) run the Worker. Online play binds two memory-only relay Durable Objects and three edge rate limits (see `../online/INTEGRATION.md`) |
 | `worker.js`, `serve.js` | Serves the chunked media from `.build/media.json` with Range support (Safari needs it for video) and returns 404 for `/_parts/`. All other requests go to the static assets |
 | `stage.mjs` | Assembles `.build/assets`, audits it, chunks large media and prints the inventory |
 | `landing.mjs` | Builds the hosted landing page from the local one |
@@ -91,4 +91,4 @@ WRANGLER_SEND_METRICS=false wrangler deploy --dry-run
 WRANGLER_SEND_METRICS=false wrangler deploy
 ```
 
-The first deploy creates the Worker `gta-the-dhaka` at `https://gta-the-dhaka.<account-subdomain>.workers.dev/`. It needs no secrets, D1 database or migrations. To take it down, run `wrangler delete --name gta-the-dhaka`.
+The first deploy creates the Worker `gta-the-dhaka` at `https://gta-the-dhaka.<account-subdomain>.workers.dev/`. It needs no D1, KV or R2. Online play needs one secret, set once from this folder and never committed: `openssl rand -base64 48 | wrangler secret put GUEST_TOKEN_KEY`. Without it the game stays solo and says online play isn't available. To take it down, run `wrangler delete --name gta-the-dhaka`.
