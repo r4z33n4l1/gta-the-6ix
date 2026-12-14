@@ -34,6 +34,9 @@ pub struct Options {
     // floods and road closures from the city deck, see physics/hazards.rs.
     #[live]
     pub hazards: String,
+    // a passenger's seat: "x,z,heading" of the hired rickshaw or cng, or empty.
+    #[live]
+    pub ride: String,
 }
 
 fn publish_position(w: &mut World, ticks: u64) {
@@ -233,13 +236,16 @@ impl Game for TorontoDrive {
                 "clear"
             };
             driver.set_weather(weather);
+            let riding = driver.ride(&options.ride);
             let advanced = moved
-                || driver.step(
-                    controls.axes(input.stick("drive")),
-                    controls.brake || input.held("brake"),
-                    input.pressed("interact"),
-                    dt,
-                );
+                || riding.unwrap_or(false)
+                || (riding.is_none()
+                    && driver.step(
+                        controls.axes(input.stick("drive")),
+                        controls.brake || input.held("brake"),
+                        input.pressed("interact"),
+                        dt,
+                    ));
             driver.register_damage(before);
             advanced || contact || configured || hazards
         };

@@ -85,8 +85,9 @@ export function coverage(pose) {
 // the dhaka garage: the two cars plus the cng and the pedal rickshaw that
 // dhaka/gameplay adds. a peer without a model for a kind draws the sedan.
 export const models = new Set(["sedan", "trail", "cng", "rickshaw"]);
-// riding a water taxi, the mrt or a bus: a marker where the rider is, no car.
-export const travels = new Set(["boat", "metro", "bus"]);
+// riding a water taxi, the mrt, a bus or a hired cng or rickshaw as a
+// passenger: a marker where the rider is, no car.
+export const travels = new Set(["boat", "metro", "bus", "cng", "rickshaw"]);
 const isPaint = hex => finishes.some(([, color]) => color === hex);
 export const inAtlas = (x, z) => x >= atlas.x0 && x <= atlas.x1 && z >= atlas.z0 && z <= atlas.z1;
 

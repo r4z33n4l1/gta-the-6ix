@@ -12,6 +12,7 @@ import { roadClass } from "./street.js";
 import { chooseOffer, clock, createTrip, modeFor, modes, roadIndex } from "./fares.js";
 import { checkpoint, closures, createCheckpoint, floodClock, openRoads, plan } from "./dhaka-hazards.js";
 import { bangla, createWallet, takaBn, taka } from "./wallet.js";
+import { createHail } from "./hail.js";
 
 const TICKS = 60;
 const hypot = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -77,6 +78,11 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
     searchedAt = null,
     uiKey = "";
   const flood = floodClock();
+  // riding as a passenger: hail a cng or rickshaw on foot (hail.js).
+  const hail = createHail({
+    view, scene, district, races, wallet, signal, schedule, focus, ground, onRoad,
+    alert: (...a) => alert(...a),
+  });
   const held = new Set();
   const police = createCheckpoint();
 
@@ -88,7 +94,11 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
     alertUntil = clockTicks + seconds * TICKS;
   }
 
+  let shownWallet = "";
   function showWallet() {
+    const key = wallet.balance + "|" + wallet.state.trips;
+    if (key === shownWallet) return;
+    shownWallet = key;
     $(".amount").textContent = taka(wallet.balance);
     $(".amount-bn").textContent = takaBn(wallet.balance);
     const { trips } = wallet.state;
@@ -401,7 +411,7 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
   let lastLevel = 0;
 
   // pose is the driver's pose; busy is true in a race, flight, transit or replay.
-  function update(pose, { dt, busy, raceBusy }) {
+  function update(pose, { dt, busy, raceBusy, hour = 15, fleet = null, traffic = null }) {
     if (!pose) return false;
     lastPose = pose;
     vehicle = pose.vehicle || "sedan";
@@ -443,6 +453,10 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
       lastActive = activeKey;
     }
     updateDetour(hazard.barriers);
+    const riding = hail.update(pose, {
+      dt, busy: busy || raceBusy, hour, fleet, signal: traffic, hazard, raining, level,
+    });
+    if (riding) showWallet();
     for (const f of hazard.water) {
       const sheet = waterSheet(f);
       sheet.visible = f.depth > 0.02;
@@ -498,7 +512,7 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
     if (hud.hidden !== busy) hud.hidden = busy;
     render();
     // keep frames coming while anything here changes or waits on a stop.
-    return online || (level > 0 && level < 1) || police.blocking || !alertBox.hidden || Boolean(hazard.active.length);
+    return riding || online || (level > 0 && level < 1) || police.blocking || !alertBox.hidden || Boolean(hazard.active.length);
   }
 
   showWallet();
@@ -506,10 +520,15 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
   return {
     update,
     wallet,
+    camera: (cam, dt) => hail.camera(cam, dt),
+    get riding() {
+      return hail.riding;
+    },
     get state() {
       return { online, offer, trip, receipt, level: flood.level, active: lastActive, checkpoint: police.state.phase };
     },
     dispose() {
+      hail.dispose();
       scene.remove(group);
       hud.remove();
       css.remove();

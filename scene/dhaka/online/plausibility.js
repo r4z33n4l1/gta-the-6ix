@@ -21,7 +21,7 @@ export const maxSpeed = {
 export const slackMeters = 25;
 export const stepGrace = 1.25;
 // reasons a client may give for a jump.
-export const sanctioned = new Set(["restart", "fly", "metro", "boat", "bus", "garage", "race", "resume"]);
+export const sanctioned = new Set(["restart", "fly", "metro", "boat", "bus", "cng", "rickshaw", "garage", "race", "resume"]);
 export const travelsPerMinute = 8;
 // a notice excuses the next jump within this time.
 export const travelWindowMs = 20_000;

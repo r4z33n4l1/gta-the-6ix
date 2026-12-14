@@ -3,6 +3,8 @@
 // so restarting the drive keeps the money. a damaged save starts fresh.
 export const WALLET_KEY = "dhaka-drive/v1/wallet";
 export const RACE_PRIZE = 500;
+// a new wallet starts with pocket money, enough for a first rickshaw or cng.
+export const POCKET_MONEY = 500;
 
 const digits = "০১২৩৪৫৬৭৮৯";
 // bangladesh groups thousands the south asian way: 1,25,000.
@@ -17,7 +19,7 @@ export const bangla = (text) => String(text).replace(/[0-9]/g, (d) => digits[d])
 export const taka = (n) => "৳" + grouped(n);
 export const takaBn = (n) => "৳" + bangla(grouped(n));
 
-const blank = () => ({ balance: 0, fares: 0, tips: 0, prizes: 0, trips: 0, ratings: 0, best: 0, log: [] });
+const blank = () => ({ balance: POCKET_MONEY, fares: 0, tips: 0, prizes: 0, spent: 0, trips: 0, ratings: 0, best: 0, log: [] });
 const whole = (n) => Number.isSafeInteger(n) && n >= 0;
 
 export function createWallet(storage = globalThis.localStorage) {
@@ -27,6 +29,7 @@ export function createWallet(storage = globalThis.localStorage) {
     if (
       saved &&
       ["balance", "fares", "tips", "prizes", "trips", "best"].every((k) => whole(saved[k])) &&
+      (saved.spent === undefined || whole(saved.spent)) &&
       typeof saved.ratings === "number" &&
       saved.ratings >= 0 &&
       saved.ratings <= 5 * saved.trips &&
@@ -68,6 +71,16 @@ export function createWallet(storage = globalThis.localStorage) {
       entry("fare", fare + tip, label);
       save();
       return fare + tip;
+    },
+    // a fare paid as a passenger. returns false, paying nothing, when short.
+    canPay: (amount) => whole(amount) && amount <= state.balance,
+    pay(amount, label) {
+      if (!whole(amount) || amount > state.balance) return false;
+      state.balance -= amount;
+      state.spent = (state.spent ?? 0) + amount;
+      entry("ride", -amount, label);
+      save();
+      return true;
     },
     // new event stars from the city events career.
     prize(stars, label) {

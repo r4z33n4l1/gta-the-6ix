@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { roadClass } from "./deck/street.js";
 import { carStands, rickshawStands } from "./deck/fare-places.js";
 import { chooseOffer, clock, createTrip, expectedSeconds, modeFor, modes, quote, roadIndex, settle, unit } from "./deck/fares.js";
-import { RACE_PRIZE, WALLET_KEY, bangla, createWallet, grouped, taka, takaBn } from "./deck/wallet.js";
+import { POCKET_MONEY, RACE_PRIZE, WALLET_KEY, bangla, createWallet, grouped, taka, takaBn } from "./deck/wallet.js";
 import {
   CYCLE, activeClosures, checkpoint, closures, createCheckpoint, encode, floodClock, floods, openRoads, plan,
 } from "./deck/dhaka-hazards.js";
@@ -246,12 +246,12 @@ describe("wallet", () => {
   test("fares, tips and race prizes are saved and restored", () => {
     const storage = memory();
     const wallet = createWallet(storage);
-    expect(wallet.balance).toBe(0);
+    expect(wallet.balance).toBe(POCKET_MONEY);
     wallet.ride({ fare: 180, tip: 30, rating: 5 }, "Banani Road 11");
     wallet.ride({ fare: 120, tip: 0, rating: 3.4 }, "Kakoli");
     expect(wallet.prize(2, "stars")).toBe(2 * RACE_PRIZE);
     expect(wallet.prize(0, "none")).toBe(0);
-    expect(wallet.balance).toBe(180 + 30 + 120 + 2 * RACE_PRIZE);
+    expect(wallet.balance).toBe(POCKET_MONEY + 180 + 30 + 120 + 2 * RACE_PRIZE);
     expect(wallet.rating).toBe(4.2);
     const again = createWallet(storage);
     expect(again.state).toEqual(wallet.state);
@@ -262,12 +262,12 @@ describe("wallet", () => {
     for (const bad of ["{", '{"balance":-5}', '{"balance":10,"fares":0,"tips":0,"prizes":0,"trips":0,"best":0,"ratings":9,"log":[]}', "null"]) {
       const storage = memory();
       storage.setItem(WALLET_KEY, bad);
-      expect(createWallet(storage).balance).toBe(0);
+      expect(createWallet(storage).balance).toBe(POCKET_MONEY);
     }
     // no storage at all still plays.
     const wallet = createWallet({ getItem: () => { throw Error("blocked"); }, setItem: () => { throw Error("blocked"); } });
     wallet.ride({ fare: 100, tip: 0, rating: 4 }, "x");
-    expect(wallet.balance).toBe(100);
+    expect(wallet.balance).toBe(POCKET_MONEY + 100);
   });
 });
 

@@ -9,6 +9,8 @@ import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { floods } from "./deck/dhaka-hazards.js";
+import { carStands } from "./deck/fare-places.js";
+import { pilots } from "./deck/autopilot.js";
 
 const args = process.argv.slice(2);
 const flag = (name) => {
@@ -199,6 +201,72 @@ async function fares(page) {
   await page.getByTestId("world").focus();
 }
 
+// hail a waiting cng on foot, haggle, ride to a named place on autopilot and
+// pay from the wallet on arrival.
+async function ride(page) {
+  const stand = carStands.find((s) => s.id === "banani11");
+  const [dx, dz] = along(stand.at);
+  const lane = pilots.cng.lane + 1.2;
+  const cng = [stand.at[0] + dz * lane, stand.at[1] - dx * lane];
+  // park twelve metres short of the stand and get out.
+  await teleport(page, [stand.at[0] - dx * 12, stand.at[1] - dz * 12], headingOf([dx, dz]));
+  await page.waitForTimeout(800);
+  await page.keyboard.press("e");
+  await page.waitForFunction(() => document.querySelector("[data-testid=city-pose]").textContent.split(",")[6] === "1", null, { timeout: 8000 });
+  // walk up until the driver can be called.
+  await page.keyboard.down("w");
+  try {
+    await page.locator(".hail-call:not([hidden])").waitFor({ timeout: 8000 });
+  } finally {
+    await page.keyboard.up("w");
+  }
+  report.hailNear = await pose(page);
+  report.cng = cng;
+  const before = await page.locator(".dhaka-wallet .amount").textContent();
+  await page.keyboard.press("e");
+  await page.locator('.hail-talk[data-step="where"]').waitFor({ timeout: 5000 });
+  // the nearest named place the driver agrees to.
+  const places = page.locator(".hail-places [data-place]");
+  const count = await places.count();
+  for (let i = 0; i < count; i++) {
+    await places.nth(i).click();
+    if ((await page.locator(".hail-talk").getAttribute("data-step")) === "haggle") break;
+    await page.locator('[data-talk="elsewhere"]').click();
+  }
+  await page.locator('.hail-talk[data-step="haggle"]').waitFor({ timeout: 3000 });
+  report.haggleOpen = await page.locator(".hail-talk").innerText();
+  await shot(page, "haggle-dialog");
+  await page.locator('[data-talk="split"]').click();
+  report.haggleCounter = await page.locator(".hail-line").innerText();
+  if ((await page.locator(".hail-talk").getAttribute("data-step")) === "haggle") await page.locator('[data-talk="accept"]').click();
+  await page.locator(".dhaka-hail[data-riding]").waitFor({ timeout: 8000 });
+  report.deal = await page.locator(".hail-talk").innerText().catch(() => "");
+  // fast-forward to x4 and look out from the passenger seat.
+  await page.keyboard.press("f");
+  await page.keyboard.press("f");
+  await page.waitForTimeout(2500);
+  await shot(page, "passenger-seat-view");
+  report.rideBar = await page.locator(".hail-ride").innerText();
+  await page.keyboard.press("c");
+  await page.waitForTimeout(1200);
+  await shot(page, "passenger-follow-view");
+  await page.locator(".dhaka-hail[data-arrived]").waitFor({ timeout: 180000 });
+  const paid = Number(await page.locator(".dhaka-hail").getAttribute("data-paid"));
+  report.arrived = await page.locator(".dhaka-hail").getAttribute("data-arrived");
+  await page.waitForFunction(() => document.querySelector("[data-testid=ride-input]").value === "", null, { timeout: 8000 });
+  await page.waitForTimeout(600);
+  const after = await page.locator(".dhaka-wallet .amount").textContent();
+  report.rideWallet = [before, after, paid];
+  const end = await pose(page);
+  report.rideEnd = end;
+  console.log("ride to", report.arrived, "paid", paid, before, "->", after);
+  if (!(paid > 0)) fail("the ride was not paid for");
+  const amount = (t) => Number(t.replace(/[^0-9]/g, ""));
+  if (amount(before) - amount(after) !== paid) fail(`the wallet went from ${before} to ${after}, not down by ${paid}`);
+  if (end[6] !== 1) fail("the passenger did not step off on foot");
+  if (Math.hypot(end[0] - cng[0], end[1] - cng[1]) < 100) fail("the ride did not go anywhere");
+}
+
 async function flood(page) {
   const mohakhali = floods.find((f) => f.id === "mohakhali");
   await approach(page, mohakhali.at, 34);
@@ -249,6 +317,7 @@ let error, page;
 try {
   page = await open();
   await fares(page);
+  await ride(page);
   await flood(page);
   await race(page);
 } catch (e) {

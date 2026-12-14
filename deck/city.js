@@ -230,8 +230,10 @@ function mount(world) {
     }
     const replay = races.replay.frame(now);
     // a rider on a boat, the metro or a bus is shown where they are, without a car.
-    const riding = transit.active && !flight && { kind: world.dataset.transit || "boat", at: transit.rider ?? camera.position };
-    online?.(flight || transit.active || pose.room || replay ? null : pose, timestamp, riding);
+    // a passenger in a hired rickshaw or cng shares a rider marker, like transit.
+    const passenger = !flight && !transit.active && gameplay?.riding;
+    const riding = (transit.active && !flight && { kind: world.dataset.transit || "boat", at: transit.rider ?? camera.position }) || passenger;
+    online?.(flight || transit.active || pose.room || replay || passenger ? null : pose, timestamp, riding);
     garage?.update(pose, flight || transit.active || replay);
     const driver = replay ? { ...replay.pose, replay: true } : pose;
     const damage = replay?.broken ?? broken;
@@ -277,7 +279,7 @@ function mount(world) {
       look.title = viewName + " (T)";
     }
 
-    const { eye, fleet, active: peopleMoving } = transit.update(
+    const { eye, fleet, signal: trafficSignal, active: peopleMoving } = transit.update(
       driver,
       dt,
       flight,
@@ -318,11 +320,15 @@ function mount(world) {
     const racing = replay
       ? races.replay.playing
       : !transit.active && !flight && races.update(pose, now, broken, parked, hour);
-    const playing = gameplay?.update(pose, { dt, busy: Boolean(flight || transit.active || replay), raceBusy: races.busy });
+    const playing = gameplay?.update(pose, {
+      dt, busy: Boolean(flight || transit.active || replay), raceBusy: races.busy, hour, fleet, traffic: trafficSignal,
+    });
     // the cockpit reads the corner map's canvas in this same frame.
     const zooming =
       !flight && !transit.active && !replay && !regional?.outside(pose) && drawMap(pose, online?.peers ? { ...races.state, peers: online.peers() } : races.state, dt);
     if (!flight && !transit.active) roadRig.cabin(driver, hour, sky, dt);
+    // a hired ride's seat, follow or look-around view replaces the walker's eye.
+    if (!flight && !transit.active && !replay) gameplay?.camera?.(camera, dt);
     if (status.isConnected && arrival?.station) {
       transit.openStation(arrival.station);
       transit.underground(dt);

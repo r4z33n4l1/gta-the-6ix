@@ -32,7 +32,7 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
         const driving = traffic.update(pose, dt, flight, hour, walkers.people, [], closedRoad, trafficCamera(camera));
         view.dataset.traffic = String(traffic.count);
         view.dataset.pedestrians = String(walkers.count);
-        return { eye: pose, fleet: traffic.fleet, active: moving || driving };
+        return { eye: pose, fleet: traffic.fleet, signal: traffic.signal, active: moving || driving };
       },
     };
   }
@@ -248,7 +248,7 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
     ]) {
       if (view.dataset[key] !== String(value)) view.dataset[key] = String(value);
     }
-    return { eye, fleet: traffic.fleet, active: moving || driving || rail.count > 0 || Boolean(mode) };
+    return { eye, fleet: traffic.fleet, signal: traffic.signal, active: moving || driving || rail.count > 0 || Boolean(mode) };
   }
   return {
     get active() {

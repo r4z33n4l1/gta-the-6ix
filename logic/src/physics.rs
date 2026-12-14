@@ -220,6 +220,38 @@ impl Driver {
         self.hazards.update(raw)
     }
 
+    // riding as a passenger: the deck drives a hired rickshaw or cng and sends
+    // "x,z,heading" each frame. the player goes along on foot, so getting off
+    // leaves them walking where the ride ended and the parked car stays put.
+    // returns Some(changed) while riding, None when not riding.
+    pub fn ride(&mut self, raw: &str) -> Option<bool> {
+        if raw.is_empty() || self.highway != 0 || !self.visit.room.is_empty() {
+            return None;
+        }
+        let mut fields = raw.split(',').map(|s| s.trim().parse::<f32>());
+        let (Some(Ok(x)), Some(Ok(z)), Some(Ok(heading)), None) =
+            (fields.next(), fields.next(), fields.next(), fields.next())
+        else {
+            return None;
+        };
+        let point = Vec2::new(x, z);
+        if !point.is_finite() || !heading.is_finite() || !in_district(point) {
+            return None;
+        }
+        if !self.walking {
+            // only someone on foot can climb aboard.
+            return Some(false);
+        }
+        if self.position == point && self.heading == heading && self.velocity == Vec2::ZERO {
+            return Some(false);
+        }
+        self.position = point;
+        self.heading = heading;
+        self.velocity = Vec2::ZERO;
+        self.impact = 0.;
+        Some(true)
+    }
+
     pub fn signed_speed(&self) -> f32 {
         let speed = self.velocity.length();
         if self.velocity.dot(self.forward()) < 0. {
@@ -1306,5 +1338,28 @@ mod tests {
             ..Driver::default()
         };
         assert!(walker.local_contact(ahead, WALK_RADIUS, None).is_none_or(|c| c.depth < 2.));
+    }
+
+    #[test]
+    fn a_passenger_rides_along_on_foot_and_steps_off_where_the_ride_ends() {
+        let mut d = Driver::default();
+        // a driver must be on foot to board.
+        let ahead = d.position + d.forward() * 20.;
+        let seat = format!("{},{},{}", ahead.x, ahead.y, d.heading);
+        assert_eq!(d.ride(&seat), Some(false));
+        assert_eq!(d.position, START);
+        d.walking = true;
+        assert_eq!(d.ride(""), None);
+        assert_eq!(d.ride("1,2"), None);
+        assert_eq!(d.ride("nan,0,0"), None);
+        assert_eq!(d.ride(&seat), Some(true));
+        assert_eq!(d.position, ahead);
+        // the same seat again is no change; the car stays parked where it was.
+        assert_eq!(d.ride(&seat), Some(false));
+        assert_eq!(d.car, START);
+        // after the ride the walker carries on from the last seat.
+        assert!(d.step(Vec2::new(0., 1.), false, false, 1. / 60.));
+        assert!(d.position.distance(ahead) < 0.2);
+        assert!(d.walking);
     }
 }
