@@ -181,7 +181,9 @@ function fill(t, budget) {
     t.held.set(n, slot);
     painted++;
   }
-  if (!t.dirty) return painted;
+  // upload the atlas once per batch, when the queue is drained. until then the
+  // gpu copy and the mesh both still show the previous set, so nothing mismatches.
+  if (!t.dirty || (t.pending.length && t.free.length)) return painted;
   t.dirty = false;
   t.map.needsUpdate = true;
   const { position, normal, uv } = t.mesh.geometry.attributes;
