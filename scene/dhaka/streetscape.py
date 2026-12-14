@@ -223,6 +223,10 @@ def medians(city):
     # cross streets and turning pockets cut the median; slivers go.
     shape = union_all(quads).buffer(0.02).intersection(HIFI)
     shape = shape.difference(city.roadway.buffer(0.12, quad_segs=2))
+    # nothing of the street stands on the ground under a raised road deck.
+    deck = getattr(city, "deck_zone", None)
+    if deck is not None and not deck.is_empty:
+        shape = shape.difference(deck)
     shape = shape.buffer(-0.25, quad_segs=2).buffer(0.25, quad_segs=2)
     keep = [p for p in city.parts(shape) if p.area > 6 and p.length > 10]
     shape = union_all(keep) if keep else Polygon()
@@ -342,7 +346,7 @@ def build(b, city, kit=None):
         return max((spine[i][1] for i in hits), default=2 * part.area / max(part.length, 1))
 
     rows = STATE["rows"] = []
-    for part in city.parts(shape):
+    for part in city.parts(shape):  # medians stay off deck ground (medians())
         gap = gap_at(part)
         _kerb(b, part)
         near_m5 = any(part.distance(centres[k]) < 45 for k in M5_NOSES)
@@ -480,6 +484,11 @@ POLE_RADIUS = 0.2
 DROP_REACH = 14.0
 
 
+def _on_deck(city, point):
+    deck = getattr(city, "deck_zone", None)
+    return deck is not None and not deck.is_empty and deck.intersects(point)
+
+
 def _poles(city, out, kit, medians_shape):
     """utility poles on one side of each road below POLE_MAX_WIDTH, every ~30 m and
     clear of junctions, buildings and medians, with collision. writes runs of pole
@@ -514,6 +523,8 @@ def _poles(city, out, kit, medians_shape):
                 p, _ = city.pose(line, s + nudge, side * offset)
                 point = Point(p)
                 if not HIFI.contains(point) or not city.clear(p, 0.35) or city.near_crossing(point, 7):
+                    continue
+                if _on_deck(city, point):
                     continue
                 if not medians_shape.is_empty and medians_shape.distance(point) < 1:
                     continue
@@ -569,7 +580,7 @@ def _street_rows(city, medians_shape, kit, rng):
                 if key in done:
                     continue
                 point = Point(p)
-                if not HIFI.contains(point) or not walk.contains(point):
+                if not HIFI.contains(point) or not walk.contains(point) or _on_deck(city, point):
                     continue
                 if len(islands.query(point, predicate="dwithin", distance=1.5)) or city.near_crossing(point, 13):
                     continue
@@ -591,7 +602,7 @@ def _street_rows(city, medians_shape, kit, rng):
         s = 0.0
         while s < edge.length:
             p = edge.interpolate(s)
-            if HIFI.contains(p) and not city.near_crossing(p, 10):
+            if HIFI.contains(p) and not city.near_crossing(p, 10) and not _on_deck(city, p):
                 kind = _weighted(rng, ((RAIN, 4), (PALM, 2), (FLAME, 3), (GENERIC, 1)))
                 rows.append(((p.x, p.y), 6, kind))
             s += 9 if sunk else 12
