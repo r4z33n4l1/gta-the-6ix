@@ -15,8 +15,8 @@ This folder is separate from [`hosting/`](../../../hosting/README.md), which is 
 
 | File | Purpose |
 | --- | --- |
-| `wrangler.jsonc` | Worker `gta-the-dhaka`. `workers_dev: true`, no routes, observability off. Static assets from `.build/assets`; only `/media/*`, `/deck/bremner.glb`, `/_parts/*` and online play (`/api/*`, `/drive`) run the Worker. Online play binds two memory-only relay Durable Objects and three edge rate limits (see `../online/INTEGRATION.md`) |
-| `worker.js`, `serve.js` | Serves the chunked media from `.build/media.json` with Range support (Safari needs it for video) and returns 404 for `/_parts/`. All other requests go to the static assets |
+| `wrangler.jsonc` | Worker `gta-the-dhaka`. `workers_dev: true`, no routes, observability off. Static assets from `.build/assets`; only the trailer under `/media/*` and online play (`/api/*`, `/drive`) run the Worker. Each Worker request counts against the free plan's 100,000 a day; static assets don't. Online play binds two memory-only relay Durable Objects and three edge rate limits (see `../online/INTEGRATION.md`) |
+| `worker.js`, `serve.js` | Serves the chunked trailer from `.build/media.json` with Range support (Safari needs it for video), rate-limited per address. All other requests go to the static assets |
 | `stage.mjs` | Assembles `.build/assets`, audits it, chunks large media and prints the inventory |
 | `landing.mjs` | Builds the hosted landing page from the local one |
 | `preview.mjs` | Loopback preview of the staged site that runs `serve.js` on the staged files |
@@ -25,7 +25,7 @@ This folder is separate from [`hosting/`](../../../hosting/README.md), which is 
 
 ## Limits and chunking
 
-Cloudflare static assets allow 25 MiB per file and 20,000 files per version on the free plan. The build's [compress step](../compress.mjs) Draco-encodes the generated district model `deck/bremner.glb` to about 15 MB, so no game file is over the limit now. The stage still splits any file over 25 MiB into 20 MB parts under `/_parts/`, and the Worker joins them again for full and ranged requests; `/deck/bremner.glb` stays routed to the Worker in case an uncompressed build is staged. MP4s are always split into 4 MB parts so that range requests behave the same everywhere. The stage stops if a chunked file is not routed to the Worker by `run_worker_first`, or if any uploaded file is still over 25 MiB.
+Cloudflare static assets allow 25 MiB per file and 20,000 files per version on the free plan. The build's [compress step](../compress.mjs) Draco-encodes the generated district model `deck/bremner.glb` to about 15 MB. Every game file is therefore a plain static asset, served without a Worker request. The stage splits only the trailer videos, into 4 MB parts under `/_parts/`, so that range requests behave the same everywhere; the Worker joins them again. The audit refuses any other file over 25 MiB, such as an uncompressed district model, and the stage stops if a chunked file is not routed to the Worker by `run_worker_first`.
 
 The game sets no COOP or COEP headers and uses no `SharedArrayBuffer`, the same as upstream's `/play/`. Cloudflare serves `.wasm` as `application/wasm` and revalidates assets by ETag. `_headers` adds `nosniff`, `no-referrer` and `X-Frame-Options: DENY` on the landing page.
 
