@@ -152,10 +152,10 @@ async function open() {
 
 async function fares(page) {
   // go online: an offer appears, then accept it.
-  await page.keyboard.press("j");
+  await page.keyboard.press("u");
   await page.locator('.dhaka-app[data-state="offer"]').waitFor({ timeout: 20000 });
   report.offer = await page.locator(".dhaka-app").innerText();
-  await page.keyboard.press("j");
+  await page.keyboard.press("u");
   await page.locator('.dhaka-app[data-state="pickup"]').waitFor({ timeout: 5000 });
   const pickup = (await page.locator(".dhaka-app").getAttribute("data-pickup")).split(",").map(Number);
   const drop = (await page.locator(".dhaka-app").getAttribute("data-drop")).split(",").map(Number);
@@ -234,15 +234,21 @@ async function race(page) {
   report.raceTiming = await page.locator(".timing").innerText();
 }
 
-let error;
+let error, page;
 try {
-  const page = await open();
+  page = await open();
   await fares(page);
   await flood(page);
   await race(page);
 } catch (e) {
   error = e;
   fail(e.stack || e.message);
+  // what the screen and the app showed when the step failed.
+  if (page) {
+    report.failedApp = await page.locator(".dhaka-app").evaluate((el) => ({ state: el.dataset.state, text: el.innerText })).catch(() => null);
+    report.failedRoom = await page.getByTestId("room").textContent().catch(() => null);
+    await page.screenshot({ path: join(out, "failure.png") }).catch(() => {});
+  }
 } finally {
   await browser.close();
   report.finished = new Date().toISOString();

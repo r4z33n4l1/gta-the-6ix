@@ -49,7 +49,7 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
     </div>
     <section class="dhaka-app" aria-label="Ride app" data-state="offline">
       <header><strong class="app-name"></strong><span class="app-bn" lang="bn"></span>
-        <button type="button" class="app-toggle" aria-keyshortcuts="J"></button></header>
+        <button type="button" class="app-toggle" aria-keyshortcuts="U"></button></header>
       <div class="app-body"></div>
       <div class="app-actions"></div>
     </section>
@@ -90,7 +90,7 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
     $(".amount").textContent = taka(wallet.balance);
     $(".amount-bn").textContent = takaBn(wallet.balance);
     const { trips } = wallet.state;
-    $(".trips").textContent = trips ? `${trips} ride${trips === 1 ? "" : "s"} · ★ ${wallet.rating.toFixed(1)}` : "Press J to drive for Chaka";
+    $(".trips").textContent = trips ? `${trips} ride${trips === 1 ? "" : "s"} · ★ ${wallet.rating.toFixed(1)}` : "Press U to drive for Chaka";
   }
 
   function guide(point, name) {
@@ -143,7 +143,7 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
     schedule();
   }, { signal });
   window.addEventListener("keydown", (e) => {
-    if (e.code !== "KeyJ" || e.repeat || e.altKey || e.ctrlKey || e.metaKey || !lastPose) return;
+    if (e.code !== "KeyU" || e.repeat || e.altKey || e.ctrlKey || e.metaKey || !lastPose) return;
     if (e.target.closest?.("input,textarea,select,dialog")) return;
     primary(lastPose);
     render(true);
@@ -169,7 +169,7 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
     $(".app-bn").textContent = mode.bn;
     const toggle = $(".app-toggle");
     toggle.dataset.do = "toggle";
-    toggle.textContent = online ? "Go offline" : "Go online · J";
+    toggle.textContent = online ? "Go offline" : "Go online · U";
     const place = (s) => `<b>${escape(s.en)}</b> <span lang="bn">${escape(s.bn)}</span>`;
     let body = "",
       actions = "";
@@ -180,7 +180,7 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
       body = `<p class="rider">${escape(offer.passenger.name)} <span lang="bn">${escape(offer.passenger.nameBn)}</span> · ${escape(mode.label)}</p>
         <p class="leg"><i>From</i>${place(offer.pickup)}</p><p class="leg"><i>To</i>${place(offer.drop)}</p>
         <p class="quote">${(offer.metres / 1000).toFixed(1)} km · about ${Math.round(offer.expected / 60)} min · <b>${taka(offer.estimate)}</b> <span lang="bn">${takaBn(offer.estimate)}</span></p>`;
-      actions = `<button type="button" class="go" data-do="accept">Accept · J</button><button type="button" data-do="skip">Skip</button>`;
+      actions = `<button type="button" class="go" data-do="accept">Accept · U</button><button type="button" data-do="skip">Skip</button>`;
     } else if (state === "pickup") {
       body = `<p class="rider">Pick up ${escape(offer.passenger.name)}</p><p class="leg"><i>At</i>${place(offer.pickup)}</p>
         <p class="quote">${metres} m · stop beside the teal marker</p>`;
@@ -196,7 +196,7 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
         <dl><dt>Fare <span lang="bn">ভাড়া</span></dt><dd>${taka(r.fare)}</dd><dt>Tip <span lang="bn">বখশিশ</span></dt><dd>${taka(r.tip)}</dd>
         <dt>Total <span lang="bn">মোট</span></dt><dd><b>${taka(r.total)}</b> <span lang="bn">${takaBn(r.total)}</span></dd></dl>
         <p class="notes">${r.notes.map((n) => `${escape(n.en)} <span lang="bn">${escape(n.bn)}</span>`).join(" · ")}</p>`;
-      actions = `<button type="button" class="go" data-do="next">Next ride · J</button>`;
+      actions = `<button type="button" class="go" data-do="next">Next ride · U</button>`;
     }
     $(".app-body").innerHTML = body;
     $(".app-actions").innerHTML = actions;
