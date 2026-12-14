@@ -30,11 +30,26 @@ const fail = (message) => {
   report.failures.push(message);
 };
 
+// the game draws with webgpu. a mac uses its gpu through metal; a linux runner
+// has no gpu, so chromium (the full build, in new headless mode) gets
+// swiftshader's vulkan for both webgpu and webgl.
+const darwin = process.platform === "darwin";
 const browser = await chromium.launch({
   headless: true,
   timeout: 120000,
+  ...(darwin ? {} : { channel: "chromium" }),
   args: [
-    process.platform === "darwin" ? "--use-angle=metal" : "--enable-unsafe-swiftshader",
+    ...(darwin
+      ? ["--use-angle=metal"]
+      : [
+          "--enable-unsafe-swiftshader",
+          "--enable-unsafe-webgpu",
+          "--enable-features=Vulkan",
+          "--use-vulkan=swiftshader",
+          "--use-webgpu-adapter=swiftshader",
+          "--use-angle=swiftshader",
+          "--ignore-gpu-blocklist",
+        ]),
     "--disable-background-timer-throttling",
     "--disable-renderer-backgrounding",
     "--disable-backgrounding-occluded-windows",

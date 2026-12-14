@@ -1,11 +1,14 @@
 # Dhaka checks
 
-The pull request checks in [`.github/workflows/dhaka.yml`](../../.github/workflows/dhaka.yml) only run [`ci.mjs`](ci.mjs). Run the same sequence locally from the repository root. It needs Exact at `e1d19108811792027266e7184f8c1d5321cf5aea` with [web setup and the game crate cache](../../docs/PIPELINE.md) ready, rustup, uv and `bun install --cwd scene --frozen-lockfile`.
+The pull request checks in [`.github/workflows/dhaka.yml`](../../.github/workflows/dhaka.yml) only run [`ci.mjs`](ci.mjs), split into parallel Linux jobs with `--steps`. Run the same sequence locally from the repository root. It needs Exact at `e1d19108811792027266e7184f8c1d5321cf5aea` with [web setup and the game crate cache](../../docs/PIPELINE.md) ready, rustup, uv and `bun install --cwd scene --frozen-lockfile`.
 
 ```sh
 EXACT=/path/to/expo-exact bun scene/dhaka/ci.mjs               # full sequence
 EXACT=/path/to/expo-exact bun scene/dhaka/ci.mjs --skip-build  # reuse the last build
+EXACT=/path/to/expo-exact bun scene/dhaka/ci.mjs --steps stage,rust,contract --reuse-geometry  # one slice
 ```
+
+`--steps` takes any of `launcher, detector, geometry, build, stage, unit, rust, contract, contract-web, arrivals, browser, transit` and runs them in that order. `geometry` stages the Blender meshes alone, and `stage` stages the game without the wasm build. `--reuse-geometry` keeps meshes already staged in the build folder (`./play-city dhaka --refresh`). `--part <name>` writes `summary-<name>.json` instead of `summary.json`, and the workflow's `artifact` job merges the parts.
 
 The checks run in order and stop on the first failure.
 
@@ -18,6 +21,6 @@ The checks run in order and stop on the first failure.
 
 The browser check pins the clock to 15:00 and clear weather, then takes fixed-camera screenshots of the 3D canvas with the HUD hidden. It fails if the whole canvas or its centre third looks blank (few colours, flat luminance, one dominant colour, no edges). It drives with real keys to 20 km/h, steers, brakes to a stop and requires at least 15 m of travel, a heading change and a changed view, then restarts and checks the spawn again. The check switches Monsoon on and off, routes to Dhanmondi and takes a second fixed view there. It also loads the phone assets at 390 × 844 and checks that the OpenStreetMap credit stays visible. An external request, socket, page error, console error or HTTP error fails the run.
 
-Each run saves `target/ci/dhaka/summary.json`, `logs/` for each step, `detector/` and `browser/` screenshots with `report.json`, and the build in `target/cache/build/dhaka-drive/target/web-dist`. On GitHub they are uploaded as the `dhaka-<pr>-<attempt>` artifact.
+Each run saves `target/ci/dhaka/summary.json`, `logs/` for each step, `detector/` and `browser/` screenshots with `report.json`, and the build in `target/cache/build/dhaka-drive/target/web-dist`. On GitHub every job hands its part to the `artifact` job, which uploads one `dhaka-<pr or branch>-<attempt>` artifact with the same layout and a merged `summary.json`.
 
 While `./play-city dhaka` is serving, run only the browser check with `bun scene/dhaka/check.mjs` (add a URL or `--out <dir>` as needed).
