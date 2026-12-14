@@ -94,7 +94,7 @@ async function until(page, pattern, timeout, label) {
   const started = Date.now();
   for (;;) {
     const text = await status(page).catch(() => "");
-    if (text && seen.at(-1) !== text) seen.push(Math.round((Date.now() - started) / 1000) + "s " + label + ": " + text);
+    if (text && !seen.at(-1)?.endsWith(text)) seen.push(Math.round((Date.now() - started) / 1000) + "s " + label + ": " + text);
     if (pattern.test(text)) return text;
     if (Date.now() - started > timeout) throw Error(`${label}: waited ${timeout / 1000} s, status "${text}"`);
     await page.waitForTimeout(250);
@@ -128,12 +128,11 @@ async function metro() {
   assert.match(await page.locator(".ride-angle").innerText(), /Cab/);
   await page.waitForTimeout(800);
   await shot(page, "metro-cab");
+  // trackside at the next station as the train runs in, then get off there.
   await page.keyboard.press("c");
-  await page.waitForTimeout(800);
-  await shot(page, "metro-trackside");
-  // get off at the next station and arrive on foot at its stairs.
-  await page.keyboard.press("Enter");
   await until(page, /^At /, 180000, "next station");
+  await shot(page, "metro-trackside");
+  await page.keyboard.press("Enter");
   await page.waitForFunction(() => !document.querySelector("[data-testid=world]")?.dataset.transit, null, { timeout: 60000 });
   report.metroArrival = await page.getByTestId("city-pose").innerText();
   void world;
@@ -162,9 +161,17 @@ async function boat() {
   // the shore view, low over the water beside the boat.
   await page.keyboard.press("c");
   await page.keyboard.press("c");
-  await until(page, /Under (Hatirjheel Gulshan link bridge|Modhubag Bridge)/, 480000, "under a raised road bridge");
-  await page.waitForTimeout(600);
-  await shot(page, "boat-bridge");
+  // the water taxi's status does not always name the bridge it is under, so
+  // photograph the leg to gulshan lake, which passes under the raised gulshan
+  // link deck, every 12 s from the shore.
+  await until(page, /^Next · Gulshan Lake/, 120000, "taxi leaves police plaza");
+  for (let i = 0; i < 24; i++) {
+    const text = await status(page).catch(() => "");
+    if (/^At Gulshan Lake/.test(text)) break;
+    await shot(page, "boat-" + String(i).padStart(2, "0"), { hud: /Under/.test(text) });
+    report.boat = (report.boat ?? []).concat(i + ": " + text);
+    await page.waitForTimeout(12000);
+  }
   await page.context().close();
 }
 

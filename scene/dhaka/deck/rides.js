@@ -311,16 +311,13 @@ export function createRides({ view, scene, world, renderer, controls }) {
         const ahead = metro.route.at(s.s + s.dir * (PITCH * 2.5 + 80));
         at = [ahead.x + Math.sin(angle) * 40, metroScene.railY(s.s + s.dir * 150) + 1.5 - tilt * 30, ahead.z + Math.cos(angle) * 40];
       } else if (mode === "Platform") {
-        // on the platform, by the screen doors, looking down it to the train coming in.
+        // over the throat of the station, looking along the platforms to the train coming in.
         const st = metro.stations[ride.stop];
-        const side = s.dir;
-        const lx = st.dz,
-          lz = -st.dx;
         const deck = metroScene.railY(st.s) + FLOOR;
-        const u = s.dir * 42;
-        from = [st.x + st.dx * u + lx * side * 6.8, deck + 1.65 + tilt * 3, st.z + st.dz * u + lz * side * 6.8];
-        const v = -s.dir * 70;
-        at = [st.x + st.dx * v + lx * side * 3.6 + Math.sin(angle) * 20, deck + 1.2, st.z + st.dz * v + lz * side * 3.6 + Math.cos(angle) * 20];
+        const u = s.dir * (PLATFORM / 2 + 14);
+        from = [st.x + st.dx * u, deck + 4.6 + tilt * 6, st.z + st.dz * u];
+        const v = -s.dir * 40;
+        at = [st.x + st.dx * v + Math.sin(angle) * 20, deck + 1.0, st.z + st.dz * v + Math.cos(angle) * 20];
       } else if (mode === "Trackside") {
         // beside the viaduct past the station ahead, watching the train run in.
         const k = s.stop >= 0 ? s.stop : s.next >= 0 ? s.next : ride.stop;
@@ -350,11 +347,9 @@ export function createRides({ view, scene, world, renderer, controls }) {
       } else if (mode === "Stop") {
         const k = s.stop >= 0 ? s.stop : s.next >= 0 ? s.next : ride.stop;
         const st = line.stops[k];
-        const kerb = kerbside(line.route, st.s, s.dir, 9);
-        const ahead = kerbside(line.route, st.s + s.dir * 14, s.dir, 9);
-        from = [ahead.x, terrainHeight(ahead.x, ahead.z) + 1.7 + tilt * 6, ahead.z];
-        at = [p.x, p.y + 1.6, p.z];
-        void kerb;
+        const ahead = kerbside(line.route, st.s + s.dir * 16, s.dir, 4.6);
+        from = [ahead.x, terrainHeight(ahead.x, ahead.z) + 2.1 + tilt * 6, ahead.z];
+        at = [p.x, p.y + 1.4, p.z];
       } else {
         const reach = 15 * range;
         const yaw = p.yaw + angle;
