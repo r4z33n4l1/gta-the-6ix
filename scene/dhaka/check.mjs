@@ -373,6 +373,10 @@ async function landmarks() {
   const night = await open(false, 20.5);
   await night.page.waitForTimeout(1500);
   await night.page.getByTestId("world").focus();
+  // the camera opens on its intro view; a short drive settles it behind the car
+  // before t turns it to the parliament.
+  await holdUntil(night.page, ["w"], async () => (await speed(night.page)) > 8, 15000, "pulling away at night");
+  await holdUntil(night.page, ["Space"], async () => (await pose(night.page))[7] === 0, 10000, "stopping at night");
   await night.page.keyboard.press("t");
   await night.page.waitForTimeout(1500);
   await sceneShot(night.page, night.canvas, "parliament-night");
