@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -7,11 +7,12 @@ import { join } from "node:path";
 const root = join(import.meta.dir, "../..");
 const stage = mkdtempSync(join(tmpdir(), "dhaka-landmarks-city-"));
 copyFileSync(join(root, "deck/three.js"), join(stage, "three.js"));
-for (const file of ["landmarks.js", "landmarks-city.js"]) copyFileSync(join(import.meta.dir, "deck", file), join(stage, file));
+for (const file of readdirSync(join(import.meta.dir, "deck")).filter((f) => /^landmarks.*\.js$/.test(f)))
+  copyFileSync(join(import.meta.dir, "deck", file), join(stage, file));
 const L = await import(join(stage, "landmarks.js"));
 afterAll(() => rmSync(stage, { recursive: true, force: true }));
 
-const city = L.sites.filter((s) => s.city);
+const city = L.sites.filter((s) => s.module === "city");
 const byId = (id) => city.find((s) => s.id === id);
 
 // independent rough fixes for each building (latitude, longitude, metres),
@@ -35,7 +36,7 @@ for (const name of ["solid", "glass", "glow", "water"])
     const owners = new Map();
     for (let i = 0; i < p.length; i += 3) {
       const site = L.landmarkAt(p[i], p[i + 2], 1.5);
-      if (site?.city) owners.set(site.id, (owners.get(site.id) || 0) + 1);
+      if (site?.module === "city") owners.set(site.id, (owners.get(site.id) || 0) + 1);
     }
     const [id, count] = [...owners].sort((a, b) => b[1] - a[1])[0] || [];
     if (id && count * 2 > p.length / 3) owned.push({ id, name, p });

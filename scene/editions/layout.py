@@ -10,6 +10,11 @@ from shapely import LineString, Point, Polygon, union_all
 
 from .street import parking
 
+try:  # dhaka stages its streetscape beside this file; other cities have none.
+    from . import streetscape
+except ImportError:
+    streetscape = None
+
 __all__ = [
     "coast",
     "facade",
@@ -61,7 +66,39 @@ def labels(roads):
     return {name: "nyroad_" + name for name, _ in lengths.most_common(72)}
 
 
+# share of worldcover tree cells that get a planted tree, where the ground is clear.
+COVER_DENSITY = 0.2
+
+
+def cover_trees(city, plant):
+    """plant into the survey's worldcover tree mask (10 m cells), where present:
+    the canopy along roads, lake edges and compound gardens."""
+    import base64
+    import zlib
+
+    cover = city.data.get("treeCover")
+    if not cover:
+        return
+    mask = zlib.decompress(base64.b64decode(cover["mask"]))
+    north, west, _, _ = cover["extent"]
+    cell, cols = cover["cell"], cover["cols"]
+    rng = random.Random(51)
+    for i in range(cover["rows"]):
+        for j in range(cols):
+            if not mask[i * cols + j]:
+                continue
+            # draw the same three numbers for every tree cell, so the layout is stable.
+            keep, du, dv = rng.random(), rng.uniform(-3.5, 3.5), rng.uniform(-3.5, 3.5)
+            p = (north + (i + 0.5) * cell + du, west + (j + 0.5) * cell + dv)
+            if keep < COVER_DENSITY and city.area.contains(Point(p)):
+                plant(p, 5.5)
+
+
 def trees(city, plant):
+    # planned street rows claim their spacing before the canopy fill does.
+    if streetscape:
+        streetscape.trees(city, plant)
+    cover_trees(city, plant)
     rng = random.Random(33)
     for park in city.parts(city.parks):
         x1, y1, x2, y2 = park.bounds

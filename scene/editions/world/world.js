@@ -67,6 +67,8 @@ export async function loadWorld(signal) {
     const neighborhoods = await place.neighborhoods?.({ scene, data, height, roads, schedule });
     roads.neighborhoods = neighborhoods;
     const landscape = createRoads(scene, data, height, roads);
+    // a city's own dressing of the regional streets and roofs near the camera.
+    const dressing = await place.regionalDressing?.({ scene, data, height, roads });
     const streetLights = createStreetLights({ scene, data, roads, height, asphalt: landscape.asphalt });
     const aerial = createAerialLights(scene, (register) => flightSurvey(data, roads, height, register));
     const travel = (mode, ...args) => {
@@ -137,6 +139,7 @@ export async function loadWorld(signal) {
           landscape.update(p, flight, context.conditions.kind);
           highways?.update?.(p, flight, context.conditions.kind, hour);
           neighborhoods?.update(p, flight, hour);
+          dressing?.update(p, flight);
         }
         atlas(pose, dt, hour, flight);
         transit(pose, dt, hour, flight);
@@ -152,6 +155,7 @@ export async function loadWorld(signal) {
         aerial.update(flight, lights);
       },
       dispose() {
+        dressing?.dispose();
         neighborhoods?.dispose();
         highways?.dispose?.();
         streetLights.dispose();

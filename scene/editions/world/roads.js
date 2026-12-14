@@ -203,10 +203,13 @@ function facade() {
 
 export function createRoads(scene, data, height, index) {
   const { chunks, gap, rise } = index;
-  const colors = palette[place.key.split("-")[0]];
+  // a city may clad its boxes itself (dhaka's facade canvases), with its own
+  // night-window uniform and wall paint.
+  const custom = place.regionalCladding?.();
+  const colors = custom?.colors ?? palette[place.key.split("-")[0]];
   const block = new T.BoxGeometry(1, 1, 1),
-    cladding = facade();
-  const windows = attachNightWindows(cladding);
+    cladding = custom?.material ?? facade();
+  const windows = custom?.windows ?? attachNightWindows(cladding);
   const asphalt = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.91 });
   const paint = new T.MeshBasicMaterial({
     color: 0x47ede4,
@@ -230,7 +233,7 @@ export function createRoads(scene, data, height, index) {
       dummy.rotation.y = -angle;
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
-      mesh.setColorAt(i, tint.set(colors[i % colors.length]));
+      mesh.setColorAt(i, tint.set(colors[(custom ? Math.floor(Math.abs(x * 7.3 + z * 3.1)) : i) % colors.length]));
     });
     mesh.receiveShadow = true;
     scene.add(mesh);

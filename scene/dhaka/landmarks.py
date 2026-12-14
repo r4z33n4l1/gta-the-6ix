@@ -7,6 +7,12 @@ from pathlib import Path
 
 from shapely import Point, STRtree
 
+try:  # staged beside this file as scene/geography/facades.py
+    from geography import facades, streetscape
+except ImportError:  # the source tree
+    import facades
+    import streetscape
+
 
 # OSM ways drawn by deck/landmarks.js instead: the Parliament (24448328) and
 # Bashundhara City (24448713). Dropping them avoids drawing either twice. The
@@ -20,7 +26,8 @@ def custom_ids(data):
     ids = set(LANDMARK_WAYS)
     if PLAN.exists():
         ids |= set(json.loads(PLAN.read_text())["osm"])
-    return ids
+    # the facade kit draws every building in the district itself (build below).
+    return ids | facades.claimed(data)
 
 
 def shop(b, origin, along, out, width, key):
@@ -66,10 +73,21 @@ def rooftop(b, p, key):
 def build(b, city):
     # Decorate actual frontages along the main roads. A short outward probe
     # rejects courtyard walls and façades facing into an adjoining building.
+    kit = facades.plan(city)
+    for facade in kit:
+        facades.draw(b, facade)
+    counts = facades.write(city.ROOT / "deck/facades.json", kit, city.local)
+    print("Dhaka facades:", ", ".join(f"{n} {t}" for t, n in counts.items()))
+    # villa boundary walls (with collision) and the hero streets' footpath finish.
+    print("Dhaka compound walls:", facades.build_walls(b, city, kit))
+    print("Dhaka hero footpaths:", facades.streetscape(b, city))
+    # medians, railings, junction dressing and street tree rows (before streets()).
+    streetscape.build(b, city, kit)
+    drawn = facades.claimed(city.data)
     corridors = STRtree([line for _, width, _, line in city.roads if width >= 6.4])
     shops = tanks = 0
     for footprint, height, key in city.buildings:
-        if height < 5 or not footprint.intersects(city.area):
+        if height < 5 or key in drawn or not footprint.intersects(city.area):
             continue
         centre = footprint.representative_point()
         near_start = math.hypot(centre.x, centre.y) < 320

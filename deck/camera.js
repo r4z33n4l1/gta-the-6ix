@@ -9,7 +9,9 @@ const wrap = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 const damp = (from, to, rate, dt) => to + (from - to) * Math.exp(-rate * dt);
 
 export function createCameraRig(scene, camera, cars, district, parking, gt, renderer, view) {
-  const clearance = streetClearance(district, { parking });
+  // a city with dense street furniture keeps the chase camera from pulling in on
+  // every pole and tree: only buildings, walls, parked cars and large discs block it.
+  const clearance = streetClearance(district, { parking, minObstacle: place.cameraObstacleMin ?? 0 });
   const vehicle = createVehicle(scene, cars, camera, gt);
   const cockpit = driverView(scene, camera, renderer, view);
   let inSeat = false;

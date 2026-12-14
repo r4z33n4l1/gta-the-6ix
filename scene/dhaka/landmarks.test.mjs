@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from "bun:test";
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -8,7 +8,8 @@ const root = join(import.meta.dir, "../..");
 const stage = mkdtempSync(join(tmpdir(), "dhaka-landmarks-"));
 copyFileSync(join(root, "deck/three.js"), join(stage, "three.js"));
 copyFileSync(join(import.meta.dir, "deck/landmarks.js"), join(stage, "landmarks.js"));
-copyFileSync(join(import.meta.dir, "deck/landmarks-city.js"), join(stage, "landmarks-city.js"));
+for (const file of readdirSync(join(import.meta.dir, "deck")).filter((f) => /^landmarks.+\.js$/.test(f)))
+  copyFileSync(join(import.meta.dir, "deck", file), join(stage, file));
 const T = await import(join(stage, "three.js"));
 const L = await import(join(stage, "landmarks.js"));
 afterAll(() => rmSync(stage, { recursive: true, force: true }));

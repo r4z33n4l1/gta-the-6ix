@@ -4,7 +4,10 @@ import { mountTelemetry } from "./telemetry.js";
 import { citySigns } from "./signs.js";
 import { createFleet } from "./fleet.js";
 import { addLandmarks, roadDeckAt, sites } from "./landmarks.js";
+import { GROUND, addFacades, facadeMaterial, facadeMaterials } from "./facades.js";
 import { addStores, storeAt } from "./stores.js";
+import { addStreetscape } from "./streetscape.js";
+import { regionalCladding } from "./regional.js";
 import { drawNumberPlate } from "./number-plate.js";
 import { MAX, density, densityControl, trafficTarget } from "./density.js";
 import { street } from "./street.js";
@@ -75,6 +78,19 @@ export const place = {
     { id: "plaza-road-bridge", x: 870.9, z: -168.7, heading: -2.5978 },
   ],
   leftHandTraffic: true,
+  // dhaka's air: a warm, dusty haze by day, a golden one at sunset and a dark,
+  // sodium-tinted smog at night, thick enough to soften the distance without
+  // washing the street out.
+  air: { day: 0xd3cdbd, dusk: 0xe7a273, night: 0x2a2433, sun: 0xff7a30, density: 0.00142, exposure: 1.06 },
+  // the facade kit's footpaths catch the street lamps' pools at night.
+  streetSurfaces: GROUND,
+  // street rows and the canopy fill plant thousands of trees: batch them in 224 m cells.
+  treeCell: 224,
+  // poles (0.2 m), trees (0.22 m), guard rails and median spines (up to 1 m) stand
+  // low or thin: the chase camera passes them; buildings and walls still block it.
+  cameraObstacleMin: 1.25,
+  // lawns and median beds keep 45% of their colour, half greyed, at full night.
+  nightGrass: 0.45,
   taxis: false,
   phone: false,
   flight: true,
@@ -82,12 +98,34 @@ export const place = {
   rail: false,
   surveys: false,
   ghosts: false,
-  citySigns,
+  // the gulshan and banani facade kit's materials sit beside the signs'.
+  citySigns(settings) {
+    facadeMaterials(settings);
+    return citySigns(settings);
+  },
   setupHud,
   addLandmarks(scene) {
-    addLandmarks(scene);
-    // real shop, bank and building names on the walls, from stores.json.
+    // the landmark models' glass and office walls use the facade kit's surfaces.
+    const landmarks = addLandmarks(scene, { facadeMaterial });
+    const facades = addFacades(scene);
+    // real shop, bank and building names, on the facade kit's fascia bands in the hifi box.
     addStores(scene);
+    // median fences, guard rails, bollards, police boxes, shrubs and overbridges.
+    const streetscape = addStreetscape(scene);
+    return {
+      ...landmarks,
+      facades,
+      streetscape,
+      update(lights) {
+        landmarks.update(lights);
+        facades.update(lights);
+      },
+      dispose() {
+        landmarks.dispose();
+        facades.dispose();
+        streetscape.dispose();
+      },
+    };
   },
   // road-life leaves its generic shopfront off a wall that carries a real one.
   storeAt,
@@ -115,6 +153,10 @@ export const place = {
   mapOverlay: drawTransitLayer,
   // regional building boxes that would stand on the metro or the expressway.
   customBuilding: clearsTransit,
+  // the regional boxes wear the facade kit's canvases; near the camera their roofs
+  // carry tanks and stair huts and the streets their poles and cable bundles.
+  regionalCladding,
+  regionalDressing: (context) => import("./regional.js").then((module) => module.regionalDressing(context)),
   // opt-in online play with a guest name. nothing connects until the player joins,
   // and a build without the relay (the local 127.0.0.1 server) says so and stays solo.
   online(context) {

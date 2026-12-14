@@ -72,7 +72,9 @@ function streetIndex(district, parking) {
 
 // sweep a disc along a unit direction. on contact, return the safe distance
 // and optionally the outward normal at the first face or rounded corner.
-export function streetClearance(district, { parking, staticOnly, radius = 0.34 } = {}) {
+// minObstacle skips fixed discs smaller than that radius: thin street furniture
+// (poles, trees, rails, bollards, median spines) that a sweep may pass over.
+export function streetClearance(district, { parking, staticOnly, radius = 0.34, minObstacle = 0 } = {}) {
   const { walls, obstacles, moving } = streetIndex(district, parking);
   return function clearance(x, z, dx, dz, reach, normal) {
     const endX = x + dx * reach,
@@ -118,7 +120,7 @@ export function streetClearance(district, { parking, staticOnly, radius = 0.34 }
       }
     }
     for (const [cx, cz, r] of obstacles.overlap(minX, minZ, maxX, maxZ))
-      circle(cx - x, cz - z, r + radius);
+      if (r >= minObstacle) circle(cx - x, cz - z, r + radius);
     if (!staticOnly) for (const [cx, cz, r] of moving) circle(cx - x, cz - z, r + radius);
     return reach;
   };

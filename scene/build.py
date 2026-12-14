@@ -42,12 +42,14 @@ def radial(a):
     return Vector((math.cos(a), math.sin(a), 0))
 
 
-def quad(mat, a, b, c, d, scale=1, fit=False, uv=None):
+def quad(mat, a, b, c, d, scale=1, fit=False, uv=None, colour=None):
     if uv is None:
         u = 1 if fit else (b - a).length / scale
         v = 1 if fit else (d - a).length / scale
         uv = [(0, 0), (u, 0), (u, v), (0, v)]
-    batches[mat].append(((a, b, c, d), uv))
+    # an optional linear rgba vertex colour tints the whole face (dhaka's facade paint),
+    # or a list of four, one per corner (a, b, c, d), for baked shading.
+    batches[mat].append(((a, b, c, d), uv, colour) if colour else ((a, b, c, d), uv))
 
 
 def wall(mat, a, b, low, high, scale=1, fit=False):
@@ -1314,11 +1316,12 @@ def export():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     for name, faces in batches.items():
         mesh = bpy.data.meshes.new(name)
-        verts, polys, coords = [], [], []
+        verts, polys, coords, colours = [], [], [], []
+        tinted = any(len(face) > 2 for face in faces)
         # adjacent pavement triangles share positions. keep each loop's uv and
         # face normal so walls and the tops of curbs retain a hard edge.
         shared = {}
-        for vs, uv in faces:
+        for vs, uv, *tint in faces:
             if len(vs) == 3:
                 indices = []
                 for vertex in vs:
@@ -1333,9 +1336,20 @@ def export():
                 polys.append(tuple(range(len(verts), len(verts) + len(vs))))
                 verts.extend(vs)
             coords.extend(uv)
+            if tinted:
+                paint = tint[0] if tint and tint[0] else (1.0, 1.0, 1.0, 1.0)
+                if isinstance(paint[0], (tuple, list)) and len(paint) == len(vs):
+                    colours.extend(paint)
+                else:
+                    colours.extend([paint] * len(vs))
         mesh.from_pydata(verts, [], polys)
         layer = mesh.uv_layers.new(name="uv")
         layer.data.foreach_set("uv", np.asarray(coords, dtype=np.float32).ravel())
+        if tinted:
+            paint = mesh.color_attributes.new("paint", "BYTE_COLOR", "CORNER")
+            paint.data.foreach_set("color", np.asarray(colours, dtype=np.float32).ravel())
+            mesh.color_attributes.active_color = paint
+            mesh.color_attributes.render_color_index = mesh.color_attributes.active_color_index
         faces.clear()
         mesh.update()
         obj = bpy.data.objects.new(name, mesh)
@@ -1350,6 +1364,8 @@ def export():
         filepath=str(ROOT / "deck" / "bremner.glb"),
         export_format="GLB",
         export_extras=True,
+        # only meshes given a colour attribute carry one (dhaka's facades).
+        export_vertex_color="ACTIVE",
         export_yup=True,
         export_cameras=False,
         export_lights=False,
@@ -1743,19 +1759,21 @@ def tree_positions():
     for x, z, r in keep_clear:
         occupied[key(x, z)].append((x, z, r + 0.35))
 
-    def plant(p, spacing):
+    def plant(p, spacing, kind=0):
+        # kind picks a species in deck/trees.js; 0 is the generic tree.
         if not city.clear(p, 0.55) or not track_clear(p):
-            return
+            return False
         x, z = city.local(p)
         a, b = key(x, z)
         for i in range(a - 1, a + 2):
             for j in range(b - 1, b + 2):
                 for u, v, r in occupied[(i, j)]:
                     if math.hypot(x - u, z - v) < (r or spacing):
-                        return
+                        return False
         occupied[(a, b)].append((x, z, None))
-        trees.append([x, z])
+        trees.append([x, z, kind] if kind else [x, z])
         add_obstacle(p, 0.22)
+        return True
 
     for p in city.data["trees"]:
         if city.midtown and math.hypot(*p) < 150:

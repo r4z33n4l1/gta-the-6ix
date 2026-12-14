@@ -199,6 +199,9 @@ try {
       await run("bridges", ["bun", "scene/dhaka/bridge-shots.mjs", url, "--out", join(artifacts, "bridges")]);
     if (wants("gameplay"))
       await run("gameplay", ["bun", "scene/dhaka/gameplay-check.mjs", url, "--out", join(artifacts, "gameplay")]);
+    // the chase camera keeps its distance among the street furniture (rides with the gameplay step).
+    if (wants("gameplay"))
+      await run("camera", ["bun", "scene/dhaka/camera-check.mjs", url, "--out", join(artifacts, "camera")]);
   }
   summary.ok = true;
 } catch (error) {

@@ -1,6 +1,12 @@
 import * as T from "./three.js";
 import { buildCity, describeCity } from "./landmarks-city.js";
 
+// modules with more sites, each with describe(kit) and build(builder, site, kit).
+export const MODULES = {
+  city: { describe: describeCity, build: buildCity },
+};
+export const FILES = ["landmarks.js", ...Object.keys(MODULES).map((name) => `landmarks-${name}.js`)];
+
 // original low-poly landmarks for the dhaka regional world. every shape here is
 // modelled from primitives in metres; nothing is copied art, a texture or a logo.
 // positions and outlines come from openstreetmap (see SURVEY), projected with
@@ -209,6 +215,68 @@ export const aperture = {
   ],
 };
 
+// surfaces drawn with the dhaka facade kit's window atlases (deck/facades.js), when
+// addLandmarks is given its facadeMaterial: the bay, storey and canvas grid of each.
+// a model puts glass in "glass" and masonry with punched windows in "dk_office".
+export const FACADES = {
+  glass: { kind: "dk_curtain", bay: 1.5, storey: 3.6, grid: [6, 4] },
+  dk_office: { kind: "dk_office", bay: 2.2, storey: 3.4, grid: [4, 4] },
+};
+// a model's led screens go in "led": each box face shows one whole screen of the
+// facade kit's led canvas (deck/facades.js LED, cols by rows), the next screen for
+// each box, untinted. without the kit they join the plain glow in their colours.
+export const LED_SCREENS = { kind: "dk_led", grid: [4, 2] };
+
+// split a non-indexed geometry into its walls and its near-horizontal faces.
+function splitFlats(g) {
+  const position = g.attributes.position.array,
+    normal = g.attributes.normal.array;
+  const keep = [[], []];
+  for (let t = 0; t < position.length; t += 9) {
+    const flat = Math.abs(normal[t + 1] + normal[t + 4] + normal[t + 7]) > 1.5;
+    keep[flat ? 1 : 0].push(t);
+  }
+  return keep.map((list) => {
+    if (!list.length) return null;
+    const p = new Float32Array(list.length * 9),
+      n = new Float32Array(list.length * 9);
+    list.forEach((t, i) => {
+      p.set(position.subarray(t, t + 9), i * 9);
+      n.set(normal.subarray(t, t + 9), i * 9);
+    });
+    const out = new T.BufferGeometry();
+    out.setAttribute("position", new T.Float32BufferAttribute(p, 3));
+    out.setAttribute("normal", new T.Float32BufferAttribute(n, 3));
+    return out;
+  });
+}
+
+// texture coordinates from world position: one bay across and one storey up per
+// cell of the canvas, along each wall's own horizontal direction.
+function worldUv(g, { bay, storey, grid }) {
+  const position = g.attributes.position.array,
+    normal = g.attributes.normal.array;
+  const uv = new Float32Array((position.length / 3) * 2);
+  for (let t = 0; t < position.length; t += 9) {
+    const nx = normal[t] + normal[t + 3] + normal[t + 6],
+      ny = normal[t + 1] + normal[t + 4] + normal[t + 7],
+      nz = normal[t + 2] + normal[t + 5] + normal[t + 8];
+    const h = Math.hypot(nx, nz);
+    for (let v = 0; v < 3; v++) {
+      const [x, y, z] = [position[t + v * 3], position[t + v * 3 + 1], position[t + v * 3 + 2]];
+      const o = (t / 3 + v) * 2;
+      if (h < Math.abs(ny) * 0.5) {
+        uv[o] = x / (bay * grid[0]);
+        uv[o + 1] = z / (bay * grid[0]);
+      } else {
+        uv[o] = (x * -nz + z * nx) / h / (bay * grid[0]);
+        uv[o + 1] = -y / storey / grid[1];
+      }
+    }
+  }
+  g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+}
+
 class Kit {
   constructor() {
     this.buckets = { solid: [], glass: [], water: [], glow: [] };
@@ -224,15 +292,38 @@ class Kit {
   }
   add(bucket, geometry, colour, matrix) {
     let g = geometry.index ? geometry.toNonIndexed() : geometry;
-    for (const name of Object.keys(g.attributes)) if (name !== "position" && name !== "normal") g.deleteAttribute(name);
+    const screen = bucket === "led";
+    for (const name of Object.keys(g.attributes))
+      if (name !== "position" && name !== "normal" && !(screen && name === "uv")) g.deleteAttribute(name);
+    if (screen) {
+      const [cols, rows] = LED_SCREENS.grid;
+      const k = (this.screens = (this.screens ?? 0) + 1) - 1;
+      const [c, r] = [k % cols, Math.floor(k / cols) % rows];
+      const uv = g.attributes.uv.array;
+      for (let i = 0; i < uv.length; i += 2) {
+        uv[i] = (c + uv[i]) / cols;
+        uv[i + 1] = (r + 1 - uv[i + 1]) / rows;
+      }
+    }
     if (!g.attributes.normal) g.computeVertexNormals();
     if (matrix) g.applyMatrix4(matrix);
     g.applyMatrix4(this.frame);
+    const surface = FACADES[bucket];
+    if (surface) {
+      // glass and facade-kit walls: their roofs and soffits stay plain solid.
+      if (bucket !== "glass") {
+        const [walls, flats] = splitFlats(g);
+        if (flats) this.add("solid", flats, colour);
+        if (!walls) return;
+        g = walls;
+      }
+      worldUv(g, surface);
+    }
     const c = new T.Color(colour);
     const rgb = new Float32Array(g.attributes.position.count * 3);
     for (let i = 0; i < rgb.length; i += 3) rgb.set([c.r, c.g, c.b], i);
     g.setAttribute("color", new T.Float32BufferAttribute(rgb, 3));
-    this.buckets[bucket].push(g);
+    (this.buckets[bucket] ??= []).push(g);
   }
   // boxes and cylinders stand on their base, so a rotation pivots there.
   box(colour, w, h, d, matrix, bucket = "solid") {
@@ -487,7 +578,8 @@ function describe() {
       view: { from: [x + nx * back, 16, z + nz * back], at: [x, 5, z] },
     });
   }
-  for (const site of describeCity(helpers)) sites.push({ ...site, city: true });
+  for (const [name, module] of Object.entries(MODULES))
+    for (const site of module.describe(helpers)) sites.push({ ...site, city: true, module: name });
   for (const site of sites) {
     site.radius = Math.max(...site.footprint.map(([u, v]) => Math.hypot(u - site.x, v - site.z)));
   }
@@ -1325,7 +1417,7 @@ export function buildLandmarks() {
     else if (site.id === "bashundhara-city") bashundhara(kit, site);
     else if (site.id === "police-plaza") policePlaza(kit, site);
     else if (site.group === "Hatirjheel bridges") bridge(kit, site);
-    else if (site.city) buildCity(kit, site, helpers);
+    else if (site.module) MODULES[site.module].build(kit, site, helpers);
   }
   return { ...kit.buckets, icon: icon.buckets, skyline: { solid: skyline.buckets.solid, glow: skyline.buckets.glow } };
 }
@@ -1385,7 +1477,7 @@ function draws(buckets, materials, prefix, group, meshes) {
     const object = new T.Mesh(geometry, materials[name]);
     object.name = prefix + name;
     object.castShadow = name === "solid" || name === "glass";
-    object.receiveShadow = name !== "glow";
+    object.receiveShadow = name !== "glow" && name !== "led";
     object.matrixAutoUpdate = false;
     group.add(object);
     meshes.push(object);
@@ -1405,9 +1497,23 @@ export function skylinePose(site, eye, far) {
   return { scale: reach / d, distance: d };
 }
 
-export function addLandmarks(scene) {
+// facadeMaterial(kind), when given (location.js passes deck/facades.js's), dresses the
+// models' glass and dk_office walls in the facade kit's windows, glass and night lights.
+export function addLandmarks(scene, { facadeMaterial } = {}) {
   const { icon, skyline, ...buckets } = buildLandmarks();
   const materials = palette();
+  if (facadeMaterial) {
+    materials.glass = facadeMaterial(FACADES.glass.kind);
+    materials.dk_office = facadeMaterial(FACADES.dk_office.kind);
+    materials.led = facadeMaterial(LED_SCREENS.kind);
+    // the adverts in their own colours: the box colours are only the fallback's.
+    materials.led.vertexColors = false;
+  } else {
+    materials.dk_office = materials.solid;
+    for (const part of buckets.led ?? []) part.deleteAttribute("uv");
+    buckets.glow.push(...(buckets.led ?? []));
+    delete buckets.led;
+  }
   const near = { value: -1 },
     far = { value: 0 };
   const iconMaterials = palette();

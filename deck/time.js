@@ -470,6 +470,11 @@ function cityLights(scene, district) {
   const stores = new Map();
   const landmarkWindows = [];
   const fixed = new Set();
+  // a city may darken and grey its lawns and hedges at night (place.nightGrass, the
+  // share of their day colour kept at full night), so lamp pools don't glow green.
+  const greens = new Map();
+  const nightGrass = place.nightGrass;
+  const grey = new T.Color();
   const windowNames = ["facade", "slate", "sand", "balcony", "entryglass", "rotunda", "stadiumglass", "door", "masonry"];
   const base = [
     "asphalt",
@@ -490,6 +495,7 @@ function cityLights(scene, district) {
     if (fixed.has(m)) return;
     fixed.add(m);
     const name = m.name;
+    if (nightGrass != null && (name === "grass" || name === "hedge")) greens.set(m, m.color.clone());
     if (["gulfglass", "bayglass", "pyramidglass"].includes(name)) {
       landmarkWindows.push(attachNightWindows(m, name));
     } else if (windowNames.includes(name)) {
@@ -508,6 +514,7 @@ function cityLights(scene, district) {
     if (name === "cnTower") attachTowerLighting(node, uniforms.dark);
     else if (
       base.includes(name) ||
+      place.streetSurfaces?.includes(name) ||
       node.parent?.name.startsWith("parked-") ||
       node.parent?.parent?.name === "player-car" ||
       node.parent?.name === "pedestrians" ||
@@ -533,6 +540,11 @@ function cityLights(scene, district) {
       for (const [m, intensity] of lit) m.emissiveIntensity = lights * intensity;
       for (const night of landmarkWindows) night.value = lights;
       for (const [m, day] of stores) m.emissiveIntensity = mix(day, 1.32, lights);
+      for (const [m, day] of greens) {
+        const luma = 0.3 * day.r + 0.59 * day.g + 0.11 * day.b;
+        grey.setRGB(luma, luma, luma).lerp(day, 0.45).multiplyScalar(nightGrass);
+        m.color.copy(day).lerp(grey, lights);
+      }
     }
     lamps.update(lights, broken);
     lenses?.(pose.vehicle, flight || pose.walking ? 0 : lights);
@@ -560,13 +572,16 @@ export function createTime(scene, renderer, sky, street, district) {
   const ambient = new T.HemisphereLight(0xcce0ff, 0xb3a798, 0.43);
   scene.add(sun, sun.target, ambient);
   scene.environment = street;
-  scene.fog = new T.FogExp2(0xc5d7e8, 0.00115);
+  // a city may tune its air (place.air): haze colours, density, exposure and the low sun.
+  const cityAir = place.air ?? {};
+  const density = cityAir.density ?? 0.00115;
+  scene.fog = new T.FogExp2(cityAir.day ?? 0xc5d7e8, density);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.03;
+  renderer.toneMappingExposure = cityAir.exposure ?? 1.03;
   const direction = { value: new T.Vector3() };
   const daylight = { value: 1 },
     dusk = { value: 0 };
@@ -574,12 +589,12 @@ export function createTime(scene, renderer, sky, street, district) {
   const lights = cityLights(scene, district);
   const shadowDirection = new T.Vector3();
   const desired = new T.Vector3();
-  const amber = new T.Color(0xff8237),
+  const amber = new T.Color(cityAir.sun ?? 0xff8237),
     white = new T.Color(0xffead0);
   const air = new T.Color(0xcce0ff),
     ground = new T.Color(0xb3a798);
-  const overcast = new T.Color(0xdf9e92);
-  const fogDay = new T.Color(0xc5d7e8),
+  const overcast = new T.Color(cityAir.dusk ?? 0xdf9e92);
+  const fogDay = new T.Color(cityAir.day ?? 0xc5d7e8),
     fogAir = new T.Color(0xbcbec9);
   let lastHour, lastMode, lit;
   function update(pose, hour, flight, broken = "") {
@@ -600,10 +615,10 @@ export function createTime(scene, renderer, sky, street, district) {
       sun.color.copy(amber).lerp(white, smooth(0.06, 0.58, s.y));
       scene.environmentIntensity = mix(0.118, 0.48, s.day);
       scene.fog.color
-        .setHex(0x1d2c47)
+        .setHex(cityAir.night ?? 0x1d2c47)
         .lerp(flight ? fogAir : fogDay, s.day)
         .lerp(overcast, s.twilight * 0.83);
-      scene.fog.density = flight ? mix(0.00012, 0.000235, s.day) : 0.00115;
+      scene.fog.density = flight ? mix(0.00012, 0.000235, s.day) : density;
       desired.set(s.x, Math.max(0.06, s.y), s.z).normalize();
     }
     // fade the small street shadow map before its moving edges are visible from above.
