@@ -396,13 +396,24 @@ function windows(name) {
   });
 }
 
+// a photograph decoded off the main thread. an <img> from TextureLoader is
+// decoded on the main thread at its first upload, which stalled the first
+// frame. these maps keep flipY false, so the bitmap needs no flip.
+async function photo(url, loader) {
+  if (typeof createImageBitmap !== "function") return loader.loadAsync(url);
+  const response = await fetch(url);
+  if (!response.ok) throw Error("Missing texture " + url);
+  const bitmap = await createImageBitmap(await response.blob(), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+  return new T.CanvasTexture(bitmap);
+}
+
 export async function textures() {
   const loader = new T.TextureLoader();
   const entries = {};
   const pending = [];
   function add(name, file, colour) {
     pending.push(
-      loader.loadAsync(new URL(`materials/${mobile ? "mobile/" : ""}${file}.jpg`, import.meta.url).href).then((map) => {
+      photo(new URL(`materials/${mobile ? "mobile/" : ""}${file}.jpg`, import.meta.url).href, loader).then((map) => {
         map.wrapS = map.wrapT = T.RepeatWrapping;
         map.flipY = false;
         map.anisotropy = 8;

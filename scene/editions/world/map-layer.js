@@ -53,10 +53,16 @@ function mapTexture(image) {
   if (!textures.has(image)) {
     textures.set(image, image);
     const ratio = Math.min(1, 2560 / Math.max(image.width, image.height));
-    createImageBitmap(image, {
-      resizeWidth: Math.round(image.width * ratio),
-      resizeHeight: Math.round(image.height * ratio),
-    }).then(
+    const size = { resizeWidth: Math.round(image.width * ratio), resizeHeight: Math.round(image.height * ratio) };
+    // from the file (cached by the browser), the bitmap is decoded and resized
+    // off the main thread; from an <img> both happen on it, a long stall.
+    const source = image.currentSrc || image.src;
+    (source
+      ? fetch(source)
+          .then((response) => (response.ok ? response.blob() : Promise.reject()))
+          .then((blob) => createImageBitmap(blob, size), () => createImageBitmap(image, size))
+      : createImageBitmap(image, size)
+    ).then(
       (bitmap) => textures.set(image, bitmap),
       () => {
         /* keep the original image */

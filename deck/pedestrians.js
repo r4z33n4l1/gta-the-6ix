@@ -5,6 +5,13 @@ import { surfaceHeight } from "./spatial.js";
 
 const tau = 2 * Math.PI;
 const capacity = 128;
+
+// send only the instances in use to the gpu, not the whole capacity.
+export function upload(attribute, count) {
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, count * attribute.itemSize);
+  attribute.needsUpdate = true;
+}
 const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
 const fade = (x) => clamp(x, 0, 1);
 const palette = (list) => list.split(" ").map((s) => new T.Color("#" + s));
@@ -341,16 +348,49 @@ export function createPeople(scene, renderer, simulate) {
   const shade = new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
   batch("shadow", new T.PlaneGeometry(1.05, 1.14).rotateX(-Math.PI / 2), shade, capacity);
   scene.add(group);
-  const root = new T.Object3D(),
-    joint = new T.Object3D();
-  const matrix = new T.Matrix4();
+  const root = new T.Object3D();
+  // the last part's local matrix: a "YXZ" rotation and a position, written
+  // directly (as three's makeRotationFromEuler does) and multiplied straight
+  // into the instance buffer. a crowd places thousands of parts a frame.
+  const joint = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
   function part(name, tint, x, y, z, pitch = 0, yaw = 0, bank = 0) {
     const mesh = batches[name];
-    joint.position.set(x, y, z);
-    joint.rotation.set(pitch, yaw, bank, "YXZ");
-    joint.updateMatrix();
-    matrix.multiplyMatrices(root.matrix, joint.matrix);
-    mesh.setMatrixAt(mesh.count, matrix);
+    const a = Math.cos(pitch),
+      b = Math.sin(pitch),
+      c = Math.cos(yaw),
+      d = Math.sin(yaw),
+      e = Math.cos(bank),
+      f = Math.sin(bank);
+    const ce = c * e,
+      cf = c * f,
+      de = d * e,
+      df = d * f;
+    const l = joint;
+    l[0] = ce + df * b;
+    l[1] = a * f;
+    l[2] = cf * b - de;
+    l[4] = de * b - cf;
+    l[5] = a * e;
+    l[6] = df + ce * b;
+    l[8] = a * d;
+    l[9] = -b;
+    l[10] = a * c;
+    l[12] = x;
+    l[13] = y;
+    l[14] = z;
+    const r = root.matrix.elements,
+      out = mesh.instanceMatrix.array,
+      o = mesh.count * 16;
+    for (let k = 0; k < 16; k += 4) {
+      const l0 = l[k],
+        l1 = l[k + 1],
+        l2 = l[k + 2],
+        l3 = l[k + 3];
+      out[o + k] = r[0] * l0 + r[4] * l1 + r[8] * l2 + r[12] * l3;
+      out[o + k + 1] = r[1] * l0 + r[5] * l1 + r[9] * l2 + r[13] * l3;
+      out[o + k + 2] = r[2] * l0 + r[6] * l1 + r[10] * l2 + r[14] * l3;
+      out[o + k + 3] = r[3] * l0 + r[7] * l1 + r[11] * l2 + r[15] * l3;
+    }
     if (tint) mesh.setColorAt(mesh.count, tint);
     mesh.count++;
   }
@@ -368,7 +408,7 @@ export function createPeople(scene, renderer, simulate) {
   // follow the previous link's local down axis so elbows and knees stay
   // connected through any combination of bend, splay and whole-body spin.
   function link(name, tint, length, pitch, bank = 0) {
-    const m = joint.matrix.elements;
+    const m = joint;
     part(name, tint, m[12] - length * m[4], m[13] - length * m[5], m[14] - length * m[6], pitch, 0, bank);
   }
 
@@ -503,8 +543,8 @@ export function createPeople(scene, renderer, simulate) {
     for (const mesh of meshes) {
       mesh.visible = mesh.count > 0;
       if (!mesh.visible) continue;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      upload(mesh.instanceMatrix, mesh.count);
+      if (mesh.instanceColor) upload(mesh.instanceColor, mesh.count);
     }
     return count > 0;
   }

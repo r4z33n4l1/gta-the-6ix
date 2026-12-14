@@ -45,9 +45,24 @@ export function createAudio(button, signal) {
     left = false,
     lastHorn = -1;
   const inCar = (p) => p && !p.walking && p.verticalSpeed === undefined;
+  // opening an audio device can stall a slow machine for a third of a second.
+  // open it while the city loads; it waits suspended for the first key or tap.
+  let early;
+  const idle = globalThis.requestIdleCallback ?? ((callback) => setTimeout(callback, 300));
+  idle(
+    () => {
+      if (audio || signal.aborted || !settings.enabled || !window.AudioContext || document.hidden) return;
+      try {
+        early = new AudioContext();
+      } catch {}
+    },
+    { timeout: 4000 },
+  );
+  signal.addEventListener("abort", () => early?.close().catch(() => {}));
 
   function init() {
-    audio = new AudioContext();
+    audio = early ?? new AudioContext();
+    early = null;
     // keep safari's session in playback mode during a drive.
     const session = navigator.audioSession;
     if (session) {

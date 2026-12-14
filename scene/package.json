@@ -13,6 +13,7 @@
     "@gltf-transform/core": "4",
     "@gltf-transform/extensions": "4",
     "@gltf-transform/functions": "4",
+    "draco3dgltf": "1.5.7",
     "sharp": "0.35.6"
   }
 }
