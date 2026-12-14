@@ -77,7 +77,9 @@ export function createHail({ view, scene, district, races, wallet, signal, sched
   function model(kind) {
     const free = pools[kind].find((m) => !m.root.visible);
     if (free) return free;
-    const m = playerModels[kind](plate());
+    const tag = plate();
+    const m = playerModels[kind](tag);
+    m.plate = tag;
     m.root = new T.Group();
     m.root.add(m.body, ...m.wheels);
     m.root.visible = false;
@@ -518,6 +520,7 @@ export function createHail({ view, scene, district, races, wallet, signal, sched
       if (clock >= stepOffAt && seat) setSeat(null);
       if (clock >= stepOffAt + 4 * TICKS) {
         hired.model.root.visible = false;
+        hired.model.plate.visible = true;
         hired = talk = choice = pilot = null;
         owed = fare = 0;
         phase = "idle";
@@ -558,6 +561,8 @@ export function createHail({ view, scene, district, races, wallet, signal, sched
     const at = pilot.pose();
     const y = ground(at.x, at.z);
     const mode = views[viewIndex];
+    // nothing of the vehicle's own trim may sit between the seat and the road.
+    hired.model.plate.visible = mode !== "seat";
     if (mode === "seat") {
       // the bench behind the driver, a little to the left, looking past his shoulder.
       const back = hired.kind === "cng" ? -0.5 : -0.32,

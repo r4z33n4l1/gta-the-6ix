@@ -11,6 +11,7 @@ import { join, resolve } from "node:path";
 import { floods } from "./deck/dhaka-hazards.js";
 import { carStands } from "./deck/fare-places.js";
 import { pilots } from "./deck/autopilot.js";
+import { blankReasons, decodePng, measure } from "./pixels.mjs";
 
 const args = process.argv.slice(2);
 const flag = (name) => {
@@ -246,6 +247,14 @@ async function ride(page) {
   await page.keyboard.press("f");
   await page.waitForTimeout(2500);
   await shot(page, "passenger-seat-view");
+  // the middle of the seat view must show the street, not a panel of the vehicle.
+  {
+    const image = decodePng(await page.screenshot());
+    const centre = measure(image, { x: (image.width * 5) / 12, y: (image.height * 5) / 12, width: image.width / 6, height: image.height / 6 });
+    report.seatCentre = centre;
+    const flat = blankReasons(centre);
+    if (flat.length) fail("the seat view's centre is a flat colour: " + flat.join("; "));
+  }
   report.rideBar = await page.locator(".hail-ride").innerText();
   await page.keyboard.press("c");
   await page.waitForTimeout(1200);
