@@ -8,6 +8,7 @@ const root = join(import.meta.dir, "../..");
 const stage = mkdtempSync(join(tmpdir(), "dhaka-landmarks-"));
 copyFileSync(join(root, "deck/three.js"), join(stage, "three.js"));
 copyFileSync(join(import.meta.dir, "deck/landmarks.js"), join(stage, "landmarks.js"));
+copyFileSync(join(import.meta.dir, "deck/landmarks-city.js"), join(stage, "landmarks-city.js"));
 const T = await import(join(stage, "three.js"));
 const L = await import(join(stage, "landmarks.js"));
 afterAll(() => rmSync(stage, { recursive: true, force: true }));
@@ -129,8 +130,11 @@ test("addLandmarks installs a few merged draws with lit night glazing", () => {
   const scene = new T.Scene();
   const landmarks = L.addLandmarks(scene);
   expect(scene.getObjectByName("dhaka-landmarks")).toBe(landmarks.group);
-  const meshes = landmarks.group.children;
-  expect(meshes.length).toBeLessThanOrEqual(4);
+  // four shared draws, four for the parliament and its two-draw skyline copy.
+  const meshes = landmarks.group.children.filter((m) => m.isMesh);
+  expect(meshes.length).toBeLessThanOrEqual(8);
+  const skyline = landmarks.group.getObjectByName("dhaka-icon-skyline");
+  expect(skyline.children.length).toBe(2);
   let triangles = 0;
   for (const mesh of meshes) {
     const { position, normal, color } = mesh.geometry.attributes;
@@ -172,8 +176,9 @@ test("models stay inside their published footprints", () => {
   const buckets = L.buildLandmarks();
   let outside = 0,
     total = 0;
+  for (const set of [buckets, buckets.icon])
   for (const name of ["solid", "glass", "glow"])
-    for (const g of buckets[name]) {
+    for (const g of set[name]) {
       const p = g.attributes.position.array;
       for (let i = 0; i < p.length; i += 3) {
         total++;
@@ -182,4 +187,41 @@ test("models stay inside their published footprints", () => {
     }
   expect(total).toBeGreaterThan(10000);
   expect(outside).toBe(0);
+});
+
+test("the parliament is the icon: lit at night and kept on the far skyline", () => {
+  const icon = byId(L.ICON);
+  expect(icon.id).toBe("parliament");
+  const buckets = L.buildLandmarks();
+  // glow panels behind the shells and the lantern light it after dark.
+  expect(buckets.icon.glow.length).toBeGreaterThan(20);
+  expect(buckets.skyline.solid.length).toBeGreaterThan(20);
+  // from gulshan 1 at street level the icon is beyond the 1.9 km far plane, so
+  // a copy scaled about the eye stands in front of it, inside the far plane.
+  const eye = { x: 0, y: 1.6, z: 0 };
+  const pose = L.skylinePose(icon, eye, 1900);
+  expect(pose.distance).toBeGreaterThan(4000);
+  expect(pose.distance * pose.scale + icon.radius * pose.scale).toBeLessThan(1900);
+  // in flight the far plane reaches it and the real model draws instead.
+  expect(L.skylinePose(icon, eye, 96000)).toBeNull();
+  expect(L.skylinePose(icon, { x: icon.x + 300, y: 2, z: icon.z }, 1900)).toBeNull();
+
+  const scene = new T.Scene();
+  const landmarks = L.addLandmarks(scene);
+  const glow = landmarks.group.getObjectByName("dhaka-icon-glow");
+  landmarks.update(1);
+  expect(glow.material.color.r).toBeCloseTo(1);
+  landmarks.update(0);
+  expect(glow.material.color.r).toBeCloseTo(0.3);
+  // the copy collapses when the camera can already see the real model.
+  const copy = landmarks.group.getObjectByName("dhaka-icon-skyline-solid");
+  const camera = new T.PerspectiveCamera(60, 1, 0.1, 96000);
+  camera.updateMatrixWorld();
+  copy.onBeforeRender(null, scene, camera);
+  expect(copy.matrixWorld.elements[0]).toBe(0);
+  camera.far = 1900;
+  copy.onBeforeRender(null, scene, camera);
+  expect(copy.matrixWorld.elements[0]).toBeGreaterThan(0.2);
+  expect(copy.matrixWorld.elements[0]).toBeLessThan(0.5);
+  landmarks.dispose();
 });

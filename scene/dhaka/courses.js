@@ -11,6 +11,8 @@ const bridge = [-1032.77, 462.88];
 const kemal = [-1504.45, 455.05];
 const nations = [-1784.63, -297.25];
 const plaza = [872.9, 178.36];
+// the kerb outside police plaza concord's doors (landmarks.js: kerb).
+const concord = [849.03, 113.01];
 const rampura = [1281, -592];
 // the badda link road crosses gulshan lake on separate westbound and eastbound carriageways.
 const lake = [-5.57, -425.2];
@@ -24,6 +26,7 @@ export const landmarks = [
   [...bridge, "Banani Lake"],
   [...nations, "UN Circle"],
   [...plaza, "Hatirjheel"],
+  [...concord, "Police Plaza Concord"],
   [...lake, "Gulshan Lake"],
   [-1082.66, 231.76, "Azad Mosque"],
   [-2376.71, 694.49, "Gulshan Lake Park"],
@@ -123,6 +126,17 @@ export const entries = [
     brief:
       "Pots of kacchi biryani are loaded and the guests are seated. Get them through Gulshan 2 to a wedding on Banani Road 11.",
     points: [start, gulshan2, destination],
+  },
+  {
+    id: "concord",
+    name: "Plaza Drop",
+    district: "Gulshan 1",
+    type: "delivery",
+    limit: 150,
+    objective: "Police Plaza Concord",
+    brief:
+      "A boutique order is boxed up at Gulshan 2. Bring it down Gulshan Avenue and round to the doors of Police Plaza Concord before the shutters come down.",
+    points: [[-1503.27, 210.49], concord],
   },
   {
     id: "doi",

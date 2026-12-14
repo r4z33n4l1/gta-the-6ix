@@ -136,7 +136,7 @@ function mount(world) {
   const sound = createAudio(el(".sound"), signal);
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
   let initialTrip, pendingArrival, online;
-  let renderer, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, governor;
+  let renderer, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, governor, landmarks;
   let broken = "",
     lastBroken,
     wasMoving = false;
@@ -285,6 +285,7 @@ function mount(world) {
       races.closedRoad,
     );
     const darkness = lighting.update(eye, hour, flight, damage);
+    landmarks?.update?.(darkness);
     const animals = wildlife?.update(
       eye, dt, darkness, fleet, walkers.people, flight || replay || races.closedRoad || driver.room,
     );
@@ -800,7 +801,7 @@ function mount(world) {
     scene.environment = street;
     applyMaterials(asset.scene, maps, place.citySigns);
     scene.add(asset.scene);
-    place.addLandmarks?.(scene);
+    landmarks = place.addLandmarks?.(scene);
     if (place.flight && !place.regional) highwaySigns(scene);
     const scenery = asset.scene.getObjectByName("grass").userData;
     trees = plantTrees(scene, JSON.parse(scenery.trees), maps);

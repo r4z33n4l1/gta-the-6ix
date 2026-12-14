@@ -214,6 +214,8 @@ test("setupHud names the district and keeps the osm credit whole", async () => {
   expect(line.parentNode).toBe(view);
   expect(link.textContent).toBe("© OpenStreetMap contributors");
   const text = line.textContent;
+  // the open buildings heights are credited beside the map data.
+  expect(text).toContain("Google Open Buildings");
   for (const part of [district.from.en, district.to.en, district.from.bn, district.to.bn]) expect(text).toContain(part);
   expect(district.from.en).toBe("Gulshan 1 Circle");
   expect(district.to.en).toBe("Banani Road 11");

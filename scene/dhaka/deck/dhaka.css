@@ -302,6 +302,11 @@ body:has(a[href^="/__dev/open"]) .road-view .dhaka-credit {
   :root .road-view .dhaka-extent {
     display: none;
   }
+  /* on a phone the osm link alone fits; it opens the map sources, which credit
+     google open buildings too. */
+  :root .road-view .dhaka-heights {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

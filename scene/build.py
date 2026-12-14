@@ -652,7 +652,7 @@ def district(custom=()):
             for polygon, top in profiles[key][1:]:
                 edges(kind, polygon, h, top, 30)
                 surface("stone", polygon, top)
-        if h < 6 or historic:
+        if (h < 6 and kind != "steel") or historic:
             kind = "brick"
         extrude(pts, kind, h, 5 if kind == "brick" else 30)
         if historic:

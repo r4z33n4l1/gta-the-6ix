@@ -101,3 +101,19 @@ test("scenery stays compact and within the scenery margin", () => {
   }
   expect(Bun.file(new URL("./dhaka.json", import.meta.url)).size).toBeLessThan(12_000_000);
 });
+
+test("open buildings fills unmapped footprints without covering osm ones", () => {
+  const added = dhaka.buildings.filter((b) => b.footprint === "openbuildings");
+  expect(added.length).toBeGreaterThan(1000);
+  expect(dhaka.attribution).toContain("Google Open Buildings v3");
+  for (const b of added) {
+    expect(b.id).toBeGreaterThanOrEqual(9e12);
+    expect(["measured", "estimate"]).toContain(b.source);
+    expect(area(b.points)).toBeGreaterThan(20);
+  }
+  expect(new Set(dhaka.buildings.map((b) => b.id)).size).toBe(dhaka.buildings.length);
+  // most heights are measured, and the gulshan lake park amphitheatre stays low.
+  const measured = dhaka.buildings.filter((b) => b.source === "measured").length;
+  expect(measured / dhaka.buildings.length).toBeGreaterThan(0.5);
+  expect(dhaka.buildings.find((b) => b.id === 538979498).height).toBeLessThan(4);
+});

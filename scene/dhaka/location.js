@@ -2,11 +2,15 @@ import * as courses from "./courses.js";
 import { setupHud } from "./hud.js";
 import { citySigns } from "./signs.js";
 import { createFleet } from "./fleet.js";
-import { addLandmarks } from "./landmarks.js";
+import { addLandmarks, sites } from "./landmarks.js";
 import { drawNumberPlate } from "./number-plate.js";
 import { MAX, density, densityControl, trafficTarget } from "./density.js";
 import { street } from "./street.js";
 import { createCrowd } from "./crowd.js";
+
+// t looks at the parliament from anywhere, as the cn tower is in toronto. the
+// tip is the lantern over the hall; the far skyline copy keeps it on screen.
+const icon = sites.find((site) => site.id === "parliament");
 
 export const place = {
   ...courses,
@@ -26,9 +30,11 @@ export const place = {
   startHour: 17.6,
   routeLabel: courses.destinationName,
   intro: [-0.045, 0.025],
-  tower: [-1280, 185, 42],
-  towerName: "Gulshan Avenue",
+  tower: [icon.x, icon.z, 50],
+  towerName: "Parliament",
   terrace: {
+    // the sky terrace keeps its view up gulshan avenue.
+    lookAt: [-1280, 185],
     name: "Gulshan 1",
     road: "GULSHAN AVENUE",
     roof: [12, 77.32, 80],
