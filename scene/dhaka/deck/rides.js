@@ -6,6 +6,7 @@
 import { journey } from "./drive-controls.js";
 import { sunlight } from "./time.js";
 import { terrainHeight } from "./terrain.js";
+import { roadDeckAt } from "./landmarks.js";
 import { metroLine, createMetroScene, createTrainKit, stationExits, CARS, PITCH, PLATFORM, FLOOR } from "./metro.js";
 import { busLines, createBusScene, kerbside, BUS_LENGTH } from "./bus.js";
 
@@ -60,7 +61,8 @@ export function createRides({ view, scene, world, renderer, controls }) {
     if (metroScene) return;
     metroScene = createMetroScene(scene, metro, terrainHeight);
     trains = createTrainKit(metro.colour);
-    busScene = createBusScene(scene, buses, terrainHeight);
+    // the buses ride over the raised hatirjheel road decks as street traffic does.
+    busScene = createBusScene(scene, buses, (x, z) => terrainHeight(x, z) + (roadDeckAt(x, z)?.y ?? 0));
   }
   const trainPool = [];
 

@@ -15,7 +15,7 @@ const BUS_OPEN = [6.5 * 3600, 23 * 3600];
 
 export function busLines() {
   return busRoutes.map((r, i) => {
-    const route = path(r.path);
+    const route = turning(path(r.path), r.kind === "circular");
     const stops = r.stops.map((stop, k) => ({ ...stop, index: k }));
     const service = lineService({
       length: route.length,
@@ -34,11 +34,67 @@ export function busLines() {
   });
 }
 
+// a route whose heading turns through each corner instead of at its vertex.
+// the kerbside point is offset from the centreline square to the heading, and
+// a polyline's heading changes all at once at a vertex: the bus leapt sideways
+// 3.8 m at a right-angle corner and 5.4 m (twice the kerb offset) at a u-turn,
+// and its yaw flipped, in one frame. heading(s) is the route's unwrapped
+// direction averaged over TURN metres either side of s, so it turns smoothly
+// through every corner and the offset point never runs backwards
+// (KERB * pi / (2 * TURN) < 1).
+const TURN = 9;
+export function turning(route, circular = false) {
+  const { points, spans, length } = route;
+  const n = points.length - 1;
+  const raw = [];
+  for (let i = 0; i < n; i++) raw.push(Math.atan2(points[i + 1][0] - points[i][0], points[i + 1][1] - points[i][1]));
+  // unwrapped: each segment's angle within a half turn of the one before; a
+  // u-turn swings back across the road (a half turn the same way every time).
+  const angle = [raw[0]];
+  const turnOf = (to, from) => {
+    let d = to - from;
+    d -= 2 * Math.PI * Math.round(d / (2 * Math.PI));
+    return Math.abs(Math.abs(d) - Math.PI) < 1e-6 ? Math.PI : d;
+  };
+  for (let i = 1; i < n; i++) angle.push(angle[i - 1] + (spans[i + 1] - spans[i] > 1e-9 ? turnOf(raw[i], angle[i - 1]) : 0));
+  // round a circular route, the heading gains a whole number of turns per lap.
+  const lap = circular ? angle[n - 1] + turnOf(raw[0], angle[n - 1]) - angle[0] : 0;
+  // the heading integrated from the start of the route to u (within one lap).
+  const integral = [0];
+  for (let i = 0; i < n; i++) integral.push(integral[i] + angle[i] * (spans[i + 1] - spans[i]));
+  function within(u) {
+    let lo = 0,
+      hi = spans.length - 1;
+    while (hi - lo > 1) {
+      const m = (lo + hi) >> 1;
+      if (spans[m] <= u) lo = m;
+      else hi = m;
+    }
+    return integral[lo] + angle[Math.min(lo, n - 1)] * (u - spans[lo]);
+  }
+  function integrate(u) {
+    if (circular) {
+      const k = Math.floor(u / length);
+      const r = u - k * length;
+      return k * integral[n] + lap * length * ((k * (k - 1)) / 2) + k * lap * r + within(r);
+    }
+    if (u < 0) return angle[0] * u;
+    if (u > length) return integral[n] + angle[n - 1] * (u - length);
+    return within(u);
+  }
+  function heading(s) {
+    const a = (integrate(s + TURN) - integrate(s - TURN)) / (2 * TURN);
+    return { dx: Math.sin(a), dz: Math.cos(a) };
+  }
+  return { ...route, heading };
+}
+
 // the kerbside point beside a route at s, for a bus going dir: the left of travel.
 export function kerbside(route, s, dir, offset = KERB) {
   const p = route.at(s);
-  const dx = p.dx * dir,
-    dz = p.dz * dir;
+  const h = route.heading ? route.heading(s) : p;
+  const dx = h.dx * dir,
+    dz = h.dz * dir;
   return { x: p.x + dz * offset, z: p.z - dx * offset, dx, dz };
 }
 
@@ -51,10 +107,20 @@ export function kerbside(route, s, dir, offset = KERB) {
 export const BUS_GAP = 5;
 export const PLAYER_GAP = 13;
 const CATCH_UP = 9; // m/s at most while making up time
+const PULL = 1.2; // m/s² a held bus pulls away at
+const BRAKE = 2.5; // m/s² it brakes at for what is ahead or its timetable
+const HARD = 4.5; // m/s² at most when something cuts into the gap ahead
+const TOUCH = 0.5; // m it never comes closer than, gap or not
+const SETTLE = 0.5; // s to fall in with its timetable once close
 const HALF_WIDTH = 1.25;
 
+// a vehicle by its line, direction and departure, the same number every frame.
+function busKey(line, vehicle) {
+  return line.name + "|" + vehicle.dir + "|" + Math.round(vehicle.start);
+}
+
 export function busFlow(lines) {
-  let held = new Map(); // vehicle key -> the s the bus has reached
+  let held = new Map(); // vehicle key -> { s, v }: where the bus has reached, how fast
   let previous = [];
   // what a bus must keep clear of, as { x, z, dx?, dz?, half, gap }.
   function blockers(player, traffic) {
@@ -69,21 +135,46 @@ export function busFlow(lines) {
     for (const b of previous) list.push({ x: b.x, z: b.z, dx: b.dx, dz: b.dz, half: LENGTH / 2, gap: BUS_GAP, key: b.key });
     return list;
   }
-  // how far a bus at k may still move ahead before it is too close to one of them.
-  function room(k, list, key) {
-    let free = Infinity;
+  // how far a bus at s may still move ahead before it is too close to one of
+  // them (free, keeping each one's gap) and before it would touch one (hard).
+  // its lane is the kerb line ahead along its route, sampled every LOOK_STEP
+  // metres, so a car round a bend is seen as early as one on a straight.
+  const LOOK = 80,
+    LOOK_STEP = 4;
+  function room(line, s, dir, list, key) {
+    const lane = [];
+    for (let j = 0; j * LOOK_STEP <= LOOK; j++) lane.push(kerbside(line.route, s + dir * j * LOOK_STEP, dir));
+    const k = lane[0];
+    let free = Infinity,
+      hard = Infinity;
     for (const b of list) {
       if (b.key === key) continue;
-      const u = b.x - k.x,
-        v = b.z - k.z;
-      const ahead = u * k.dx + v * k.dz;
-      if (ahead < 0 || ahead > 80) continue;
-      if (Math.abs(u * k.dz - v * k.dx) > HALF_WIDTH + 1.15) continue;
+      if (Math.abs(b.x - k.x) > LOOK + 10 || Math.abs(b.z - k.z) > LOOK + 10) continue;
+      let best = -1,
+        near = Infinity;
+      for (let j = 0; j < lane.length; j++) {
+        const d = (b.x - lane[j].x) ** 2 + (b.z - lane[j].z) ** 2;
+        if (d < near) {
+          near = d;
+          best = j;
+        }
+      }
+      if (near > (LOOK_STEP + HALF_WIDTH + 1.15) ** 2) continue;
+      const p = lane[best];
+      const u = b.x - p.x,
+        v = b.z - p.z;
+      // along the lane, or the straight line when that is shorter (round a bend).
+      const along = best * LOOK_STEP + u * p.dx + v * p.dz;
+      const ahead = Math.min(along, Math.hypot(b.x - k.x, b.z - k.z));
+      if (along < 0 || ahead > LOOK) continue;
+      if (Math.abs(u * p.dz - v * p.dx) > HALF_WIDTH + 1.15) continue;
       // oncoming traffic passes in the other lane.
-      if (b.dx != null && b.dx * k.dx + b.dz * k.dz < -0.3) continue;
+      if (b.dx != null && b.dx * p.dx + b.dz * p.dz < -0.3) continue;
       free = Math.min(free, ahead - LENGTH / 2 - b.half - b.gap);
+      // one already alongside (routes merging) is braked for, not stopped dead behind.
+      if (ahead - LENGTH / 2 - b.half > 0) hard = Math.min(hard, ahead - LENGTH / 2 - b.half - TOUCH);
     }
-    return free;
+    return { free, hard };
   }
   // step every running bus to the clock. options: dt, player (the pose: its
   // car, and the walker on foot), traffic (street vehicles), focus (the ride,
@@ -98,24 +189,46 @@ export function busFlow(lines) {
       for (const vehicle of line.service.running(clock)) {
         const state = line.service.state(vehicle, clock);
         if (!state) continue;
-        const key = line.name + "|" + vehicle.dir + "|" + vehicle.start;
+        const key = busKey(line, vehicle);
         const dir = state.dir;
-        const mine = !!focus && focus.line === line && focus.vehicle.start === vehicle.start && focus.vehicle.dir === vehicle.dir;
+        const mine = !!focus && focus.line === line && focus.vehicle.dir === vehicle.dir && Math.abs(focus.vehicle.start - vehicle.start) < 0.5;
         let s = state.s,
           speed = state.speed;
         if (!mine && held.has(key)) {
-          const was = held.get(key);
+          const { s: was, v: wasSpeed } = held.get(key);
           let behind = (state.s - was) * dir;
-          // the shorter way round a circular route; a bus ahead of time waits.
+          // the shorter way round a circular route.
           if (line.circular) behind = ((((behind % length) + length * 1.5) % length) - length / 2);
-          const want = Math.max(0, Math.min(behind, Math.max(state.speed, CATCH_UP) * dt));
           const wrap = (v) => (line.circular ? ((v % length) + length) % length : v);
-          const free = room(kerbside(line.route, was, dir), list, key);
-          const go = Math.max(0, Math.min(want, free));
+          const { free, hard } = room(line, was, dir, list, key);
+          // the speed that brings it back to its timetable's place, braking at
+          // BRAKE relative to it: a held bus closes up and falls in with its
+          // timetable instead of leaping onto it, and one a little ahead eases.
+          // close to it, the correction is in proportion (SETTLE), so it falls in
+          // without hunting either side of its place.
+          const error = behind - state.speed * dt;
+          const track = state.speed + Math.sign(error) * Math.min(Math.sqrt(2 * BRAKE * Math.abs(error)), Math.abs(error) / SETTLE);
+          // as fast as it can pull away to, no faster than it can still brake
+          // for what is ahead: it slows to a stand and pulls away again
+          // instead of stopping dead from cruise.
+          const limit = Math.max(
+            0,
+            Math.min(wasSpeed + PULL * dt, Math.max(state.speed, CATCH_UP), Math.sqrt(2 * BRAKE * Math.max(0, free)), track),
+          );
+          // something that cuts in close ahead (a bus of another route joining
+          // the street, the player pulling in) is braked for as hard as keeping
+          // the gap needs, up to HARD; the gap is given up rather than stopping
+          // in a frame, and it never comes to touching.
+          const need = free > 0 ? (wasSpeed * wasSpeed) / (2 * (free + wasSpeed * dt)) : Infinity;
+          const v = Math.max(limit, wasSpeed - HARD * dt);
+          const keep = need <= 2 * HARD ? free : Infinity;
+          let go = dt > 0 ? Math.max(0, Math.min(hard, keep, v * dt)) : 0;
+          // back on its timetable: it keeps it exactly from here.
+          if (dt > 0 && limit * dt >= behind - 0.02 * dt && Math.abs(behind - go) < 0.02 * dt && behind <= Math.min(hard, free)) go = behind;
           s = wrap(was + dir * go);
-          speed = dt > 0 ? go / dt : 0;
+          speed = dt > 0 ? go / dt : wasSpeed;
         }
-        next.set(key, s);
+        next.set(key, { s, v: speed });
         const k = kerbside(line.route, s, dir);
         if (!mine && closed && Math.hypot(k.x - closed.x, k.z - closed.z) < closed.radius) continue;
         out.push({ key, line, vehicle, state, mine, s, dir, speed, x: k.x, z: k.z, dx: k.dx, dz: k.dz });
@@ -137,6 +250,15 @@ export function busFlow(lines) {
     return list;
   }
   return { step, obstacles };
+}
+
+// where a bus stands for its state ({ s, dir }), with the ground height(x, z).
+// it pitches with the ground between its axles, over a raised deck's hump too.
+export function busPose(line, state, height = () => 0) {
+  const k = kerbside(line.route, state.s, state.dir);
+  const axle = LENGTH * 0.3;
+  const rise = height(k.x + k.dx * axle, k.z + k.dz * axle) - height(k.x - k.dx * axle, k.z - k.dz * axle);
+  return { x: k.x, z: k.z, y: height(k.x, k.z), yaw: Math.atan2(k.dx, k.dz), pitch: -Math.atan2(rise, 2 * axle), dx: k.dx, dz: k.dz };
 }
 
 // a single-deck city bus, local +z forward, wheels on y = 0.
@@ -236,12 +358,11 @@ export function createBusScene(scene, lines, height) {
     return bus;
   }
 
-  // the bus's pose on the road for its state.
+  // the bus's pose on the road for its state. it faces the route's smoothed
+  // heading: a chord between kerb points ahead and behind folds over itself
+  // in a u-turn and flipped the bus round in a frame.
   function pose(line, state) {
-    const k = kerbside(line.route, state.s, state.dir);
-    const ahead = kerbside(line.route, state.s + state.dir * 3, state.dir);
-    const behind = kerbside(line.route, state.s - state.dir * 3, state.dir);
-    return { x: k.x, z: k.z, y: height(k.x, k.z), yaw: Math.atan2(ahead.x - behind.x, ahead.z - behind.z), dx: k.dx, dz: k.dz };
+    return busPose(line, state, height);
   }
 
   const m4 = new T.Matrix4();
@@ -265,7 +386,7 @@ export function createBusScene(scene, lines, height) {
       near.push(b);
       const bus = model(line);
       bus.group.position.set(p.x, p.y, p.z);
-      bus.group.rotation.y = p.yaw;
+      bus.group.rotation.set(p.pitch, p.yaw, 0, "YXZ");
       // passengers board only while the bus is really at its stop.
       if (state.stop >= 0 && Math.abs(b.s - state.s) < 1) standing.add(line.stops[state.stop].shared ?? line.stops[state.stop]);
     }

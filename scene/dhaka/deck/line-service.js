@@ -31,6 +31,16 @@ function speedAt(d, v, a, t) {
   return Math.min(a * t, a * (T - t), d >= (v * v) / a ? v : Infinity);
 }
 
+// the start of the clock's day and the seconds into it. the day is found by
+// division, not by ((clock % DAY) + DAY) % DAY: adding DAY rounds away the
+// clock's low bits, so base came out a few 1e-12 off zero and a vehicle's start
+// (base + its departure) differed from frame to frame. a bus is keyed and the
+// ridden one found by that start, so each must be the same number every frame.
+function dayOf(clock) {
+  const base = Math.floor(clock / DAY) * DAY;
+  return { base, c: clock - base };
+}
+
 // spec: { length, stops: [s...] ascending, circular, cruise, accel, dwell,
 //         headway(secondsOfDay) -> seconds or 0 when closed, open: [from, to] }
 export function lineService(spec) {
@@ -96,8 +106,7 @@ export function lineService(spec) {
 
   // every vehicle on the line at a clock time.
   function running(clock) {
-    const c = ((clock % DAY) + DAY) % DAY;
-    const base = clock - c;
+    const { base, c } = dayOf(clock);
     const out = [];
     for (const dir of directions) {
       const { duration } = trips.get(dir);
@@ -115,8 +124,7 @@ export function lineService(spec) {
     const trip = trips.get(dir);
     const i = trip.index.indexOf(k);
     if (i < 0 || (i === trip.along.length - 1 && !spec.circular)) return null;
-    const c = ((clock % DAY) + DAY) % DAY;
-    const base = clock - c;
+    const { base, c } = dayOf(clock);
     for (const day of [0, DAY])
       for (const start of starts.get(dir)) {
         const arrive = base + day + start + trip.arrive[i];
