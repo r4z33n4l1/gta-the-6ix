@@ -42,6 +42,103 @@ export function kerbside(route, s, dir, offset = KERB) {
   return { x: p.x + dz * offset, z: p.z - dx * offset, dx, dz };
 }
 
+// buses on the street. the timetable (line-service.js) says where each bus
+// should be; a bus that finds something in its lane ahead holds back instead
+// and makes up the time once the lane clears. it keeps a car length to street
+// traffic and other buses, at a stop too, and stops well behind the player's
+// car, clear of the chase camera. the bus being ridden keeps its timetable.
+// no rendering: the same steps with the same street give the same buses.
+export const BUS_GAP = 5;
+export const PLAYER_GAP = 13;
+const CATCH_UP = 9; // m/s at most while making up time
+const HALF_WIDTH = 1.25;
+
+export function busFlow(lines) {
+  let held = new Map(); // vehicle key -> the s the bus has reached
+  let previous = [];
+  // what a bus must keep clear of, as { x, z, dx?, dz?, half, gap }.
+  function blockers(player, traffic) {
+    const list = [];
+    if (player && !player.spectating) {
+      if (player.walking) list.push({ x: player.x, z: player.z, half: 0.4, gap: 3 });
+      const carX = player.carX ?? player.x,
+        carZ = player.carZ ?? player.z;
+      list.push({ x: carX, z: carZ, half: 2.3, gap: player.walking ? BUS_GAP : PLAYER_GAP });
+    }
+    for (const c of traffic) list.push({ x: c.x, z: c.z, dx: c.dx, dz: c.dz, half: c.halfLength ?? 2.3, gap: BUS_GAP });
+    for (const b of previous) list.push({ x: b.x, z: b.z, dx: b.dx, dz: b.dz, half: LENGTH / 2, gap: BUS_GAP, key: b.key });
+    return list;
+  }
+  // how far a bus at k may still move ahead before it is too close to one of them.
+  function room(k, list, key) {
+    let free = Infinity;
+    for (const b of list) {
+      if (b.key === key) continue;
+      const u = b.x - k.x,
+        v = b.z - k.z;
+      const ahead = u * k.dx + v * k.dz;
+      if (ahead < 0 || ahead > 80) continue;
+      if (Math.abs(u * k.dz - v * k.dx) > HALF_WIDTH + 1.15) continue;
+      // oncoming traffic passes in the other lane.
+      if (b.dx != null && b.dx * k.dx + b.dz * k.dz < -0.3) continue;
+      free = Math.min(free, ahead - LENGTH / 2 - b.half - b.gap);
+    }
+    return free;
+  }
+  // step every running bus to the clock. options: dt, player (the pose: its
+  // car, and the walker on foot), traffic (street vehicles), focus (the ride,
+  // whose bus keeps its timetable) and closed ({ x, z, radius }: no other bus
+  // is shown there).
+  function step(clock, { dt = 0, player = null, traffic = [], focus = null, closed = null } = {}) {
+    const list = blockers(player, traffic);
+    const next = new Map();
+    const out = [];
+    for (const line of lines) {
+      const length = line.route.length;
+      for (const vehicle of line.service.running(clock)) {
+        const state = line.service.state(vehicle, clock);
+        if (!state) continue;
+        const key = line.name + "|" + vehicle.dir + "|" + vehicle.start;
+        const dir = state.dir;
+        const mine = !!focus && focus.line === line && focus.vehicle.start === vehicle.start && focus.vehicle.dir === vehicle.dir;
+        let s = state.s,
+          speed = state.speed;
+        if (!mine && held.has(key)) {
+          const was = held.get(key);
+          let behind = (state.s - was) * dir;
+          // the shorter way round a circular route; a bus ahead of time waits.
+          if (line.circular) behind = ((((behind % length) + length * 1.5) % length) - length / 2);
+          const want = Math.max(0, Math.min(behind, Math.max(state.speed, CATCH_UP) * dt));
+          const wrap = (v) => (line.circular ? ((v % length) + length) % length : v);
+          const free = room(kerbside(line.route, was, dir), list, key);
+          const go = Math.max(0, Math.min(want, free));
+          s = wrap(was + dir * go);
+          speed = dt > 0 ? go / dt : 0;
+        }
+        next.set(key, s);
+        const k = kerbside(line.route, s, dir);
+        if (!mine && closed && Math.hypot(k.x - closed.x, k.z - closed.z) < closed.radius) continue;
+        out.push({ key, line, vehicle, state, mine, s, dir, speed, x: k.x, z: k.z, dx: k.dx, dz: k.dz });
+      }
+    }
+    held = next;
+    previous = out;
+    return out;
+  }
+  // the buses as obstacles for street traffic: deck/traffic-flow.js yields to
+  // these the way toronto's traffic yields to streetcars.
+  function obstacles(buses) {
+    const list = [];
+    for (const b of buses)
+      for (const o of [-LENGTH / 2 + 1.4, 0, LENGTH / 2 - 1.4]) {
+        const k = kerbside(b.line.route, b.s + b.dir * o, b.dir);
+        list.push({ x: k.x, z: k.z, dx: k.dx, dz: k.dz, speed: b.speed, radius: 1.4, front: false, doors: 0 });
+      }
+    return list;
+  }
+  return { step, obstacles };
+}
+
 // a single-deck city bus, local +z forward, wheels on y = 0.
 function busGeometry(colour) {
   const b = new Builder();
@@ -151,24 +248,28 @@ export function createBusScene(scene, lines, height) {
   const col = new T.Color();
   const shirts = ["#d0463d", "#2f5d8f", "#e3b23c", "#4f8a3b", "#7a4b8f", "#f0ede6", "#24272b", "#c46a2c", "#1f7b77"];
   let lastBoarding = new Map();
-  function update(eye, clock, flight, lights, focus) {
+  const flow = busFlow(lines);
+  let obstacles = [];
+  // street: { dt, player, traffic, closed } for busFlow.step.
+  function update(eye, clock, flight, lights, focus, street = {}) {
     for (const m of pool) m.used = false;
     const reach = flight ? 0 : 900;
     lamps.color.setScalar(0.15 + 0.85 * lights);
     const standing = new Set();
-    for (const line of lines) {
-      for (const vehicle of line.service.running(clock)) {
-        const state = line.service.state(vehicle, clock);
-        if (!state) continue;
-        const p = pose(line, state);
-        const mine = focus && focus.line === line && focus.vehicle.start === vehicle.start && focus.vehicle.dir === vehicle.dir;
-        if (!mine && Math.hypot(p.x - eye.x, p.z - eye.z) > reach) continue;
-        const bus = model(line);
-        bus.group.position.set(p.x, p.y, p.z);
-        bus.group.rotation.y = p.yaw;
-        if (state.stop >= 0) standing.add(line.stops[state.stop].shared ?? line.stops[state.stop]);
-      }
+    const buses = flow.step(clock, { ...street, focus });
+    const near = [];
+    for (const b of buses) {
+      const { line, state, mine } = b;
+      const p = pose(line, b);
+      if (!mine && Math.hypot(p.x - eye.x, p.z - eye.z) > reach) continue;
+      near.push(b);
+      const bus = model(line);
+      bus.group.position.set(p.x, p.y, p.z);
+      bus.group.rotation.y = p.yaw;
+      // passengers board only while the bus is really at its stop.
+      if (state.stop >= 0 && Math.abs(b.s - state.s) < 1) standing.add(line.stops[state.stop].shared ?? line.stops[state.stop]);
     }
+    obstacles = flight ? [] : flow.obstacles(near);
     for (const m of pool) m.group.visible = m.used;
     // waiting passengers: they gather between buses and board when one stands.
     let n = 0;
@@ -205,6 +306,10 @@ export function createBusScene(scene, lines, height) {
     stops,
     pose,
     update,
+    // the shown buses, for street traffic to yield to.
+    get obstacles() {
+      return obstacles;
+    },
     dispose() {
       release(group);
       for (const kit of kits.values()) {

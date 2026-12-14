@@ -385,7 +385,7 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
     }
     if (station && !stationDone && !flight && !mode && !rides.active) openPending();
     const riding = mode ? service.focus : null;
-    const rideEye = rides.update(pose, dt, flight, hour, camera);
+    const rideEye = rides.update(pose, dt, flight, hour, camera, traffic.fleet);
     let eye = rides.active ? rideEye : flight || pose;
     if (riding) {
       const p = boatPose(riding);
@@ -397,7 +397,8 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
     draw(riding || rides.active ? eye : flight || pose, flight, sunlight(hour).lights);
     surface.visible = piers.visible = !flight || flight.y < 2500;
     const moving = walkers.update(eye, dt, flight, hour, closedRoad);
-    const driving = traffic.update(eye, dt, flight, hour, walkers.people, [], closedRoad, trafficCamera(camera));
+    // street traffic yields to the transit buses as toronto's does to streetcars.
+    const driving = traffic.update(eye, dt, flight, hour, walkers.people, rides.vehicles, closedRoad, trafficCamera(camera));
     if (!mode && !rides.active && !flight) {
       const { jetty, distance } = nearestJetty(pose.x, pose.z);
       const slow = Math.abs(pose.speed || 0) < 4;

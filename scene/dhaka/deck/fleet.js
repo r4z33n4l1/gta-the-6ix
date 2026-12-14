@@ -1040,8 +1040,12 @@ export function createFleet({ batch, add: instance, capacity = 32, cars = 0 }) {
     }
   }
   // a bus stops wherever passengers wait: at a marked stop if one is near,
-  // otherwise anywhere along a main road every few hundred metres.
+  // otherwise anywhere along a main road every few hundred metres. never
+  // beside the player, where it would fill the camera: it does not pull in
+  // within 45 m of them, and one already standing within 25 m moves off.
+  const near = (c, r) => street.focus && (c.x - street.focus.x) ** 2 + (c.z - street.focus.z) ** 2 < r * r;
   function busStop(c, dt) {
+    if (c.dwell > 0 && near(c, 25)) c.dwell = 0.001;
     if (c.dwell > 0) {
       c.dwell -= dt;
       c.lateral = Math.min(c.lane + 0.35, (c.lateral ?? 0) + dt * 0.5);
@@ -1059,6 +1063,11 @@ export function createFleet({ batch, add: instance, capacity = 32, cars = 0 }) {
         ahead = u * c.dx + v * c.dz;
       if (ahead > 0 && ahead < 3 && Math.abs(u * c.dz - v * c.dx) < 7 && p.dx * c.dx + p.dz * c.dz > 0.7 && c.s > (c.left ?? -Infinity) + 30)
         stop = true;
+    }
+    if (stop && near(c, 45)) {
+      c.left = c.s;
+      c.next = c.s + 120;
+      return 1;
     }
     if (stop && c.speed < 6) {
       c.dwell = 6 + 9 * hash(c.id ?? 0, Math.floor(c.s) + 1);
