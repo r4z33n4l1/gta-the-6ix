@@ -9,9 +9,9 @@
 # with --steps:
 #
 #   geometry  the blender meshes, cached by the hash of their inputs
-#   build     ./play-city dhaka --build-only and the Contract web tests (needs geometry)
+#   build     ./play-city dhaka --build-only, the bun unit tests (they read the
+#             packaged game) and the Contract web tests (needs geometry)
 #   rust      staging, the hostless Rust tests and the Contract build (needs geometry)
-#   unit      the bun unit tests
 #   browser   the detector, arrival pins and headless screenshots of build's web-dist
 #   artifact  merges every job's logs and the web build into dhaka-<ref>-<attempt>
 #
@@ -126,8 +126,8 @@ jobs:
           geometry-key: ${{ needs.geometry.outputs.key }}
           target-key: web
 
-      - name: Build and Contract web tests
-        run: bun scene/dhaka/ci.mjs --steps launcher,build,contract-web --reuse-geometry --part build
+      - name: Build, unit and Contract web tests
+        run: bun scene/dhaka/ci.mjs --steps launcher,build,unit,contract-web --reuse-geometry --part build
 
       - name: Hand on logs and the web build
         if: always()
@@ -178,33 +178,6 @@ jobs:
           key: dhaka-part-rust-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/part-rust
 
-  unit:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/dhaka-setup
-
-      - name: Unit tests
-        run: bun scene/dhaka/ci.mjs --steps unit --part unit
-
-      - name: Hand on logs
-        if: always()
-        env:
-          PART: ${{ runner.temp }}/part-unit
-        run: |
-          mkdir -p "$PART/ci/dhaka"
-          if [ -d target/ci/dhaka ]; then cp -R target/ci/dhaka/. "$PART/ci/dhaka/"; rm -rf "$PART/ci/dhaka/bin"; fi
-          df -h / | tail -1
-
-      - uses: actions/cache/save@v4
-        if: always()
-        with:
-          key: dhaka-part-unit-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/part-unit
-
   browser:
     needs: build
     runs-on: ubuntu-latest
@@ -230,7 +203,7 @@ jobs:
           cp -R "$RUNNER_TEMP/part-build/cache/build/dhaka-drive/target/web-dist" target/cache/build/dhaka-drive/target/
 
       - name: Detector, arrivals and screenshots
-        run: bun scene/dhaka/ci.mjs --steps detector,arrivals,browser --part browser
+        run: bun scene/dhaka/ci.mjs --steps launcher,detector,arrivals,browser --part browser
 
       - name: Hand on logs
         if: always()
@@ -250,7 +223,7 @@ jobs:
   # one artifact per run, named as before, with the same layout: ci/dhaka/ for
   # logs, screenshots and summary.json, cache/build/dhaka-drive/target/web-dist/.
   artifact:
-    needs: [geometry, build, rust, unit, browser]
+    needs: [geometry, build, rust, browser]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -277,11 +250,6 @@ jobs:
           restore-keys: dhaka-part-rust-${{ github.run_id }}-
           path: ${{ runner.temp }}/part-rust
 
-      - uses: actions/cache/restore@v4
-        with:
-          key: dhaka-part-unit-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: dhaka-part-unit-${{ github.run_id }}-
-          path: ${{ runner.temp }}/part-unit
 
       - uses: actions/cache/restore@v4
         with:
@@ -295,7 +263,7 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
         run: |
           mkdir -p "$OUT/ci/dhaka"
-          for part in geometry build rust unit browser; do
+          for part in geometry build rust browser; do
             if [ -d "$RUNNER_TEMP/part-$part" ]; then cp -R "$RUNNER_TEMP/part-$part/." "$OUT/"; fi
           done
           bun -e '
