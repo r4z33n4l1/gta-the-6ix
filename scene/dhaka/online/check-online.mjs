@@ -77,12 +77,22 @@ async function guest(name, { mobile = false } = {}) {
   return { name, page, context };
 }
 
-async function join({ page, name }) {
+async function goOnline({ page, name }) {
   await page.locator(".dhaka-online-toggle").click();
   await page.locator("#dhaka-online-name").fill(name);
   await page.locator(".dhaka-online-picker .dhaka-online-submit").first().click();
   await page.locator(".dhaka-online[data-connected]").waitFor({ timeout: 30_000 });
   await page.getByTestId("world").focus();
+}
+
+// the dock hides while the atlas is open. escape closes it; the close button too.
+async function closeAtlas(page) {
+  await page.keyboard.press("Escape");
+  for (let i = 0; i < 20 && (await page.locator(".atlas").getAttribute("aria-expanded")) === "true"; i++) {
+    if (i === 5) await page.getByRole("button", { name: "Close", exact: true }).first().click().catch(() => {});
+    await page.waitForTimeout(250);
+  }
+  assert.equal(await page.locator(".atlas").getAttribute("aria-expanded"), "false", "the atlas should close");
 }
 
 const status = page => page.locator(".dhaka-online-status").textContent();
@@ -93,12 +103,17 @@ const shot = async (page, file, locator) => {
 };
 
 let failed = null;
+// a stuck step must not hold the relay and servers open.
+const deadline = setTimeout(() => {
+  console.error("FAIL: the check took longer than 10 minutes");
+  process.exit(1);
+}, 600_000);
 try {
   const a = await guest("Gulshan Ghost");
   const b = await guest("রিকশা রানী");
-  await join(a);
+  await goOnline(a);
   step("first guest online", { status: await status(a.page) });
-  await join(b);
+  await goOnline(b);
   step("second guest online", { status: await status(b.page) });
 
   // the arrival toast and the roster on the first guest's screen.
@@ -134,17 +149,17 @@ try {
   await a.page.locator(".atlas").click();
   await a.page.waitForTimeout(1200);
   await shot(a.page, "atlas.png");
-  await a.page.keyboard.press("Escape");
-  await a.page.locator(".atlas").click().catch(() => {});
-  await a.page.waitForTimeout(400);
+  await closeAtlas(a.page);
   step("atlas marker");
 
   // drive with friends: the first guest starts a room, the second joins by code.
-  if ((await a.page.locator(".atlas").getAttribute("aria-expanded")) === "true") await a.page.locator(".atlas").click();
   await a.page.locator(".dhaka-online-toggle").click();
   await a.page.locator(".dhaka-online-friends").click();
   await a.page.locator(".dhaka-online-create").click();
+  await a.page.waitForFunction(() => /-/.test(document.querySelector(".dhaka-online-code")?.textContent ?? "") ||
+    document.querySelector("#dhaka-friends-error")?.textContent, null, { timeout: 20_000 });
   const code = (await a.page.locator(".dhaka-online-code").textContent()).trim();
+  if (!code) throw Error("no room code: " + await a.page.locator("#dhaka-friends-error").textContent());
   assert.match(code, /^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
   await shot(a.page, "friends-dialog.png", ".dhaka-online-friends-dialog");
   await a.page.locator(".dhaka-online-friends-dialog .dhaka-online-submit").click();
@@ -169,7 +184,7 @@ try {
 
   // phone layout: the dock, the sheet and the friends dialog fit a 390 px screen.
   const phone = await guest("Phone Rider", { mobile: true });
-  await join(phone);
+  await goOnline(phone);
   await shot(phone.page, "phone-dock.png");
   await phone.page.locator(".dhaka-online-toggle").click();
   const sheet = await phone.page.locator(".dhaka-online-sheet").boundingBox();
@@ -186,7 +201,8 @@ try {
 } finally {
   await writeFile(join(out, "check-online.json"), JSON.stringify(report, null, 2));
   await browser.close();
-  await served.stop();
+  await Promise.race([served.stop(), Bun.sleep(15_000)]);
+  clearTimeout(deadline);
 }
 if (report.failures.length) {
   console.error("FAIL\n" + report.failures.join("\n"));

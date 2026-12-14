@@ -134,7 +134,7 @@ function dock(view, signal, actions) {
     room(code) {
       room = code;
       roomLine.hidden = !code;
-      if (code) roomLine.innerHTML = bi("Room " + code, "রুম " + code);
+      if (code) roomLine.innerHTML = bi("Room " + code, "রুম");
       root.toggleAttribute("data-room", Boolean(code));
       population();
     },

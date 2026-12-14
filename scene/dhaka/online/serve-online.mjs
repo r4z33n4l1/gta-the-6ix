@@ -34,7 +34,7 @@ export async function serveOnline({ dist, port = 0, relayVars = {}, quiet = true
     await Bun.sleep(100);
   }
   const server = Bun.serve({
-    hostname: "127.0.0.1", port,
+    hostname: "127.0.0.1", port, idleTimeout: 120,
     async fetch(request, server) {
       const url = new URL(request.url);
       const online = isOnline(url.pathname);
@@ -50,10 +50,19 @@ export async function serveOnline({ dist, port = 0, relayVars = {}, quiet = true
       headers.delete("accept-encoding");
       // the relay only trusts its own origin, which here is the proxy's stand-in.
       if (online && headers.has("origin")) headers.set("origin", relay.base);
-      const answer = await fetch(target, {
-        method: request.method, headers, redirect: "manual",
-        body: ["GET", "HEAD"].includes(request.method) ? undefined : await request.arrayBuffer(),
-      });
+      const body = ["GET", "HEAD"].includes(request.method) ? undefined : await request.arrayBuffer();
+      let answer;
+      // the static server sometimes resets a large download under load; a
+      // read is safe to repeat.
+      for (let tries = 0; ; tries++) {
+        try {
+          answer = await fetch(target, { method: request.method, headers, redirect: "manual", body });
+          break;
+        } catch (error) {
+          if (body || tries >= 3) return new Response("upstream " + error.code, { status: 502 });
+          await Bun.sleep(200 * (tries + 1));
+        }
+      }
       const out = new Headers(answer.headers);
       out.delete("content-encoding");
       out.delete("content-length");
@@ -95,6 +104,8 @@ export async function serveOnline({ dist, port = 0, relayVars = {}, quiet = true
     base, relay,
     async stop() {
       server.stop(true);
+      // the bun launcher may run the server as a child: stop both.
+      Bun.spawnSync(["pkill", "-P", String(site.pid)]);
       site.kill();
       await site.exited;
       await relay.stop();

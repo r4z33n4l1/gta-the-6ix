@@ -482,8 +482,9 @@ export function navigation(button, district, region) {
       if (u < -8 || u > w + 8 || v < -8 || v > h + 8) continue;
       ctx.save();
       ctx.globalAlpha = peer.faded ? 0.55 : 1;
-      if (peer.friend) circle(u, v, full ? 8 : 6.5, "#fff");
-      circle(u, v, full ? 6 : 4.5, peer.color);
+      // a ring sets players apart from route nodes: gold for room friends.
+      circle(u, v, full ? 8.5 : 7, peer.friend ? "#f4d38a" : "#fff");
+      circle(u, v, full ? 6 : 5, peer.color);
       if (full && peer.name) {
         ctx.font = "600 11px system-ui";
         labelAt(peer.name, u, v - 11, "#f7eed8");

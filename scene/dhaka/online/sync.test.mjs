@@ -79,13 +79,15 @@ test("remote motion interpolates, survives a lost update and snaps on a teleport
   expect(slow.frames.length).toBe(2);
 });
 
-test("join and leave toasts skip the first roster and repeat at most every 20 s", () => {
+test("join and leave toasts skip the first roster and each repeat at most every 20 s", () => {
   const a = new Arrivals();
   const p = (id, name = id) => ({ id, name });
   expect(a.update([p("x"), p("y")], 0)).toEqual([]);
   expect(a.update([p("x"), p("y"), p("z")], 1000)).toEqual([{ kind: "join", player: p("z") }]);
-  // z already had a notice within 20 s, so the leave is quiet.
-  expect(a.update([p("x"), p("y")], 2000)).toEqual([]);
+  expect(a.update([p("x"), p("y")], 2000)).toEqual([{ kind: "leave", player: p("z") }]);
+  // flapping at the edge: the second join and leave inside 20 s are quiet.
+  expect(a.update([p("x"), p("y"), p("z")], 3000)).toEqual([]);
+  expect(a.update([p("x"), p("y")], 4000)).toEqual([]);
   expect(a.update([p("x"), p("y"), p("z")], 30_000)).toEqual([{ kind: "join", player: p("z") }]);
   a.reset();
   expect(a.update([p("q")], 31_000)).toEqual([]);

@@ -69,8 +69,8 @@ export class Motion {
   }
 }
 
-// join and leave notices, at most one per driver every 20 seconds, so a car
-// hovering at the 240 m edge does not chatter. pure, for the unit test.
+// join and leave notices, each at most once per driver every 20 seconds, so a
+// car hovering at the 240 m edge does not chatter. pure, for the unit test.
 export class Arrivals {
   known = null;
   said = new Map();
@@ -84,9 +84,10 @@ export class Arrivals {
       for (const [id, player] of this.known) if (!current.has(id)) notes.push({ kind: "leave", player });
     }
     this.known = current;
-    return notes.filter(({ player }) => {
-      if (now - (this.said.get(player.id) ?? -Infinity) < 20_000) return false;
-      this.said.set(player.id, now);
+    return notes.filter(({ kind, player }) => {
+      const key = kind + ":" + player.id;
+      if (now - (this.said.get(key) ?? -Infinity) < 20_000) return false;
+      this.said.set(key, now);
       return true;
     });
   }
