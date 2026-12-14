@@ -85,6 +85,11 @@ export const place = {
   streetSurfaces: GROUND,
   // street rows and the canopy fill plant thousands of trees: batch them in 224 m cells.
   treeCell: 224,
+  // poles (0.2 m), trees (0.22 m), guard rails and median spines (up to 1 m) stand
+  // low or thin: the chase camera passes them; buildings and walls still block it.
+  cameraObstacleMin: 1.25,
+  // lawns and median beds keep 45% of their colour, half greyed, at full night.
+  nightGrass: 0.45,
   taxis: false,
   phone: false,
   flight: true,

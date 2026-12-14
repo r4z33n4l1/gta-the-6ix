@@ -470,6 +470,11 @@ function cityLights(scene, district) {
   const stores = new Map();
   const landmarkWindows = [];
   const fixed = new Set();
+  // a city may darken and grey its lawns and hedges at night (place.nightGrass, the
+  // share of their day colour kept at full night), so lamp pools don't glow green.
+  const greens = new Map();
+  const nightGrass = place.nightGrass;
+  const grey = new T.Color();
   const windowNames = ["facade", "slate", "sand", "balcony", "entryglass", "rotunda", "stadiumglass", "door", "masonry"];
   const base = [
     "asphalt",
@@ -490,6 +495,7 @@ function cityLights(scene, district) {
     if (fixed.has(m)) return;
     fixed.add(m);
     const name = m.name;
+    if (nightGrass != null && (name === "grass" || name === "hedge")) greens.set(m, m.color.clone());
     if (["gulfglass", "bayglass", "pyramidglass"].includes(name)) {
       landmarkWindows.push(attachNightWindows(m, name));
     } else if (windowNames.includes(name)) {
@@ -534,6 +540,11 @@ function cityLights(scene, district) {
       for (const [m, intensity] of lit) m.emissiveIntensity = lights * intensity;
       for (const night of landmarkWindows) night.value = lights;
       for (const [m, day] of stores) m.emissiveIntensity = mix(day, 1.32, lights);
+      for (const [m, day] of greens) {
+        const luma = 0.3 * day.r + 0.59 * day.g + 0.11 * day.b;
+        grey.setRGB(luma, luma, luma).lerp(day, 0.45).multiplyScalar(nightGrass);
+        m.color.copy(day).lerp(grey, lights);
+      }
     }
     lamps.update(lights, broken);
     lenses?.(pose.vehicle, flight || pose.walking ? 0 : lights);
