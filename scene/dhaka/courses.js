@@ -114,6 +114,33 @@ export const entries = [
     points: [[786, 90], gulshan2, ...banani, [-44.32, 7.47], lakeEast],
   },
   {
+    id: "gulbanani",
+    name: "Gulshan–Banani Sprint",
+    district: "Gulshan 2",
+    difficulty: "rookie",
+    brief:
+      "Launch up Gulshan Avenue, take Gulshan 2 Circle hard left and flat out along Kamal Ataturk to the Kakoli crossing.",
+    points: [[-1250, 140], gulshan2, kemal, banani[0]],
+  },
+  {
+    id: "airport",
+    name: "Airport Road Dash",
+    district: "Banani",
+    difficulty: "club",
+    brief:
+      "A straight-line drag up New Airport Road from Chairman Bari past Kakoli. Hold the throttle and thread the buses to the Army Stadium.",
+    points: [[-830, 1730], [-1250, 1664], [-2654, 1465]],
+  },
+  {
+    id: "jheelloop",
+    name: "Hatirjheel Loop",
+    district: "Hatirjheel",
+    difficulty: "pro",
+    brief:
+      "From Police Plaza run the lakeside link road down to the Rampura end, cut back over Gulshan Lake on the Badda link and close the loop at the plaza.",
+    points: [[700, 60], [1003, -182], [1136, -620], lake, [209, 4], [700, 60]],
+  },
+  {
     id: "kacchi",
     name: "Kacchi Run",
     district: "Gulshan 1",
