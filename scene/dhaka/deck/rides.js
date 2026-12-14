@@ -50,9 +50,18 @@ export function createRides({ view, scene, world, renderer, controls }) {
   const { focus, schedule, clock: timePanel, sound, home, rig } = controls;
   const metro = metroLine();
   const buses = busLines();
-  const metroScene = createMetroScene(scene, metro, terrainHeight);
-  const trains = createTrainKit(metro.colour);
-  const busScene = createBusScene(scene, buses, terrainHeight);
+  // the viaduct, stations and stops are built a few seconds after the street
+  // starts (or when a ride opens), so they never hold up the first frames.
+  let metroScene = null,
+    trains = null,
+    busScene = null,
+    warmup = 0;
+  function ensure() {
+    if (metroScene) return;
+    metroScene = createMetroScene(scene, metro, terrainHeight);
+    trains = createTrainKit(metro.colour);
+    busScene = createBusScene(scene, buses, terrainHeight);
+  }
   const trainPool = [];
 
   const pane = document.createElement("section");
@@ -151,6 +160,7 @@ export function createRides({ view, scene, world, renderer, controls }) {
 
   function open(candidate) {
     if (!lastPose || world.dataset.flight === "true" || !candidate) return;
+    ensure();
     now ??= 12 * 3600;
     if (!ride) {
       home();
@@ -401,6 +411,9 @@ export function createRides({ view, scene, world, renderer, controls }) {
     now ??= (Number.isFinite(hour) ? hour : 12) * 3600;
     now += dt;
     if (flight && ride) close();
+    warmup += dt;
+    if (!metroScene && warmup < 4) return flight || pose;
+    ensure();
     let eye = flight || pose;
     if (ride) {
       const s = state();
@@ -503,9 +516,9 @@ export function createRides({ view, scene, world, renderer, controls }) {
     dispose() {
       listening.abort();
       for (const t of trainPool) t.model.dispose();
-      trains.dispose();
-      metroScene.dispose();
-      busScene.dispose();
+      trains?.dispose();
+      metroScene?.dispose();
+      busScene?.dispose();
       pane.remove();
     },
   };
