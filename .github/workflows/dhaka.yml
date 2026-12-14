@@ -188,7 +188,8 @@ jobs:
   browser:
     needs: build
     runs-on: macos-15
-    timeout-minutes: 30
+    # the transit rides and the bridge screenshots run about 40 minutes together.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
