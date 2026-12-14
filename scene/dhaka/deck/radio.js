@@ -1,9 +1,7 @@
-// Original, locally synthesized loops. No streams, samples or microphone access.
-const stations = [
-  { name: "Lake", title: "Last Water Taxi", bpm: 82, root: 50, notes: [12, 19, 14, 15, 22, 19, 17, 14] },
-  { name: "Eleven", title: "Crossing Banani", bpm: 110, root: 45, notes: [19, 22, 24, 19, 15, 17, 14, 12] },
-  { name: "Rain", title: "Blue Tin Roof", bpm: 67, root: 48, notes: [24, 22, 19, 14, 15, 12, 19, 17] },
-];
+// Original stations composed in code (dhaka-radio-stations.js). No streams,
+// samples, speech or microphone access, and no real station names.
+import { BULLETINS, score, stations } from "./dhaka-radio-stations.js";
+
 const key = "dhaka-drive:audio:1";
 export function audioSettings() {
   let saved;
@@ -23,53 +21,6 @@ export function audioSettings() {
   };
 }
 
-// Schedule ahead in audio time so a slow graphics frame cannot move a beat.
-function score(context, output, station) {
-  const { bpm, root, notes } = stations[station];
-  const beat = 60 / bpm;
-  const mix = context.createGain();
-  mix.connect(output);
-  let step = 0, next = context.currentTime + 0.04;
-  function note(pitch, duration, level, wave = "sine", slide = 0) {
-    const source = context.createOscillator(), env = context.createGain();
-    const hz = 440 * 2 ** ((root + pitch - 69) / 12);
-    source.type = wave;
-    source.frequency.setValueAtTime(hz, next);
-    if (slide) source.frequency.exponentialRampToValueAtTime(hz * slide, next + duration * 0.55);
-    env.gain.setValueAtTime(0, next);
-    env.gain.linearRampToValueAtTime(level, next + 0.012);
-    env.gain.exponentialRampToValueAtTime(0.0001, next + duration);
-    source.connect(env).connect(mix);
-    source.start(next);
-    source.stop(next + duration + 0.02);
-  }
-  function fill() {
-    if (next < context.currentTime) next = context.currentTime + 0.02;
-    while (next < context.currentTime + 0.32) {
-      const bar = Math.floor(step / 8), i = step % 8;
-      const base = [0, -5, -2, -4][bar % 4];
-      if (i === 0 || i === 5) note(base - 12, beat * 2.6, 0.13);
-      if (i === 0) {
-        note(base + 7, beat * 5, 0.054);
-        note(base + 12, beat * 5.4, 0.035);
-      }
-      if (i === 1 || i === 4 || (i === 7 && bar % 2) || (station === 1 && i === 3))
-        note(notes[(bar * 3 + i) % 8], beat * 1.8, 0.065, "triangle");
-      if (station !== 2 && i % 4 === 0) note(0, 0.24, 0.18, "sine", 0.26);
-      if (station === 1 && i % 2) note(24, 0.12, 0.03, "triangle", 0.55);
-      next += beat / 2;
-      step = (step + 1) % 64;
-    }
-  }
-  fill();
-  const timer = setInterval(fill, 120);
-  return () => {
-    clearInterval(timer);
-    mix.gain.setTargetAtTime(0, context.currentTime, 0.02);
-    setTimeout(() => mix.disconnect(), 150);
-  };
-}
-
 export function createRadio(view, signal, settings, enable, horn) {
   const world = view.parentElement;
   const root = document.createElement("div");
@@ -80,7 +31,7 @@ export function createRadio(view, signal, settings, enable, horn) {
       <span class="fm-name">Radio</span><span class="fm-title"></span>
     </button>
     <section class="fm-panel" aria-label="Car radio" hidden>
-      <header><div class="fm-brand">ঢাকা <b>FM</b></div>
+      <header><div class="fm-brand">টং <b>FM</b></div>
         <button type="button" class="fm-power" aria-label="Radio power">⏻</button>
         <button type="button" class="fm-close" aria-label="Close radio">×</button>
       </header>
@@ -93,7 +44,19 @@ export function createRadio(view, signal, settings, enable, horn) {
   view.append(root);
   const get = selector => root.querySelector(selector);
   const panel = get(".fm-panel"), toggle = get(".fm-toggle"), channels = [...get(".fm-stations").children];
-  let context, gain, stop, current, seated = false;
+  let context, gain, stop, current, seated = false, caption = "";
+  // the talk station's screen shows a bulletin in bangla and english, changed
+  // with each sting. the other stations show their show's title.
+  function show(text) {
+    caption = text;
+    get(".fm-title").textContent = stop ? text : "";
+    get(".fm-current strong").textContent = text;
+  }
+  function onBar(bar) {
+    if (current !== 0 || bar % 8) return;
+    const [bn, en] = BULLETINS[(bar / 8) % BULLETINS.length];
+    show(bn + " · " + en);
+  }
   function sync(inCar) {
     seated = inCar;
     const active = context && seated && settings.enabled && settings.radio && settings.music > 0;
@@ -102,11 +65,15 @@ export function createRadio(view, signal, settings, enable, horn) {
       stop = null;
     }
     current = settings.station;
-    if (active && !stop) stop = score(context, gain, current);
+    if (active && !stop) {
+      caption = stations[current].title;
+      stop = score(context, gain, current, onBar);
+    }
     if (gain) gain.gain.setTargetAtTime(settings.music ** 2, context.currentTime, 0.03);
     root.classList.toggle("on-air", !!active);
-    get(".fm-title").textContent = active ? stations[current].title : "";
-    get(".fm-current strong").textContent = stations[current].title;
+    if (!active) caption = stations[current].title;
+    get(".fm-title").textContent = active ? caption : "";
+    get(".fm-current strong").textContent = caption;
     get(".fm-status").textContent = active ? "On air" : "Off air";
     get(".fm-power").ariaPressed = String(settings.radio && settings.enabled);
     channels.forEach((button, i) => button.ariaPressed = String(current === i));
