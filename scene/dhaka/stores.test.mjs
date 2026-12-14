@@ -146,6 +146,68 @@ test("a complex mapped as several footprints shows its name once", () => {
   expect(data.signs.filter((s) => s[8] === bulu).length).toBe(1);
 });
 
+test("a trade word alone is a category, never a business name", () => {
+  for (const generic of ["Saloon", "Tailor Shop", "Electronics Shop", "Bakery Shop", "Pharmacy", "Police Box"])
+    expect(data.names.some(([en]) => en?.toLowerCase() === generic.toLowerCase()), generic).toBe(false);
+  // one named building, even when the name is mapped on buildings 300 m apart.
+  const concord = data.names.findIndex(([en]) => en === "Concord White House");
+  expect(data.signs.filter((s) => s[8] === concord).length).toBeLessThanOrEqual(1);
+});
+
+// a guard, not a detector: shop signs hang on walls that run along their street.
+// corners legitimately face a cross street, so a few percent look "across"; the
+// collector's own rule (a wall's street must run along it) is what drops end walls.
+test("nearly all district fascias run along the street they face", () => {
+  const segments = [];
+  for (const road of survey.roads)
+    for (let i = 1; i < road.points.length; i++) {
+      // survey [s, e] is game [s, -e].
+      const [ax, ay] = road.points[i - 1],
+        [bx, by] = road.points[i];
+      segments.push([ax, -ay, bx, -by]);
+    }
+  const grid = new Map();
+  const cell = (x, z) => `${Math.floor(x / 50)},${Math.floor(z / 50)}`;
+  for (const g of segments) {
+    const n = Math.max(1, Math.ceil(Math.hypot(g[2] - g[0], g[3] - g[1]) / 25));
+    for (let k = 0; k <= n; k++) {
+      const key = cell(g[0] + ((g[2] - g[0]) * k) / n, g[1] + ((g[3] - g[1]) * k) / n);
+      if (!grid.has(key)) grid.set(key, new Set());
+      grid.get(key).add(g);
+    }
+  }
+  const [n, e, s, w] = survey.bounds;
+  const fascias = data.signs.filter((r) => !r[6] && r[0] > n && r[0] < s && -r[1] > e && -r[1] < w && r[2] < 3);
+  let checked = 0,
+    across = 0;
+  for (const [x, z, , yaw] of fascias.filter((_, i) => i % 5 === 0)) {
+    const nx = Math.sin(yaw),
+      nz = Math.cos(yaw);
+    // the nearest road the sign looks at, within 30 m in front of it.
+    let best = null,
+      gap = Infinity;
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++)
+        for (const g of grid.get(`${Math.floor(x / 50) + i},${Math.floor(z / 50) + j}`) ?? []) {
+          const dx = g[2] - g[0],
+            dz = g[3] - g[1];
+          const t = Math.max(0, Math.min(1, ((x - g[0]) * dx + (z - g[1]) * dz) / (dx * dx + dz * dz || 1)));
+          const px = g[0] + t * dx - x,
+            pz = g[1] + t * dz - z;
+          const d = Math.hypot(px, pz);
+          if (d < gap && px * nx + pz * nz > 0) [best, gap] = [g, d];
+        }
+    if (!best || gap > 30) continue;
+    checked++;
+    const dx = best[2] - best[0],
+      dz = best[3] - best[1];
+    // the sign's own axis (nz, -nx) against the road's direction.
+    if (Math.abs((nz * dx - nx * dz) / Math.hypot(dx, dz)) < 0.5) across++;
+  }
+  expect(checked).toBeGreaterThan(300);
+  expect(across / checked).toBeLessThan(0.05);
+});
+
 test("every sign has a sane size, height and facing", () => {
   const roofs = data.signs.filter((s) => s[6]);
   expect(roofs.length).toBeGreaterThan(100);
@@ -161,7 +223,9 @@ test("every sign has a sane size, height and facing", () => {
       expect(y).toBeGreaterThan(10);
     } else {
       expect(w).toBeGreaterThanOrEqual(1.9);
-      expect(w).toBeLessThanOrEqual(9.6);
+      // a fascia is a shopfront wide, not a wall: 6.5 m, 8.5 m for a mall, at most 1 m high.
+      expect(w).toBeLessThanOrEqual(8.5);
+      expect(h).toBeLessThanOrEqual(1.0);
       expect(h).toBeGreaterThanOrEqual(0.7);
       expect(y).toBeGreaterThanOrEqual(2.6);
       expect(y).toBeLessThan(25);
