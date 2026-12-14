@@ -10,12 +10,12 @@ import { DurableObject } from "cloudflare:workers";
 import { finishes } from "../../../deck/vehicle-options.js";
 import { checkName } from "../deck/dhaka-names.js";
 import {
-  cleanPose, coverage, home, hostCap, locationHint, maxHostCap, presenceKey, quantize, shardCount, soloHostCap, viewLimits,
+  coverage, home, hostCap, locationHint, maxHostCap, presenceKey, quantize, shardCount, soloHostCap, viewLimits,
 } from "./districts.js";
 import { roomCap } from "./invite.js";
 import { burst, frameMs, JoinWindows, messageBytes, spend } from "./limits.js";
 import { Neighborhood, distanceSquared, exitRadius } from "./neighborhood.js";
-import { checkMove, freshGuard, noteAway, noteTravel, strike } from "./plausibility.js";
+import { freshGuard, judge, strike } from "./plausibility.js";
 import { keepalive } from "./rooms-keepalive.js";
 
 const colors = finishes.map(([, color]) => color);
@@ -318,28 +318,23 @@ export class DhakaDriveRooms extends DurableObject {
       player.limit = msg.limit;
     } else if (msg?.type === "travel" && typeof msg.reason === "string") {
       // a restart, flight or ride is about to move the player a long way.
-      if (!noteTravel(player.guard, msg.reason, now) && this.reject(socket, player, now)) return;
+      if (judge(player.guard, msg, now).reject && this.reject(socket, player, now)) return;
     } else if (msg?.type === "away") {
       // paused, hidden or flying. withdraw the street position until they return.
-      noteAway(player.guard, now);
+      judge(player.guard, msg, now);
       player.pose = null;
       this.deliver(entry, [], now);
       this.schedule(frameMs);
     } else if (msg?.type === "pose") {
       this.stats.poses++;
-      const pose = cleanPose(msg.pose);
-      if (!pose) {
+      const moved = judge(player.guard, msg, now);
+      if (moved.reject) {
         if (this.reject(socket, player, now)) return;
       } else {
-        const moved = checkMove(player.guard, pose, now);
-        if (!moved.ok) {
-          if (this.reject(socket, player, now)) return;
-        } else {
-          player.pose = quantize(moved.pose);
-          player.timestamp = Math.max(now, player.timestamp + 1);
-          if (pose.paint) player.color = pose.paint;
-          this.schedule(frameMs);
-        }
+        player.pose = quantize(moved.pose);
+        player.timestamp = Math.max(now, player.timestamp + 1);
+        if (moved.pose.paint) player.color = moved.pose.paint;
+        this.schedule(frameMs);
       }
     } else return invalid();
     player.idle = now + idleMs;

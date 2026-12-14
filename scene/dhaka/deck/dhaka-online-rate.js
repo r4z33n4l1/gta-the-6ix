@@ -49,3 +49,90 @@ export function jumped(previous, next, seconds) {
   const moved = (a, b, c, d) => (a - c) ** 2 + (b - d) ** 2 > reach * reach;
   return moved(previous.x, previous.z, next.x, next.z) || moved(previous.carX, previous.carZ, next.carX, next.carZ);
 }
+
+// what a rider shares: the water taxi (transit.js names it "water"), the mrt,
+// a bus, or a hired cng or rickshaw as a passenger.
+const riderKinds = { water: "boat", boat: "boat", metro: "metro", bus: "bus", cng: "cng", rickshaw: "rickshaw" };
+export const riderKind = kind => riderKinds[kind] ?? null;
+// an away shorter than this is still covered by the relay's own excuse for it.
+export const awayExcuseMs = 15_000;
+
+// the client's half of the motion check: which packets to send this frame.
+// the relay refuses a position no vehicle could reach, so before any jump the
+// client says why with a travel notice: boarding or leaving a ride, a restart,
+// the garage, a return after a long away (a flight, a hidden tab) or a new
+// connection, where the relay may remember a position from before a reload.
+// pure, so the journey tests replay it against the relay's rules.
+export class Publisher {
+  sent = undefined;
+  lastSent = -Infinity;
+  lastFrame = null;
+  lastFrameAt = 0;
+  rode = null;
+  excuse = null;
+  awayAt = null;
+
+  // every welcome, the first and each renewal: the relay may hold a position
+  // from a previous page, so the first pose carries a notice.
+  welcome() {
+    this.sent = undefined;
+    this.excuse = "resume";
+  }
+
+  // local: the street pose (vehicle already one the relay knows), or null
+  // while paused, flying, riding or replaying. riding: { kind, at } or null.
+  // interval: the current send interval. send(packet) returns whether the
+  // socket took it.
+  frame(local, now, riding, interval, send) {
+    if (!local) {
+      const kind = riderKind(riding?.kind);
+      const at = riding?.at;
+      if (kind && at && Number.isFinite(at.x) && Number.isFinite(at.z)) {
+        // boarding: the rider appears at the stop or the hired vehicle.
+        if (this.rode !== kind) {
+          this.rode = kind;
+          this.excuse = kind;
+        }
+        this.awayAt = null;
+        // a coarse position once a second.
+        if (now - this.lastSent < 1000 && !this.excuse) return;
+        this.post({ travel: kind, x: round(at.x, 0.1), z: round(at.z, 0.1), heading: 0 }, now, send);
+        return;
+      }
+      // paused, flying or in a replay: withdraw the street position.
+      if (this.sent !== null && send({ type: "away" })) {
+        this.sent = null;
+        this.awayAt = now;
+      }
+      return;
+    }
+    // getting off: the street pose is at the stop, the car parked or brought along.
+    if (this.rode) {
+      this.excuse = this.rode;
+      this.rode = null;
+    }
+    // the relay's own excuse for an away lasts 20 s. a flight or a long hidden
+    // tab can return the player further than their vehicle could have gone.
+    if (this.awayAt !== null && now - this.awayAt > awayExcuseMs) this.excuse ??= "resume";
+    this.awayAt = null;
+    // a restart, the garage or a race reset moves the car further than it could drive.
+    if (jumped(this.lastFrame, local, (now - this.lastFrameAt) / 1000)) this.excuse ??= "restart";
+    this.lastFrame = { x: local.x, z: local.z, carX: local.carX, carZ: local.carZ };
+    this.lastFrameAt = now;
+    if (now - this.lastSent < interval && !this.excuse) return;
+    this.post(wirePose(local), now, send);
+  }
+
+  post(pose, now, send) {
+    const key = JSON.stringify(pose);
+    if (key === this.sent) return;
+    if (this.excuse) {
+      if (!send({ type: "travel", reason: this.excuse })) return;
+      this.excuse = null;
+    }
+    if (send({ type: "pose", pose })) {
+      this.sent = key;
+      this.lastSent = now;
+    }
+  }
+}

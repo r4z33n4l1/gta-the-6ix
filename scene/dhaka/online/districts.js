@@ -125,8 +125,8 @@ export function cleanPose(value) {
     rpm, gear, throttle, brake, roadY, roadPitch].every(Number.isFinite)) return;
   if (!inAtlas(x, z) || !inAtlas(carX, carZ)) return;
   if (typeof walking !== "boolean" || (!walking && (x !== carX || z !== carZ))) return;
-  // a walker stays near their parked car.
-  if (walking && (x - carX) ** 2 + (z - carZ) ** 2 > 400 ** 2) return;
+  // a walker may be anywhere: after a hired ride or a long walk the car stays
+  // where it was parked. the motion check (plausibility.js) keeps it there.
   // the elevated expressway and flyovers sit higher than toronto's gardiner.
   if (Math.abs(heading) > 1e6 || Math.abs(carHeading) > 1e6 || Math.abs(speed) > 100 ||
       Math.abs(steering) > 1.01 || [slip, impact, throttle, brake].some(v => v < 0 || v > 1.01) ||
