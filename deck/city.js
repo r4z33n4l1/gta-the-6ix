@@ -83,7 +83,7 @@ function mount(world) {
   if (detachHud) signal.addEventListener("abort", detachHud, { once: true });
   const sound = createAudio(el(".sound"), signal);
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
-  let initialTrip, pendingArrival, online;
+  let initialTrip, pendingArrival, online, gameplay;
   let renderer, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked;
   let broken = "",
     lastBroken,
@@ -262,6 +262,7 @@ function mount(world) {
     const racing = replay
       ? races.replay.playing
       : !transit.active && !flight && races.update(pose, now, broken, parked, hour);
+    const playing = gameplay?.update(pose, { dt, busy: Boolean(flight || transit.active || replay), raceBusy: races.busy });
     // the cockpit reads the corner map's canvas in this same frame.
     const zooming =
       !flight && !transit.active && !replay && !regional?.outside(pose) && drawMap(pose, races.state, dt);
@@ -284,6 +285,7 @@ function mount(world) {
       animals?.length ||
       animating ||
       racing ||
+      playing ||
       flying ||
       subject.speed ||
       subject.impact ||
@@ -929,6 +931,13 @@ function mount(world) {
     });
     // the contract can publish its first pose while the vehicle assets are still loading.
     if (pose) Object.assign(pose, garage.selection);
+    // a city may add its own gameplay: dhaka's fares, wallet, floods and closures.
+    Promise.resolve(place.gameplay?.({ view, scene, district, races, signal, schedule, focus })).then((g) => {
+      if (!g || signal.aborted) return g?.dispose?.();
+      gameplay = g;
+      signal.addEventListener("abort", () => g.dispose?.(), { once: true });
+      schedule();
+    });
     if (hostedToronto && new URLSearchParams(location.search).get("online") === "1") {
       const style = document.createElement("link");
       style.rel = "stylesheet";

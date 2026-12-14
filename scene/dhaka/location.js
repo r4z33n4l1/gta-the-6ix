@@ -7,6 +7,7 @@ import { drawNumberPlate } from "./number-plate.js";
 import { MAX, densityControl, trafficTarget } from "./density.js";
 import { street } from "./street.js";
 import { createCrowd } from "./crowd.js";
+import { playerModels, playerVehicles } from "./player-vehicles.js";
 
 export const place = {
   ...courses,
@@ -35,7 +36,15 @@ export const place = {
     pitch: -0.15,
     accent: "#08665c",
   },
-  garage: ["sedan", "trail"],
+  // the cng and the pedal rickshaw join the garage with their own handling.
+  garage: ["sedan", "trail", "cng", "rickshaw"],
+  vehicles: playerVehicles,
+  playerModels,
+  // fares, the taka wallet, floods and closures. loaded on demand, since it
+  // needs the street graph, which itself reads this place.
+  gameplay(context) {
+    return import("./gameplay.js").then((module) => module.mountGameplay(context));
+  },
   leftHandTraffic: true,
   taxis: false,
   phone: false,

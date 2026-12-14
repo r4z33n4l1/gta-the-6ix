@@ -11,14 +11,14 @@ use exact_game::*;
 
 pub const MAX_ZONES: usize = 48;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Data)]
 pub struct Zone {
     pub center: Vec2,
     pub radius: f32,
     pub level: f32,
 }
 
-#[derive(Default)]
+#[derive(Default, Data)]
 pub struct Hazards {
     raw: String,
     pub floods: Vec<Zone>,

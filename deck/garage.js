@@ -4,7 +4,8 @@ import { vehicles as catalog, finishes, isPaint } from "./vehicle-options.js";
 
 export function createGarage(view, { signal, focus, schedule, clock, races, setMode, read, rig, closeMap }) {
   const storage = place.key + ":garage:1";
-  const vehicles = place.garage ? catalog.filter(([id]) => place.garage.includes(id)) : catalog;
+  const offered = [...catalog, ...(place.vehicles ?? [])];
+  const vehicles = place.garage ? offered.filter(([id]) => place.garage.includes(id)) : catalog;
   let vehicle = vehicles[0][0],
     serial = 0,
     previous,
