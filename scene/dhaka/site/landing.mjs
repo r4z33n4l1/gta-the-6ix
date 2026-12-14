@@ -112,7 +112,7 @@ export function hostedLanding(local, { trailer = true } = {}) {
     <div class="wrap">
       <p class="kicker">How to play</p>
       <h2 id="controls-title">Controls<span class="bn" lang="bn">নিয়ন্ত্রণ</span></h2>
-      <p class="intro">The game runs entirely in your browser. It needs WebGL and loads about 150 MB on first start, so a desktop on a good connection works best. Phones get touch controls. There are no accounts, settings stay in your browser, and the only analytics are an anonymous health report you can turn off (see Privacy below).</p>
+      <p class="intro">The game runs entirely in your browser. It needs WebGL and downloads about 45 MB on first start, so a desktop or a recent phone on a good connection works best. Phones get touch controls. There are no accounts, settings stay in your browser, and the only analytics are an anonymous health report you can turn off (see Privacy below).</p>
       <ul class="controls">
         ${keys}
       </ul>
