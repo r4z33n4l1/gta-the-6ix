@@ -83,6 +83,8 @@ export const place = {
   air: { day: 0xd3cdbd, dusk: 0xe7a273, night: 0x2a2433, sun: 0xff7a30, density: 0.00142, exposure: 1.06 },
   // the facade kit's footpaths catch the street lamps' pools at night.
   streetSurfaces: GROUND,
+  // street rows and the canopy fill plant thousands of trees: batch them in 224 m cells.
+  treeCell: 224,
   taxis: false,
   phone: false,
   flight: true,

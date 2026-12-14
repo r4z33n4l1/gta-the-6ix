@@ -75,7 +75,8 @@ const [GLASS, RESIDENTIAL, PODIUM, VILLA, MALL, MOSQUE, TIN] = TYPES.map((_, i) 
 const TILE = 400;
 // milliseconds of detail building per idle slice.
 const SLICE = 4;
-const NEAR = mobile ? 300 : 400;
+// details fade into the haze well before this; past it a tile is not drawn.
+const NEAR = mobile ? 180 : 240;
 // metres from a led site within which its screens animate.
 const LED_REACH = mobile ? 450 : 700;
 // a built tile this far past its drawing reach gives its instances back; coming

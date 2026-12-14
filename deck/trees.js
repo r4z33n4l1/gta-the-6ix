@@ -1,6 +1,7 @@
 import * as T from "./three.js";
 import { mobile } from "./mobile.js";
 import { randomStream, canvasMap } from "./surfaces.js";
+import { place } from "./location.js";
 
 // each crown is a collection of angled sprays built from a photographed branch
 export function plantTrees(scene, positions, maps) {
@@ -180,7 +181,8 @@ export function plantTrees(scene, positions, maps) {
   grove.matrixAutoUpdate = false;
   scene.add(grove);
   const tree = new T.Object3D();
-  const span = 112;
+  // a city with dense planting can batch its trees in bigger cells: fewer draws.
+  const span = place.treeCell ?? 112;
   for (const [x, z, kind = 0] of positions) {
     const u = (Math.floor(x / span) + 0.5) * span,
       v = (Math.floor(z / span) + 0.5) * span;

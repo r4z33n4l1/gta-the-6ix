@@ -12,8 +12,8 @@ import { canvasMap } from "./surfaces.js";
 import { dressRun, emptyRun, wireMaterials, wireMeshes, wireShapes } from "./wires.js";
 
 // world metres: x south, z west, y up. tiles let far furniture switch off.
-const TILE = 260;
-const NEAR = 420;
+const TILE = 400;
+const NEAR = 300;
 // a built tile this far past its reach gives its meshes back; it rebuilds the same.
 const KEEP = 260;
 // poles per piece of a run: each piece joins the tile at its middle, sharing its

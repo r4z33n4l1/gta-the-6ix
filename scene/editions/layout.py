@@ -67,7 +67,7 @@ def labels(roads):
 
 
 # share of worldcover tree cells that get a planted tree, where the ground is clear.
-COVER_DENSITY = 0.5
+COVER_DENSITY = 0.2
 
 
 def cover_trees(city, plant):
