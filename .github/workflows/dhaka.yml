@@ -10,8 +10,9 @@
 #
 #   geometry  the blender meshes, cached by the hash of their inputs
 #   build     ./play-city dhaka --build-only, the bun unit tests (they read the
-#             packaged game) and the Contract web tests (needs geometry)
-#   rust      staging, the hostless Rust tests and the Contract build (needs geometry)
+#             packaged game), the Contract build and web tests (needs geometry).
+#             It saves the shared Exact cache, Contract compilers included.
+#   rust      staging and the hostless Rust tests (needs geometry)
 #   browser   the detector, arrival pins and headless screenshots of build's web-dist,
 #             on macOS for its GPU
 #   artifact  merges every job's logs and the web build into dhaka-<ref>-<attempt>
@@ -129,8 +130,8 @@ jobs:
           target-key: web
           save: "true"
 
-      - name: Build, unit and Contract web tests
-        run: bun scene/dhaka/ci.mjs --steps launcher,build,unit,contract-web --reuse-geometry --part build
+      - name: Build, unit, Contract and Contract web tests
+        run: bun scene/dhaka/ci.mjs --steps launcher,build,unit,contract,contract-web --reuse-geometry --part build
 
       - name: Hand on logs and the web build
         if: always()
@@ -163,8 +164,8 @@ jobs:
           geometry-key: ${{ needs.geometry.outputs.key }}
           target-key: test
 
-      - name: Rust and Contract
-        run: bun scene/dhaka/ci.mjs --steps stage,rust,contract --reuse-geometry --part rust
+      - name: Rust tests
+        run: bun scene/dhaka/ci.mjs --steps stage,rust --reuse-geometry --part rust
 
       - name: Hand on logs
         if: always()
