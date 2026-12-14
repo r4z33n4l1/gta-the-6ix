@@ -136,7 +136,7 @@ function mount(world) {
   const sound = createAudio(el(".sound"), signal);
   let walkers, wildlife, raccoons, transit, weather, places, garage, regional;
   let initialTrip, pendingArrival, online, gameplay;
-  let renderer, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, governor;
+  let renderer, rig, drag, frame, timer, lighting, drawMap, bounds, trees, races, props, parking, parked, governor, landmarks;
   let broken = "",
     lastBroken,
     wasMoving = false;
@@ -229,7 +229,9 @@ function mount(world) {
       return;
     }
     const replay = races.replay.frame(now);
-    online?.(flight || transit.active || pose.room || replay ? null : pose, timestamp);
+    // a rider on a boat, the metro or a bus is shown where they are, without a car.
+    const riding = transit.active && !flight && { kind: world.dataset.transit || "boat", at: transit.rider ?? camera.position };
+    online?.(flight || transit.active || pose.room || replay ? null : pose, timestamp, riding);
     garage?.update(pose, flight || transit.active || replay);
     const driver = replay ? { ...replay.pose, replay: true } : pose;
     const damage = replay?.broken ?? broken;
@@ -285,6 +287,7 @@ function mount(world) {
       races.closedRoad,
     );
     const darkness = lighting.update(eye, hour, flight, damage);
+    landmarks?.update?.(darkness);
     const animals = wildlife?.update(
       eye, dt, darkness, fleet, walkers.people, flight || replay || races.closedRoad || driver.room,
     );
@@ -318,7 +321,7 @@ function mount(world) {
     const playing = gameplay?.update(pose, { dt, busy: Boolean(flight || transit.active || replay), raceBusy: races.busy });
     // the cockpit reads the corner map's canvas in this same frame.
     const zooming =
-      !flight && !transit.active && !replay && !regional?.outside(pose) && drawMap(pose, races.state, dt);
+      !flight && !transit.active && !replay && !regional?.outside(pose) && drawMap(pose, online?.peers ? { ...races.state, peers: online.peers() } : races.state, dt);
     if (!flight && !transit.active) roadRig.cabin(driver, hour, sky, dt);
     if (status.isConnected && arrival?.station) {
       transit.openStation(arrival.station);
@@ -802,7 +805,7 @@ function mount(world) {
     scene.environment = street;
     applyMaterials(asset.scene, maps, place.citySigns);
     scene.add(asset.scene);
-    place.addLandmarks?.(scene);
+    landmarks = place.addLandmarks?.(scene);
     if (place.flight && !place.regional) highwaySigns(scene);
     const scenery = asset.scene.getObjectByName("grass").userData;
     trees = plantTrees(scene, JSON.parse(scenery.trees), maps);

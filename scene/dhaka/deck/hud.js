@@ -5,6 +5,14 @@ export const district = {
   to: { en: "Banani Road 11", bn: "বনানী রোড ১১" },
 };
 export const credit = "© OpenStreetMap contributors";
+// most building heights (2.5d temporal, cc by 4.0) and the footprints osm has
+// not mapped (v3, taken under odbl) come from this dataset, credited here.
+export const heights = {
+  text: "Buildings: Google Open Buildings",
+  href: "https://sites.research.google/gr/open-buildings/temporal/",
+};
+// shop and restaurant names also come from overture maps places (cdla permissive 2.0).
+export const placesCredit = { text: "Places: Overture Maps" };
 const osm = 'a[href="https://www.openstreetmap.org/copyright"]';
 
 // returns a cleanup function. safe to call before or after the road view exists.
@@ -23,8 +31,21 @@ export function setupHud(world) {
     const extent = doc.createElement("span");
     extent.className = "dhaka-extent";
     extent.append(quiet(doc, "Map area: "), part(doc, district.from), ...arrow(doc), part(doc, district.to));
+    // stores.js writes the nearest mapped businesses here as the player drives.
+    const nearby = doc.createElement("span");
+    nearby.className = "dhaka-nearby";
+    // plain text: the line keeps a single link, and map-sources.txt carries the full notice.
+    const places = doc.createElement("span");
+    places.className = "dhaka-places-credit";
+    places.textContent = placesCredit.text;
     link.before(line);
-    line.append(extent, link);
+    const more = doc.createElement("a");
+    more.className = "dhaka-heights";
+    more.setAttribute("href", heights.href);
+    more.setAttribute("target", "_blank");
+    more.setAttribute("rel", "noopener");
+    more.textContent = heights.text;
+    line.append(nearby, extent, link, places, quiet(doc, ". "), more);
     // the standard credit text stays exactly as osm asks for it.
     link.textContent = credit;
     return true;

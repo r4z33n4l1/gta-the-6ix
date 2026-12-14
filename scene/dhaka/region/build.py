@@ -4,7 +4,10 @@
 # ///
 """assemble the dhaka road graph, buildings, airport and metro from the cache.
 
-usage: uv run scene/dhaka/region/build.py CACHE
+usage: DHAKA_HEIGHTS=CACHE/heights-2023.npz uv run scene/dhaka/region/build.py CACHE
+
+footprints without an osm height or level count take a measured height from
+the google open buildings grid that heights.py writes.
 """
 
 import gzip
@@ -20,6 +23,7 @@ from pathlib import Path
 import numpy as np
 import shapely as geo
 from coordinates import BOUNDS, CORE, local
+from heightgrid import load as load_heights
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from editions.network import connected, flat, number, road_segments
@@ -48,6 +52,7 @@ SITES = {
     "Banani Road 11": (23.79380, 90.40330),
     "Gulshan 2 Circle": (23.79445, 90.41430),
     "Hatirjheel": (23.76340, 90.40880),
+    "Police Plaza Concord": (23.772958, 90.415691),
     "Tejgaon": (23.76560, 90.39540),
     "Bashundhara City": (23.75105, 90.39040),
     "Jatiya Sangsad Bhaban": (23.76240, 90.37830),
@@ -353,6 +358,19 @@ def build(cache):
             if tags.get("aeroway") == "aerodrome" and "Shahjalal" in label(tags):
                 aerodrome = geo.union_all(shapes)
     print("collected", len(roads), "roads", len(footprints), "footprints", flush=True)
+    grid = load_heights()
+    if grid is None:
+        raise SystemExit("set DHAKA_HEIGHTS to the grid from heights.py")
+    measured = 0
+    for k, (shape, height, serial) in enumerate(footprints):
+        x, z = shape.centroid.coords[0]
+        n, e, s, w = CORE
+        if height > 0 or (n <= x <= s and e <= z <= w):
+            continue
+        if value := grid.measure(shape):
+            footprints[k] = (shape, value, serial)
+            measured += 1
+    print("measured heights", measured, flush=True)
     if aerodrome is None:
         raise ValueError("missing the shahjalal aerodrome outline")
     strips = [

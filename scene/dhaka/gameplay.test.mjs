@@ -77,7 +77,7 @@ describe("fares", () => {
     expect(modeFor("rickshaw")).toBe(modes.rickshaw);
     for (const m of Object.values(modes)) {
       // fictional names only.
-      expect(["Chaka", "Tring"]).toContain(m.app);
+      expect(["Shohor", "Tring"]).toContain(m.app);
       expect(m.bn).toMatch(/[ঀ-৿]/);
     }
     // a 3 km car ride: base, distance and time, rounded to ten taka.

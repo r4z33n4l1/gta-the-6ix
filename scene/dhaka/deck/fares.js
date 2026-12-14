@@ -9,12 +9,12 @@ const TICKS = 60;
 // the two apps are fictional. fares are in taka, roughly Dhaka's going rates.
 export const modes = {
   car: {
-    id: "car", app: "Chaka", bn: "চাকা", label: "Chaka Car", labelBn: "চাকা কার",
+    id: "car", app: "Shohor", bn: "শহর", label: "Shohor Car", labelBn: "শহর কার",
     base: 40, perKm: 22, perMin: 3, minimum: 120,
     pace: 22, limit: 70, near: [1200, 4800], stands: carStands,
   },
   cng: {
-    id: "cng", app: "Chaka", bn: "চাকা", label: "Chaka CNG", labelBn: "চাকা সিএনজি",
+    id: "cng", app: "Shohor", bn: "শহর", label: "Shohor CNG", labelBn: "শহর সিএনজি",
     base: 35, perKm: 16, perMin: 2, minimum: 80,
     pace: 20, limit: 55, near: [1000, 4200], stands: carStands,
   },

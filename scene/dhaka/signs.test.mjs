@@ -214,9 +214,17 @@ test("setupHud names the district and keeps the osm credit whole", async () => {
   expect(line.parentNode).toBe(view);
   expect(link.textContent).toBe("© OpenStreetMap contributors");
   const text = line.textContent;
+  // the open buildings heights are credited beside the map data.
+  expect(text).toContain("Google Open Buildings");
   for (const part of [district.from.en, district.to.en, district.from.bn, district.to.bn]) expect(text).toContain(part);
   expect(district.from.en).toBe("Gulshan 1 Circle");
   expect(district.to.en).toBe("Banani Road 11");
+  // shop names from overture maps are credited beside osm, without a second link.
+  expect(text).toContain("Places: Overture Maps");
+  // the osm link comes first; the only other link is the building-data credit.
+  const links = line.children.filter((child) => child.tagName?.toLowerCase() === "a");
+  expect(links[0]).toBe(link);
+  expect(links.slice(1).map((a) => a.className)).toEqual(["dhaka-heights"]);
   undo();
   expect(link.parentNode).toBe(view);
   expect(world.dataset.edition).toBeUndefined();

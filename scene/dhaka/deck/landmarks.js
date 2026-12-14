@@ -1,4 +1,5 @@
 import * as T from "./three.js";
+import { buildCity, describeCity } from "./landmarks-city.js";
 
 // original low-poly landmarks for the dhaka regional world. every shape here is
 // modelled from primitives in metres; nothing is copied art, a texture or a logo.
@@ -34,6 +35,15 @@ const SURVEY = {
     tower: 80, // 19 storeys in all
     outline: [[23.751571, 90.390099], [23.751603, 90.39012], [23.751629, 90.390143], [23.751656, 90.390186], [23.751695, 90.390285], [23.751738, 90.390296], [23.751739, 90.390378], [23.75171, 90.390552], [23.751728, 90.390616], [23.751725, 90.390716], [23.751705, 90.390809], [23.751671, 90.390878], [23.75163, 90.391103], [23.751586, 90.391222], [23.751495, 90.391312], [23.751414, 90.391295], [23.7514, 90.391371], [23.751263, 90.391352], [23.751059, 90.391356], [23.750857, 90.391339], [23.750654, 90.391294], [23.750542, 90.391269], [23.750657, 90.390742], [23.750737, 90.390758], [23.750788, 90.390475], [23.750713, 90.390456], [23.75073, 90.390388], [23.750788, 90.389991], [23.750815, 90.389997], [23.750837, 90.389869], [23.751231, 90.389945], [23.751225, 90.389992], [23.751535, 90.390049], [23.75153, 90.390091]],
   },
+  // police plaza concord, gulshan 1, on hatirjheel: the mapped outline (way
+  // 366560370) with its curved front to gulshan avenue. heights: 78 m and 70 m
+  // towers (google open buildings measures 75-80 m) over a 24 m podium.
+  plaza: {
+    osm: [366560370],
+    outline: [[23.772805, 90.415822], [23.772729, 90.415835], [23.772575, 90.416327], [23.772572, 90.416348], [23.773129, 90.416522], [23.77322, 90.415996], [23.77319, 90.415932], [23.773134, 90.415893], [23.77307, 90.415859], [23.773014, 90.415841], [23.772945, 90.415827], [23.772877, 90.415822]],
+    // the kerb of the local street in front of the doors, on the road graph.
+    kerb: [23.772958, 90.415691],
+  },
   bridges: [
     { id: "modhubag", name: "Modhubag Bridge", kind: "road", width: 12.5, arches: 2, osm: [222972001, 444405431], line: [[23.760467, 90.409958], [23.761306, 90.408334]] },
     { id: "gulshan-link", name: "Hatirjheel Gulshan link bridge", kind: "road", width: 13, arches: 2, osm: [222971703, 444229773], line: [[23.767203, 90.413605], [23.768509, 90.412338]] },
@@ -63,6 +73,7 @@ const tone = {
   mirror: "#3b5566",
   water: "#ffffff",
   lamp: "#ffd7a1",
+  asphalt: "#3d4044",
 };
 
 // ---------------------------------------------------------------- geometry kit
@@ -236,6 +247,24 @@ class Kit {
 }
 
 // ----------------------------------------------------------------- the sites
+
+// the plaza's plan frame: a runs along the long back wall (about north), b
+// toward the curved front (about west), in metres from the outline's centre.
+export const mall = {
+  podium: 24,
+  levels: [6, 10.5, 15, 19.5],
+  // the walk-in: a corridor through the curved front into a four-storey atrium.
+  corridor: { a0: -2, a1: 6, b0: 6 },
+  atrium: { a0: -9, a1: 13, b0: -12, b1: 6 },
+  fountain: { a: 2, b: -3, r: 2.2 },
+  // [a0, a1, b0, b1, top, kind]
+  towers: [
+    [2, 32, -43, -21, 78, "glass"],
+    [-27, -11, -43, -25, 70, "grid"],
+  ],
+  plazaDepth: 8,
+};
+
 
 const ring = (points) => points.map(([lat, lon]) => project(lat, lon));
 
@@ -425,6 +454,8 @@ function describe() {
     });
   }
 
+  sites.push(describePlaza(s.plaza));
+
   for (const bridge of s.bridges) {
     const line = ring(bridge.line);
     const length = lineLength(line);
@@ -450,11 +481,38 @@ function describe() {
       view: { from: [x + nx * back, 16, z + nz * back], at: [x, 5, z] },
     });
   }
+  for (const site of describeCity(helpers)) sites.push({ ...site, city: true });
   for (const site of sites) {
     site.radius = Math.max(...site.footprint.map(([u, v]) => Math.hypot(u - site.x, v - site.z)));
   }
   return sites;
 }
+
+// the kit landmarks-city.js builds with. functions are hoisted, so it is
+// complete before describe() runs.
+const helpers = {
+  T,
+  tone,
+  project,
+  ring,
+  at,
+  nest,
+  tri,
+  quad,
+  mesh,
+  prism,
+  perforated,
+  aperture,
+  signedArea,
+  centroid,
+  axis,
+  inside,
+  placed,
+  box,
+  hull,
+  corridor,
+  lineLength,
+};
 
 export const sites = describe();
 
@@ -467,11 +525,16 @@ export function landmarkAt(x, z, margin = 0) {
   return null;
 }
 
+// the road bridges the water taxi passes under hump to this crest. rust drives
+// the same profile (scene/dhaka/gardiner.rs, from transit/collect.py).
+export const RAISED_ROADS = { "hatirjheel-modhubag": 4.6, "hatirjheel-gulshan-link": 4.6 };
+
 // a bridge deck's height above grade, d metres along its mapped line:
-// footbridges arch over the boats; road decks stay at grade for traffic.
+// footbridges arch over the boats, and so do the raised road decks. the other
+// road decks stay at grade for traffic.
 export function deckRise(site, d) {
-  if (site.kind !== "foot") return 0;
-  const crest = Math.min(6, 1.5 + site.length * 0.035);
+  const crest = site.kind === "foot" ? Math.min(6, 1.5 + site.length * 0.035) : RAISED_ROADS[site.id] ?? 0;
+  if (!crest) return 0;
   return crest * Math.sin((Math.PI * Math.max(0, Math.min(site.length, d))) / site.length);
 }
 
@@ -493,17 +556,18 @@ export function bridgeSoffit(site, x, z, margin = 0) {
     walked += l;
   }
   if (!best || best.off > site.width / 2 + 0.8 + margin) return null;
-  return site.kind === "foot" ? deckRise(site, best.d) - 0.5 : -0.7;
+  return site.kind === "foot" ? deckRise(site, best.d) - 0.5 : RAISED_ROADS[site.id] ? deckRise(site, best.d) - 0.9 : -0.7;
 }
 
 // ------------------------------------------------- national parliament house
 
 // louis kahn's assembly as an abstraction: an octagonal hall ringed by eight
 // blocks whose outer shells are cut with great circles, triangles and arches.
-function parliament(kit, site) {
-  // the lakes go down first; the plinth and plazas stand in them.
+function parliament(kit, site, { skyline = false } = {}) {
+  // the lakes go down first; the plinth and plazas stand in them. the far
+  // skyline copy keeps only the building, which is what reads at a distance.
   kit.world();
-  for (const lake of site.water) kit.add("water", mesh(prism(lake, 0, 0.06, { walls: false })), tone.water);
+  if (!skyline) for (const lake of site.water) kit.add("water", mesh(prism(lake, 0, 0.06, { walls: false })), tone.water);
 
   // plans are drawn at about 1:1.2 and spread to the mapped outline; heights
   // are real: 110 ft peripheral blocks and a 155 ft central hall.
@@ -521,9 +585,13 @@ function parliament(kit, site) {
 
   const { circle, rect, triangle, arch } = aperture;
   const t = 1.4;
-  const wall = (w, h, holes, m) => {
+  // a warm panel stands behind each pierced shell, inside the light court, so
+  // the circles and arches glow at night and read as shadowed rooms by day.
+  // inward is the side of the wall's local z that faces the inner building.
+  const wall = (w, h, holes, m, inward = -1) => {
     kit.add("solid", perforated(w, h, t, holes), tone.concrete, m);
     kit.box(tone.marble, w + 0.3, 0.45, t + 0.3, nest(m, at(0, h, 0)));
+    kit.box(tone.lamp, w - 2.4, h - 2.5, 0.12, nest(m, at(0, 1, inward * 1.55)), "glow");
   };
   const h = 33.5 - floor;
   const kinds = {
@@ -551,23 +619,28 @@ function parliament(kit, site) {
     }
 
     const front = nest(frame, at(0, 0, d / 2 - t / 2));
-    const sides = [-1, 1].map((side) => nest(frame, at((side * (w - t)) / 2, 0, 0, Math.PI / 2)));
+    // a side wall's local z turns to +x, so the left wall's inside is +z.
+    const sides = [-1, 1].map((side) => [nest(frame, at((side * (w - t)) / 2, 0, 0, Math.PI / 2)), -side]);
     if (kind === "office") {
       wall(w, h, [circle(0, h - 12, 8.5, 24), rect(0, 3, 12, 8)], front);
-      for (const m of sides) wall(d, h, [rect(-5, 4, 4, 17), rect(5, 4, 4, 17), triangle(0, 23.5, 10, 6)], m);
+      for (const [m, i] of sides) wall(d, h, [rect(-5, 4, 4, 17), rect(5, 4, 4, 17), triangle(0, 23.5, 10, 6)], m, i);
     } else if (kind === "drum") {
       wall(w, h, [circle(0, h - 12, 8.5, 24), arch(0, 3, 10, 12)], front);
-      for (const m of sides) wall(d, h, [circle(0, h - 9, 5, 16), rect(0, 3, 5, 13)], m);
+      for (const [m, i] of sides) wall(d, h, [circle(0, h - 9, 5, 16), rect(0, 3, 5, 13)], m, i);
     } else if (kind === "prayer") {
       wall(w, h, [triangle(-7, 13, 10, 13), triangle(7, 13, 10, 13), rect(0, 3, 6, 8)], front);
-      for (const m of sides) wall(d, h, [triangle(0, 13, 12, 12), rect(0, 3, 6, 8)], m);
+      for (const [m, i] of sides) wall(d, h, [triangle(0, 13, 12, 12), rect(0, 3, 6, 8)], m, i);
       for (const u of [-1, 1])
         for (const v of [-1, 1]) kit.cylinder(tone.concrete, 4.4, h + 3, 14, nest(frame, at((u * w) / 2, 0, (v * d) / 2)));
     } else {
       wall(w, h, [arch(0, 3, 18, 20), circle(-11, h - 6, 2.6, 14), circle(11, h - 6, 2.6, 14)], front);
-      for (const m of sides) wall(d, h, [rect(0, 3, 6, 15), circle(0, h - 7, 3.5, 14)], m);
+      for (const [m, i] of sides) wall(d, h, [rect(0, 3, 6, 15), circle(0, h - 7, 3.5, 14)], m, i);
     }
   }
+
+  // the lantern over the hall glows through its clerestory at night.
+  kit.cylinder(tone.lamp, 15.6, 1.2, 8, at(0, 48.2, 0, Math.PI / 8), { bucket: "glow", open: true });
+  if (skyline) return;
 
   // the plazas keep their own metric frame.
   kit.site(site.x, site.z, site.heading);
@@ -583,6 +656,11 @@ function parliament(kit, site) {
   kit.box(tone.paving, c.w, 1.2, c.d, at(0, 4.8, c.z));
   for (const z of [c.n + 8, c.z + 6]) kit.box(tone.concrete, c.w - 4, 4.8, 3, at(0, 0, z));
   for (const side of [-1, 1]) kit.box(tone.marble, 0.5, 1.1, c.d, at(side * (c.w / 2 - 0.25), 6, c.z));
+  // low bollard lamps along the causeway and up the presidential steps.
+  for (const side of [-1, 1]) {
+    for (let z = c.n + 3; z < c.s; z += 6) kit.box(tone.lamp, 0.35, 0.9, 0.35, at(side * (c.w / 2 - 0.9), 6, z), "glow");
+    for (let x = -16; x <= 16; x += 8) kit.box(tone.lamp, 0.4, 1, 0.4, at(x, 1.8, p.s - 9.5), "glow");
+  }
 
   // the south plaza rises gently towards the building to 20 ft (6 m).
   const q = span(assembly.south);
@@ -701,11 +779,340 @@ function bashundhara(kit, site) {
   kit.cylinder(tone.glass, Math.min(16, along * 0.25), 7, 4, at(-w * 0.75, podium, 0, Math.PI / 4), { bucket: "glass", top: 0.5 });
 }
 
+// ---------------------------------------------------------- police plaza concord
+
+
+// keep the part of a polygon on the side of a line where f(p) >= 0, for a
+// linear f. sutherland-hodgman against one half-plane.
+export function clip(points, f) {
+  const out = [];
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i],
+      q = points[(i + 1) % points.length];
+    const fp = f(p),
+      fq = f(q);
+    if (fp >= 0) out.push(p);
+    if (fp >= 0 !== fq >= 0) {
+      const t = fp / (fp - fq);
+      out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]);
+    }
+  }
+  return out;
+}
+
+function plazaFrame(outline) {
+  const [ox, oz] = centroid(outline);
+  let best = 0,
+    A = [1, 0];
+  for (let i = 0; i < outline.length; i++) {
+    const [x0, z0] = outline[i],
+      [x1, z1] = outline[(i + 1) % outline.length];
+    const l = Math.hypot(x1 - x0, z1 - z0);
+    if (l > best) [best, A] = [l, [(x1 - x0) / l, (z1 - z0) / l]];
+  }
+  let B = [-A[1], A[0]];
+  // the curved front has many short edges, so b points to the side with more vertices.
+  const span = outline.map(([x, z]) => (x - ox) * B[0] + (z - oz) * B[1]);
+  if (span.filter((v) => v > 0).length < span.filter((v) => v < 0).length) B = [-B[0], -B[1]];
+  const world = (a, b) => [ox + a * A[0] + b * B[0], oz + a * A[1] + b * B[1]];
+  const plan = ([x, z]) => [(x - ox) * A[0] + (z - oz) * A[1], (x - ox) * B[0] + (z - oz) * B[1]];
+  return { origin: [ox, oz], A, B, world, plan };
+}
+
+// the front's b at a given a, from the plan outline.
+function frontAt(plan, a) {
+  let best = -Infinity;
+  for (let i = 0; i < plan.length; i++) {
+    const [a0, b0] = plan[i],
+      [a1, b1] = plan[(i + 1) % plan.length];
+    if ((a0 - a) * (a1 - a) > 0 || a0 === a1) continue;
+    best = Math.max(best, b0 + ((b1 - b0) * (a - a0)) / (a1 - a0));
+  }
+  return best;
+}
+
+function describePlaza(p) {
+  const outline = ring(p.outline);
+  const frame = plazaFrame(outline);
+  const plan = outline.map(frame.plan);
+  const { corridor: c, atrium: r, fountain } = mall;
+  // collision: the podium less the corridor and the atrium, as convex pieces.
+  const pieces = [
+    clip(plan, ([, b]) => r.b0 - b),
+    clip(clip(plan, ([, b]) => b - r.b0), ([a]) => a - r.a1),
+    clip(clip(plan, ([, b]) => b - r.b0), ([a]) => r.a0 - a),
+    clip(clip(clip(plan, ([, b]) => b - r.b1), ([a]) => a - c.a1), ([a]) => r.a1 - a),
+    clip(clip(clip(plan, ([, b]) => b - r.b1), ([a]) => c.a0 - a), ([a]) => a - r.a0),
+  ].filter((piece) => piece.length >= 3);
+  // bollards across the doors: walkers (0.35 m) pass, cars (0.98 m) do not.
+  const doorLine = Math.max(frontAt(plan, c.a0), frontAt(plan, c.a1)) + 1.1;
+  const bollards = [];
+  for (let a = c.a0 + 0.6; a <= c.a1 - 0.5; a += 1.4) bollards.push([...frame.world(a, doorLine), 0.15]);
+  // the forecourt: the curved front pushed out by the plaza depth.
+  const front = plan.filter(([, b]) => b > 6);
+  const centre = [(c.a0 + c.a1) / 2, -30];
+  const pushed = front.map(([a, b]) => {
+    const d = Math.hypot(a - centre[0], b - centre[1]);
+    return [a + ((a - centre[0]) / d) * mall.plazaDepth, b + ((b - centre[1]) / d) * mall.plazaDepth];
+  });
+  const toWorld = ([a, b]) => frame.world(a, b);
+  const plaza = hull([...front, ...pushed]).map(toWorld);
+  const footprint = hull([...outline, ...plaza]);
+  const [x, z] = frame.origin;
+  const door = frame.world((c.a0 + c.a1) / 2, doorLine + 2.5);
+  const [vx, vz] = frame.world(30, 75);
+  return {
+    id: "police-plaza",
+    name: "Police Plaza Concord",
+    hero: true,
+    latitude: p.outline.reduce((t, q) => t + q[0] / p.outline.length, 0),
+    longitude: p.outline.reduce((t, q) => t + q[1] / p.outline.length, 0),
+    osm: p.osm,
+    x,
+    z,
+    heading: Math.atan2(-frame.A[1], frame.A[0]),
+    height: Math.max(...mall.towers.map((t) => t[4])) + 9,
+    podium: mall.podium,
+    building: outline,
+    plaza,
+    frame,
+    door,
+    kerb: project(...p.kerb),
+    interior: frame.world(fountain.a, fountain.b + 5),
+    footprint,
+    collision: {
+      solids: pieces.map((piece) => piece.map(toWorld)),
+      bollards: [...bollards, [...frame.world(fountain.a, fountain.b), fountain.r]],
+      plot: footprint,
+    },
+    view: { from: [vx, 22, vz], at: [x, 26, z] },
+  };
+}
+
+// a curved cream podium banded in brown with glass bays, two towers over it
+// (one glazed between brown piers, one a brown and cream grid), a paved
+// forecourt, and a walk-in corridor to a four-storey atrium under a skylight.
+// the collision plan in describePlaza() leaves exactly that space open.
+function policePlaza(kit, site) {
+  const { frame, building: outline } = site;
+  const { A, B, origin } = frame;
+  const { podium, levels, corridor: c, atrium: r, fountain } = mall;
+  const plan = outline.map(frame.plan);
+  const front = (a) => frontAt(plan, a);
+  const brown = "#7a4e33",
+    cream = "#e6dcc6",
+    roof = "#a8a296",
+    shop = "#fff1d6";
+
+  // world-space sheets, gathered per bucket and colour.
+  const sheets = new Map();
+  const sheet = (bucket, colour) => {
+    const key = bucket + colour;
+    if (!sheets.has(key)) sheets.set(key, { bucket, colour, out: [] });
+    return sheets.get(key).out;
+  };
+  const [cx, cz] = origin;
+  const side = (p, q, y0, y1, off, bucket, colour) => {
+    const [mx, mz] = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1;
+    let [nx, nz] = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l];
+    if (nx * (mx - cx) + nz * (mz - cz) < 0) [nx, nz] = [-nx, -nz];
+    const P = ([x, z], y) => [x + nx * off, y, z + nz * off];
+    quad(sheet(bucket, colour), P(p, y0), P(q, y0), P(q, y1), P(p, y1), [nx, 0, nz]);
+    return [nx, nz];
+  };
+
+  // the podium's walls, cut open below the first floor across the doors.
+  kit.world();
+  for (let i = 0; i < plan.length; i++) {
+    const p = plan[i],
+      q = plan[(i + 1) % plan.length];
+    const cuts = [0, 1];
+    for (const a of [c.a0, c.a1]) {
+      const t = (a - p[0]) / (q[0] - p[0]);
+      if (t > 0 && t < 1) cuts.push(t);
+    }
+    cuts.sort((u, v) => u - v);
+    for (let k = 0; k + 1 < cuts.length; k++) {
+      const u = plan[i].map((v, j) => v + (q[j] - v) * cuts[k]);
+      const w = plan[i].map((v, j) => v + (q[j] - v) * cuts[k + 1]);
+      const mid = [(u[0] + w[0]) / 2, (u[1] + w[1]) / 2];
+      const facing = mid[1] > 6;
+      const door = facing && mid[0] > c.a0 && mid[0] < c.a1;
+      const [a, b] = [frame.world(...u), frame.world(...w)];
+      side(a, b, door ? 6 : 0, podium, 0, "solid", cream);
+      if (!door) side(a, b, 0.4, 5.4, 0.12, "glass", tone.glass);
+      for (const y of levels) side(a, b, y - 0.35, y + 0.35, 0.22, "solid", brown);
+      side(a, b, podium - 0.7, podium + 0.6, 0.22, "solid", brown);
+      if (facing) {
+        // one glazed bay per facet, framed by cream piers, and a louvred band.
+        const inset = (f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+        const [p0, p1] = [inset(0.14), inset(0.86)];
+        side(p0, p1, 6.9, 14.3, 0.16, "glass", tone.glass);
+        side(p0, p1, 16.2, 18.6, 0.16, "solid", "#5d5a55");
+        // the canopy over the shopfronts, 2.4 m deep.
+        const [nx, nz] = side(a, b, 5.6, 6, 2.4, "solid", brown);
+        const lip = (pt, y, o) => [pt[0] + nx * o, y, pt[1] + nz * o];
+        quad(sheet("solid", brown), lip(a, 6, 0), lip(b, 6, 0), lip(b, 6, 2.4), lip(a, 6, 2.4), [0, 1, 0]);
+        quad(sheet("solid", brown), lip(a, 5.6, 0), lip(b, 5.6, 0), lip(b, 5.6, 2.4), lip(a, 5.6, 2.4), [0, -1, 0]);
+      }
+    }
+  }
+  // the roof, open over the atrium for its skylight.
+  const hole = [
+    [r.a0, r.b0],
+    [r.a1, r.b0],
+    [r.a1, r.b1],
+    [r.a0, r.b1],
+  ].map(([a, b]) => frame.world(a, b));
+  const top = outline.concat(hole);
+  for (const [a, b, d] of T.ShapeUtils.triangulateShape(
+    outline.map(([x, z]) => new T.Vector2(x, z)),
+    [hole.map(([x, z]) => new T.Vector2(x, z))],
+  )) {
+    const P = (i) => [top[i][0], podium + 0.6, top[i][1]];
+    tri(sheet("solid", roof), P(a), P(b), P(d), [0, 1, 0]);
+  }
+  // the forecourt, a step up from the pavement.
+  kit.add("solid", mesh(prism(site.plaza, 0, 0.16)), tone.paving);
+
+  // the rest is drawn in the plan frame: local x is a, local z is +-b, so that
+  // the frame keeps its handedness.
+  const s = Math.sign(A[0] * B[1] - A[1] * B[0]) || 1;
+  kit.frame = new T.Matrix4()
+    .makeBasis(new T.Vector3(A[0], 0, A[1]), new T.Vector3(0, 1, 0), new T.Vector3(s * B[0], 0, s * B[1]))
+    .setPosition(origin[0], 0, origin[1]);
+  const L = (a, y, b) => at(a, y, s * b);
+  const slab = (colour, a0, a1, b0, b1, y, h, bucket = "solid") =>
+    kit.box(colour, Math.abs(a1 - a0), h, Math.abs(b1 - b0), L((a0 + a1) / 2, y, (b0 + b1) / 2), bucket);
+
+  // the door portal and its piers.
+  const doorB = Math.max(front(c.a0), front(c.a1));
+  for (const a of [c.a0, c.a1]) slab(brown, a - 0.5, a + 0.5, front(a) - 1.2, front(a) + 0.6, 0, 6.6);
+  slab(brown, c.a0 - 0.5, c.a1 + 0.5, doorB - 1.2, doorB + 0.6, 6, 1.2);
+
+  // the corridor: floor, ceiling and lit shop windows down both sides.
+  slab(tone.marble, c.a0, c.a1, c.b0, doorB + 0.4, 0, 0.16);
+  slab(cream, c.a0, c.a1, c.b0, doorB - 0.6, 6, 0.4);
+  for (const a of [c.a0, c.a1]) {
+    slab(cream, a - 0.15, a + 0.15, c.b0, front(a), 0, 6);
+    const inward = a === c.a0 ? 1 : -1;
+    for (let b = c.b0 + 0.6; b + 2 < front(a) - 0.4; b += 3.4) slab(shop, a + inward * 0.2 - 0.03, a + inward * 0.2 + 0.03, b, b + 2.8, 0.5, 3.4, "glow");
+  }
+
+  // the atrium: floor, walls with a shopfront on every level, galleries and
+  // glass balustrades, a pair of escalators and a fountain under a skylight.
+  slab(tone.marble, r.a0, r.a1, r.b0, r.b1, 0, 0.16);
+  const walls = [
+    [r.a0, r.a1, r.b0, r.b0],
+    [r.a1, r.a1, r.b0, r.b1],
+    [r.a0, r.a0, r.b0, r.b1],
+    [r.a0, c.a0, r.b1, r.b1],
+    [c.a1, r.a1, r.b1, r.b1],
+  ];
+  for (const [a0, a1, b0, b1] of walls) slab(cream, a0 - 0.15, a1 + 0.15, b0 - 0.15, b1 + 0.15, 0, podium);
+  slab(cream, c.a0, c.a1, r.b1 - 0.15, r.b1 + 0.15, 6, podium - 6);
+  const centre = [(r.a0 + r.a1) / 2, (r.b0 + r.b1) / 2];
+  const deep = 3;
+  for (const [i, y] of [0, ...levels].entries()) {
+    // shop windows, set 0.2 m off each wall, in 5 m bays.
+    for (const [a0, a1, b0, b1] of walls) {
+      const along = a0 === a1 ? [b0, b1] : [a0, a1];
+      for (let u = along[0] + 0.5; u + 1.5 < along[1]; u += 5) {
+        const v = Math.min(u + 4.2, along[1] - 0.4);
+        if (a0 === a1) {
+          const a = a0 + (a0 < centre[0] ? 0.2 : -0.2);
+          slab(shop, a - 0.03, a + 0.03, u, v, y + 0.5, 3.2, "glow");
+        } else {
+          const b = b0 + (b0 < centre[1] ? 0.2 : -0.2);
+          slab(shop, u, v, b - 0.03, b + 0.03, y + 0.5, 3.2, "glow");
+        }
+      }
+    }
+    if (!i) continue;
+    // a gallery ring 3 m deep and its glass rail.
+    slab(cream, r.a0, r.a1, r.b0, r.b0 + deep, y - 0.4, 0.4);
+    slab(cream, r.a0, r.a1, r.b1 - deep, r.b1, y - 0.4, 0.4);
+    slab(cream, r.a0, r.a0 + deep, r.b0 + deep, r.b1 - deep, y - 0.4, 0.4);
+    slab(cream, r.a1 - deep, r.a1, r.b0 + deep, r.b1 - deep, y - 0.4, 0.4);
+    slab(tone.glass, r.a0 + deep, r.a1 - deep, r.b0 + deep - 0.03, r.b0 + deep + 0.03, y, 1.1, "glass");
+    slab(tone.glass, r.a0 + deep, r.a1 - deep, r.b1 - deep - 0.03, r.b1 - deep + 0.03, y, 1.1, "glass");
+    for (const a of [r.a0 + deep, r.a1 - deep]) slab(tone.glass, a - 0.03, a + 0.03, r.b0 + deep, r.b1 - deep, y, 1.1, "glass");
+  }
+  // a pair of escalators climbs to the first gallery beside the back wall.
+  const run = 10.4,
+    pitch = Math.atan2(levels[0], run),
+    length = Math.hypot(levels[0], run);
+  for (const b of [r.b0 + deep + 0.9, r.b0 + deep + 2.3]) {
+    const m = L(r.a0 + deep + 1 + run / 2, levels[0] / 2 - 0.5, b);
+    kit.box("#b9bec2", length, 0.9, 1.1, nest(m, at(0, 0, 0, 0, 0, pitch)));
+    kit.box(tone.glass, length, 1, 0.05, nest(m, at(0, 0.9, 0.5, 0, 0, pitch)), "glass");
+  }
+  kit.cylinder(tone.marble, fountain.r, 0.6, 24, L(fountain.a, 0, fountain.b));
+  kit.cylinder(tone.water, fountain.r - 0.3, 0.05, 24, L(fountain.a, 0.6, fountain.b), { bucket: "water" });
+  kit.cylinder(tone.lamp, 0.25, 2.4, 10, L(fountain.a, 0.6, fountain.b), { bucket: "glow", top: 0.05 });
+  // the skylight: a glazed pyramid with steel hips.
+  const apex = [centre[0], podium + 5.5, s * centre[1]];
+  const rim = [
+    [r.a0, r.b0],
+    [r.a1, r.b0],
+    [r.a1, r.b1],
+    [r.a0, r.b1],
+  ].map(([a, b]) => [a, podium + 0.6, s * b]);
+  const glazing = [];
+  for (let i = 0; i < 4; i++) {
+    const p = rim[i],
+      q = rim[(i + 1) % 4];
+    const out = [(p[0] + q[0]) / 2 - apex[0], 0.6, (p[2] + q[2]) / 2 - apex[2]];
+    tri(glazing, p, q, apex, out);
+    tri(glazing, p, apex, q, out.map((v) => -v));
+    kit.strut(tone.steel, p, apex, 0.25);
+  }
+  kit.add("glass", mesh(glazing), tone.glass);
+
+  // the towers: glazing behind brown piers and cream floor bands.
+  for (const [a0, a1, b0, b1, height, kind] of mall.towers) {
+    const w = a1 - a0,
+      d = b1 - b0,
+      am = (a0 + a1) / 2,
+      bm = (b0 + b1) / 2;
+    const rise = height - 3 - podium;
+    kit.box(kind === "glass" ? tone.mirror : "#3c4a52", w, rise, d, L(am, podium, bm), "glass");
+    for (let y = podium + 3.6; y < height - 3; y += 3.6) kit.box(cream, w + 0.4, kind === "glass" ? 0.6 : 1.1, d + 0.4, L(am, y, bm));
+    const step = kind === "glass" ? 3.75 : 2.5;
+    for (let a = a0; a <= a1 + 0.01; a += w / Math.round(w / step))
+      for (const b of [b0, b1]) kit.box(brown, 0.8, rise, 0.5, L(a, podium, b));
+    for (let b = b0 + d / Math.round(d / step); b < b1 - 0.01; b += d / Math.round(d / step))
+      for (const a of [a0, a1]) kit.box(brown, 0.5, rise, 0.8, L(a, podium, b));
+    kit.box(cream, w + 0.6, 3, d + 0.6, L(am, height - 3, bm));
+    kit.box(roof, w * 0.5, 2.5, d * 0.45, L(am, height, bm - d * 0.15));
+    if (kind === "glass") {
+      // the rooftop sign frame faces the avenue, left blank.
+      const [y0, y1] = [height, height + 6.5];
+      const ends = [a0 + 4, a1 - 4].map((a) => [a, s * (b1 - 1.5)]);
+      for (const [a, b] of ends) kit.strut(tone.steel, [a, y0, b], [a, y1, b], 0.3);
+      for (const y of [y0 + 0.5, y1, (y0 + y1) / 2]) kit.strut(tone.steel, [ends[0][0], y, ends[0][1]], [ends[1][0], y, ends[1][1]], 0.25);
+      kit.box(tone.lamp, a1 - a0 - 8, 0.2, 0.3, L(am, y1 - 0.4, b1 - 1.5), "glow");
+    }
+  }
+
+  // lamps on the forecourt.
+  for (const a of [c.a0 - 9, c.a1 + 9]) {
+    const b = front(a) + mall.plazaDepth - 2;
+    kit.strut(tone.steel, [a, 0.16, s * b], [a, 6.5, s * b], 0.18);
+    kit.box(tone.lamp, 0.6, 0.3, 0.6, L(a, 6.4, b), "glow");
+  }
+  for (const { bucket, colour, out } of sheets.values()) {
+    kit.world();
+    kit.add(bucket, mesh(out), colour);
+  }
+}
+
 // ------------------------------------------------------------ hatirjheel bridges
 
 // the lake's crossings: white fascias and rails along the mapped deck, lamp
 // posts, a leaning parabolic arch over the long road spans, and humped decks
-// for the footbridges. road decks stay at grade so traffic passes through.
+// for the footbridges and the raised road decks. other road decks stay at grade.
 function bridge(kit, site) {
   kit.world();
   const line = site.line;
@@ -723,7 +1130,8 @@ function bridge(kit, site) {
       nz = (bx - ax) / l;
     const ya = hump(run),
       yb = hump(run + l);
-    if (foot) {
+    const raised = !foot && RAISED_ROADS[site.id];
+    if (foot || raised) {
       const deck = [];
       const p = (x, y, z) => [x, y, z];
       const corners = [
@@ -732,8 +1140,12 @@ function bridge(kit, site) {
         p(bx - nx * half, yb, bz - nz * half),
         p(ax - nx * half, ya, az - nz * half),
       ];
-      quad(deck, ...corners, [0, 1, 0]);
-      const under = corners.map(([x, y, z]) => [x, y - 0.5, z]);
+      if (raised) {
+        const road = [];
+        quad(road, ...corners, [0, 1, 0]);
+        kit.add("solid", mesh(road), tone.asphalt);
+      } else quad(deck, ...corners, [0, 1, 0]);
+      const under = corners.map(([x, y, z]) => [x, y - (raised ? 0.9 : 0.5), z]);
       quad(deck, ...under, [0, -1, 0]);
       for (const side of [1, -1]) {
         const k = side > 0 ? [0, 1] : [3, 2];
@@ -748,10 +1160,10 @@ function bridge(kit, site) {
         b = [bx + ox, yb, bz + oz];
       if (!foot) {
         const fascia = [];
-        const lo = -0.7,
+        const lo = raised ? -0.9 : -0.7,
           hi = 0.4;
-        quad(fascia, [a[0], lo, a[2]], [b[0], lo, b[2]], [b[0], hi, b[2]], [a[0], hi, a[2]], [side * nx, 0, side * nz]);
-        quad(fascia, [a[0], hi, a[2]], [b[0], hi, b[2]], [b[0] - nx * side * 0.5, hi, b[2] - nz * side * 0.5], [a[0] - nx * side * 0.5, hi, a[2] - nz * side * 0.5], [0, 1, 0]);
+        quad(fascia, [a[0], ya + lo, a[2]], [b[0], yb + lo, b[2]], [b[0], yb + hi, b[2]], [a[0], ya + hi, a[2]], [side * nx, 0, side * nz]);
+        quad(fascia, [a[0], ya + hi, a[2]], [b[0], yb + hi, b[2]], [b[0] - nx * side * 0.5, yb + hi, b[2] - nz * side * 0.5], [a[0] - nx * side * 0.5, ya + hi, a[2] - nz * side * 0.5], [0, 1, 0]);
         kit.add("solid", mesh(fascia), tone.white);
       }
       kit.strut(tone.steel, [a[0], a[1] + 1.05, a[2]], [b[0], b[1] + 1.05, b[2]], 0.1);
@@ -834,20 +1246,57 @@ function bridge(kit, site) {
 
 // ------------------------------------------------------------------ install
 
+// the parliament is the city's icon. its draws are separate from the other
+// landmarks so they can see through more of the haze, and so a scaled copy can
+// stand in on the skyline beyond the street camera's far plane.
+export const ICON = "parliament";
+// the icon's fog uses this share of the true distance: a 4.4 km view from
+// gulshan 1 keeps about a third of its contrast in the street haze.
+export const HAZE = 0.22;
+
 export function buildLandmarks() {
   const kit = new Kit();
+  const icon = new Kit();
+  const skyline = new Kit();
   for (const site of sites) {
-    if (site.id === "parliament") parliament(kit, site);
-    else if (site.id === "shaheed-minar") minar(kit, site);
+    if (site.id === ICON) {
+      parliament(icon, site);
+      parliament(skyline, site, { skyline: true });
+    } else if (site.id === "shaheed-minar") minar(kit, site);
     else if (site.id === "bashundhara-city") bashundhara(kit, site);
+    else if (site.id === "police-plaza") policePlaza(kit, site);
     else if (site.group === "Hatirjheel bridges") bridge(kit, site);
+    else if (site.city) buildCity(kit, site, helpers);
   }
-  return kit.buckets;
+  return { ...kit.buckets, icon: icon.buckets, skyline: { solid: skyline.buckets.solid, glow: skyline.buckets.glow } };
 }
 
-export function addLandmarks(scene) {
-  const buckets = buildLandmarks();
-  const materials = {
+// replace three's fog with one measured from depth * HAZE, or from a fixed
+// distance for the skyline copy, whose geometry sits closer than it appears.
+function hazy(material, distance) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.iconDepth = distance;
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <fog_pars_fragment>", "#include <fog_pars_fragment>\nuniform float iconDepth;")
+      .replace(
+        "#include <fog_fragment>",
+        `#ifdef USE_FOG
+          float iconFog = iconDepth > 0.0 ? iconDepth : vFogDepth * ${HAZE.toFixed(3)};
+          #ifdef FOG_EXP2
+            float fogFactor = 1.0 - exp(-fogDensity * fogDensity * iconFog * iconFog);
+          #else
+            float fogFactor = smoothstep(fogNear, fogFar, iconFog);
+          #endif
+          gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+        #endif`,
+      );
+  };
+  material.customProgramCacheKey = () => "dhaka-icon-" + (distance.value < 0 ? "near" : "far");
+  return material;
+}
+
+function palette() {
+  return {
     solid: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, flatShading: true }),
     glass: new T.MeshStandardMaterial({
       vertexColors: true,
@@ -866,36 +1315,98 @@ export function addLandmarks(scene) {
     }),
     glow: new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
   };
-  const group = new T.Group();
-  group.name = "dhaka-landmarks";
-  const meshes = [];
+}
+
+function draws(buckets, materials, prefix, group, meshes) {
   for (const [name, parts] of Object.entries(buckets)) {
-    if (!parts.length) continue;
+    if (!parts.length || !materials[name]) continue;
     const geometry = T.mergeGeometries(parts);
     for (const part of parts) part.dispose();
     geometry.computeBoundingSphere();
     const object = new T.Mesh(geometry, materials[name]);
-    object.name = "dhaka-landmarks-" + name;
+    object.name = prefix + name;
     object.castShadow = name === "solid" || name === "glass";
     object.receiveShadow = name !== "glow";
     object.matrixAutoUpdate = false;
     group.add(object);
     meshes.push(object);
   }
+}
+
+// where the skyline copy stands for a camera at a point: the icon scaled about
+// the camera so it covers the same pixels, but inside the far plane. returns
+// null when the real model is already within reach.
+export function skylinePose(site, eye, far) {
+  const dx = site.x - eye.x,
+    dy = site.height * 0.5 - eye.y,
+    dz = site.z - eye.z;
+  const d = Math.hypot(dx, dy, dz);
+  if (d + site.radius < far * 0.97) return null;
+  const reach = (far * 0.9) / (1 + site.radius / d);
+  return { scale: reach / d, distance: d };
+}
+
+export function addLandmarks(scene) {
+  const { icon, skyline, ...buckets } = buildLandmarks();
+  const materials = palette();
+  const near = { value: -1 },
+    far = { value: 0 };
+  const iconMaterials = palette();
+  for (const m of Object.values(iconMaterials)) hazy(m, near);
+  const skylineMaterials = { solid: hazy(palette().solid, far), glow: hazy(palette().glow, far) };
+  const group = new T.Group();
+  group.name = "dhaka-landmarks";
+  const meshes = [];
+  draws(buckets, materials, "dhaka-landmarks-", group, meshes);
+  draws(icon, iconMaterials, "dhaka-icon-", group, meshes);
+  const site = sites.find((s) => s.id === ICON);
+  const stand = new T.Group();
+  stand.name = "dhaka-icon-skyline";
+  stand.matrixAutoUpdate = false;
+  const copies = [];
+  draws(skyline, skylineMaterials, "dhaka-icon-skyline-", stand, copies);
+  const pivot = new T.Matrix4();
+  const scaling = new T.Matrix4();
+  const eye = new T.Vector3();
+  for (const copy of copies) {
+    copy.castShadow = copy.receiveShadow = false;
+    copy.frustumCulled = false;
+    copy.matrixWorldAutoUpdate = false;
+    // place the copy each frame from the camera that is about to draw it.
+    copy.onBeforeRender = (renderer, _scene, camera) => {
+      eye.setFromMatrixPosition(camera.matrixWorld);
+      const pose = skylinePose(site, eye, camera.far);
+      if (!pose) {
+        copy.matrixWorld.makeScale(0, 0, 0);
+        return;
+      }
+      far.value = pose.distance * HAZE;
+      copy.material.uniformsNeedUpdate = true;
+      // translate(eye) * scale(s) * translate(-eye): the same rays, closer.
+      pivot.makeTranslation(eye.x, eye.y, eye.z);
+      scaling.makeScale(pose.scale, pose.scale, pose.scale);
+      copy.matrixWorld.copy(pivot).multiply(scaling).multiply(pivot.makeTranslation(-eye.x, -eye.y, -eye.z));
+    };
+  }
+  group.add(stand);
   group.matrixAutoUpdate = false;
   scene.add(group);
+  const all = [materials, iconMaterials, skylineMaterials];
   return {
     group,
     sites,
+    icon: site,
     // lights: 0 by day to 1 at night, as sunlight(hour).lights.
     update(lights = 0) {
-      materials.glass.emissiveIntensity = 0.55 * lights;
-      materials.glow.color.setScalar(0.3 + 0.7 * lights);
+      for (const set of all) {
+        if (set.glass) set.glass.emissiveIntensity = 0.55 * lights;
+        set.glow.color.setScalar(0.3 + 0.7 * lights);
+      }
     },
     dispose() {
       scene.remove(group);
-      for (const object of meshes) object.geometry.dispose();
-      for (const material of Object.values(materials)) material.dispose();
+      for (const object of [...meshes, ...copies]) object.geometry.dispose();
+      for (const set of all) for (const material of Object.values(set)) material.dispose();
     },
   };
 }

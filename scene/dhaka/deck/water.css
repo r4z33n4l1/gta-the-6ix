@@ -47,3 +47,17 @@
     flex: 1;
   }
 }
+
+/* mrt line 6 and the buses share the ticket with the boats (rides.js). */
+.ride-view .ride-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ride-view .ride-tab[aria-pressed="true"] {
+  background: var(--line, #006e34);
+  color: #fff;
+}
+.ride-view .ride-badge svg {
+  display: block;
+}

@@ -7,7 +7,7 @@ import { join } from "node:path";
 const root = join(import.meta.dir, "../..");
 const stage = mkdtempSync(join(tmpdir(), "dhaka-water-"));
 copyFileSync(join(root, "deck/three.js"), join(stage, "three.js"));
-for (const name of ["landmarks.js", "water-routes.js", "water-service.js", "water-network.js", "boats.js"])
+for (const name of ["landmarks.js", "landmarks-city.js", "water-routes.js", "water-service.js", "water-network.js", "boats.js"])
   copyFileSync(join(import.meta.dir, "deck", name), join(stage, name));
 const R = await import(join(stage, "water-routes.js"));
 const W = await import(join(stage, "water-service.js"));

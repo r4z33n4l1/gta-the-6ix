@@ -17,23 +17,37 @@ const reserved = ["admin", "administrator", "moderator", "mod", "staff", "system
 // a short blocklist of slurs and obscenities in english, romanised bangla and
 // bangla script, matched after folding look-alike digits and symbols.
 const blocked = [
-  "fuck", "fuk", "fck", "shit", "bitch", "cunt", "dick", "cock", "pussy", "whore", "slut", "bastard",
-  "asshole", "nigger", "nigga", "faggot", "fag", "retard", "rape", "rapist", "nazi", "hitler", "porn",
-  "penis", "vagina", "boob", "tits", "wank", "twat", "jizz", "cum",
-  "khanki", "magi", "chudi", "chod", "choda", "chudir", "bokachoda", "banchod", "bhenchod",
-  "madarchod", "madarchud", "bal", "baal", "haramjada", "haramzada", "harami", "shuorer", "kuttarbaccha",
-  "laura", "lauda", "dhon", "gud", "randi", "beshya", "maderchod",
-  "খানকি", "মাগি", "মাগী", "চুদি", "চোদা", "চুদ", "বাল", "হারামজাদা", "হারামি", "শুয়োর", "কুত্তার",
-  "বেশ্যা", "মাদারচোদ", "বোকাচোদা", "ধোন", "গুদ", "রেন্ডি",
+  // english
+  "fuck", "fuk", "fck", "phuck", "shit", "bitch", "cunt", "dick", "cock", "pussy", "whore", "slut", "bastard",
+  "asshole", "arsehole", "nigger", "nigga", "faggot", "fag", "retard", "rape", "rapist", "nazi", "hitler", "porn",
+  "penis", "vagina", "boob", "tits", "wank", "twat", "jizz", "cum", "dildo", "blowjob", "handjob", "pedo", "paedo",
+  "molest", "incest", "kys", "chink", "spic", "kike", "paki", "tranny", "coon", "wetback", "hoe", "anal", "sex",
+  "horny", "nude", "milf", "bdsm", "jihadi",
+  // romanised bangla
+  "khanki", "khankir", "magi", "magir", "chudi", "chod", "choda", "chudir", "chodna", "bokachoda", "banchod",
+  "bainchod", "bhenchod", "madarchod", "madarchud", "maderchod", "bal", "baal", "haramjada", "haramzada", "harami",
+  "shuorer", "suorer", "shuor", "kuttarbaccha", "kuttarbachcha", "laura", "lauda", "lewra", "dhon", "gud", "randi",
+  "beshya", "bessha", "putki", "pod", "voda", "bhoda", "nunu", "chutiya", "chutia", "jaroj", "tormaire",
+  // bangla script
+  "খানকি", "মাগি", "মাগী", "চুদি", "চোদা", "চুদ", "চোদ", "বাল", "হারামজাদা", "হারামি", "শুয়োর", "শুওর", "কুত্তার",
+  "বেশ্যা", "মাদারচোদ", "বোকাচোদা", "বাইনচোদ", "ধোন", "গুদ", "রেন্ডি", "পুটকি", "পোঁদ", "ভোদা", "নুনু",
+  "জারজ", "লেওড়া", "ল্যাওড়া", "বাঁড়া", "চুতিয়া", "মাগীর", "খানকির",
 ];
 // short roots only match a whole word, longer ones anywhere in the name.
 const wordOnly = new Set(["fag", "cum", "bal", "baal", "gud", "dhon", "magi", "laura", "rape", "fuk", "fck",
-  "tits", "boob", "dick", "cock", "chod", "বাল", "গুদ", "ধোন", "চুদ"]);
+  "tits", "boob", "dick", "cock", "chod", "hoe", "anal", "sex", "coon", "spic", "paki", "kys", "pod", "nunu", "voda", "nude",
+  "বাল", "গুদ", "ধোন", "চুদ", "চোদ", "নুনু"]);
 
 const leet = { 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "t", 8: "b", 9: "g", "@": "a", $: "s", "!": "i" };
 
+// bangla spellings vary: decompose, drop the nukta, chandrabindu, hasanta and
+// anusvara, and fold long vowels onto short ones before matching.
+const bnFold = { "\u09C0": "\u09BF", "\u09C2": "\u09C1", "\u0988": "\u0987", "\u098A": "\u0989", "\u09CE": "\u09A4" };
+
 function fold(text) {
-  return text.toLowerCase().replace(/[01345789@$!]/g, c => leet[c] ?? c)
+  return text.toLowerCase().normalize("NFD").replace(/[\u09BC\u0981\u09CD\u0982]/g, "")
+    .replace(/[\u09C0\u09C2\u0988\u098A\u09CE]/g, c => bnFold[c])
+    .replace(/[01345789@$!]/g, c => leet[c] ?? c)
     // collapse doubled letters so "fuuuck" and "shiiit" fold to a known root.
     .replace(/([a-z])\1+/g, "$1");
 }

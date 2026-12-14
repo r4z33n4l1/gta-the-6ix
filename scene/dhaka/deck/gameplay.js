@@ -92,7 +92,7 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
     $(".amount").textContent = taka(wallet.balance);
     $(".amount-bn").textContent = takaBn(wallet.balance);
     const { trips } = wallet.state;
-    $(".trips").textContent = trips ? `${trips} ride${trips === 1 ? "" : "s"} · ★ ${wallet.rating.toFixed(1)}` : "Press U to drive for Chaka";
+    $(".trips").textContent = trips ? `${trips} ride${trips === 1 ? "" : "s"} · ★ ${wallet.rating.toFixed(1)}` : "Press U to drive for Shohor";
   }
 
   function guide(point, name) {
@@ -177,7 +177,7 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
     let body = "",
       actions = "";
     if (state === "offline")
-      body = `<p>Earn taka driving riders. Car or CNG: Chaka. Cycle rickshaw from the garage: Tring.</p>`;
+      body = `<p>Earn taka driving riders. Car or CNG: Shohor. Cycle rickshaw from the garage: Tring.</p>`;
     else if (state === "searching") body = `<p>No ${escape(mode.label)} riders nearby. Drive toward a main road.</p>`;
     else if (state === "offer") {
       body = `<p class="rider">${escape(offer.passenger.name)} <span lang="bn">${escape(offer.passenger.nameBn)}</span> · ${escape(mode.label)}</p>
