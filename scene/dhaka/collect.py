@@ -9,7 +9,9 @@ DHAKA_HEIGHTS=/path/to/heights-2023.npz \
 
 DHAKA_HEIGHTS is the grid written by region/heights.py (google open buildings
 2.5d temporal). footprints without an osm height or level count take their
-measured height from it.
+measured height from it. DHAKA_FOOTPRINTS is the csv region/footprints.py
+writes (google open buildings v3, taken under odbl): polygons that osm has not
+mapped are added as buildings with `footprint: "openbuildings"`.
 
 the optional second path keeps the clipped extract for quicker reruns. it is
 written when missing and reused when present.
@@ -18,8 +20,11 @@ coordinates are metres south and east of gulshan 1 circle. the game's z axis
 points west, so a runtime point is (x, -y).
 """
 
+import csv
 import json
+import os
 import re
+import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -33,6 +38,7 @@ from shapely import (
     STRtree,
     box,
     get_parts,
+    from_wkt,
     make_valid,
     union_all,
 )
@@ -45,6 +51,16 @@ from heightgrid import ATTRIBUTION as HEIGHTS_ATTRIBUTION  # noqa: E402
 from heightgrid import load as load_heights  # noqa: E402
 
 HEIGHTS = None
+FOOTPRINTS = None
+# open buildings v3 ids sit far above osm's, so they never collide with a way.
+FOOTPRINT_ID = 9_000_000_000_000
+# an open buildings polygon is added only where at most this share of it lies
+# on a mapped osm building, and as much on water.
+OVERLAP = 0.1
+FOOTPRINTS_ATTRIBUTION = (
+    "Additional footprints: Google Open Buildings v3, "
+    "Open Database License 1.0, https://sites.research.google/gr/open-buildings/"
+)
 # osm appearance tags kept on each building, under short keys.
 LOOKS = {
     "roof:shape": "roof",
@@ -68,6 +84,8 @@ ATTRIBUTION = (
     "© OpenStreetMap contributors, https://www.openstreetmap.org/copyright. "
     "Open Database License 1.0, https://opendatacommons.org/licenses/odbl/1-0/. "
     + HEIGHTS_ATTRIBUTION
+    + ". "
+    + FOOTPRINTS_ATTRIBUTION
 )
 MAJOR = {"motorway", "trunk", "primary", "secondary", "tertiary"}
 MINOR = {"residential", "living_street", "unclassified", "service"}
@@ -280,6 +298,12 @@ def building(obj, tags, shape, levels_height):
         item["name"] = text
     named(item, tags)
     measured = None
+    # open-air amphitheatres are mapped as buildings; their tiers stay low.
+    amphi = tags.get("amenity") == "theatre" and (
+        "amphi" in tags.get("name", "").lower() or tags.get("theatre:type") == "amphi"
+    )
+    if amphi and not height:
+        height = 2.5
     if not height and not levels and HEIGHTS:
         # survey points are (south, east); the grid is (south, west).
         measured = HEIGHTS.measure(scale(shape, 1, -1, origin=(0, 0)))
@@ -440,6 +464,8 @@ def collect(path):
     roads = connected(roads)
     roadway = union_all([LineString(r["points"]).buffer(r["width"] / 2) for r in roads])
     lakes = union_all(water)
+    if FOOTPRINTS:
+        buildings += unmapped(FOOTPRINTS, buildings, lakes)
     park_index = STRtree([Polygon(p) for p in parks])
     return {
         "attribution": ATTRIBUTION,
@@ -462,6 +488,54 @@ def collect(path):
     }
 
 
+def landmark_footprints():
+    # the landmark models own their ground (region/sites.mjs prints them).
+    script = Path(__file__).with_name("region") / "sites.mjs"
+    out = subprocess.run(["bun", str(script)], capture_output=True, text=True, check=True)
+    return [Polygon([(x, -z) for x, z in s["footprint"]]).buffer(0) for s in json.loads(out.stdout)]
+
+
+def unmapped(path, found, lakes):
+    """open buildings v3 polygons that osm has not mapped, as survey buildings."""
+    mapped = STRtree([shape for shape, _ in found])
+    sites = landmark_footprints()
+    rows = sorted(csv.DictReader(path.open()), key=lambda r: (r["latitude"], r["longitude"]))
+    added = []
+    for n, row in enumerate(rows):
+        outline = from_wkt(row["wkt"])
+        if not isinstance(outline, Polygon):
+            continue
+        shape = make_valid(
+            Polygon([point(lon, lat) for lon, lat in outline.exterior.coords])
+        ).buffer(0)
+        if not isinstance(shape, Polygon) or shape.area < 40:
+            continue
+        if not SCENERY.intersects(shape):
+            continue
+        shape = shape.simplify(0.3)
+        overlap = sum(
+            mapped.geometries[i].intersection(shape).area
+            for i in mapped.query(shape, predicate="intersects")
+        )
+        if overlap > OVERLAP * shape.area or lakes.intersection(shape).area > OVERLAP * shape.area:
+            continue
+        if any(site.intersects(shape) for site in sites):
+            continue
+        measured = HEIGHTS.measure(scale(shape, 1, -1, origin=(0, 0))) if HEIGHTS else None
+        item = {"id": FOOTPRINT_ID + n, "footprint": "openbuildings"}
+        if measured:
+            item.update(height=measured, source="measured")
+        else:
+            item.update(
+                height=6 if shape.area < 90 else 12 if shape.area < 400 else 20,
+                source="estimate",
+            )
+        item["points"] = coords(shape.exterior, 1)
+        added.append((shape, item))
+    print(f"open buildings v3: {len(added)} of {len(rows)} polygons added", flush=True)
+    return added
+
+
 def street_buildings(found, roadway):
     # duplicate rings (a way and a multipolygon) keep the lowest id. footprints
     # that mostly sit on a carriageway are mapping errors or market sheds.
@@ -481,6 +555,9 @@ if __name__ == "__main__":
     HEIGHTS = load_heights()
     if HEIGHTS is None:
         sys.exit("set DHAKA_HEIGHTS to the grid from region/heights.py")
+    if not os.environ.get("DHAKA_FOOTPRINTS"):
+        sys.exit("set DHAKA_FOOTPRINTS to the csv from region/footprints.py")
+    FOOTPRINTS = Path(os.environ["DHAKA_FOOTPRINTS"])
     with TemporaryDirectory() as work:
         local = Path(sys.argv[2] if len(sys.argv) > 2 else work + "/dhaka.osm.pbf")
         if not local.exists():

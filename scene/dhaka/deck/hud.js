@@ -5,10 +5,10 @@ export const district = {
   to: { en: "Banani Road 11", bn: "বনানী রোড ১১" },
 };
 export const credit = "© OpenStreetMap contributors";
-// most building heights are joined from this dataset (cc by 4.0), which asks
-// for credit wherever it is used.
+// most building heights (2.5d temporal, cc by 4.0) and the footprints osm has
+// not mapped (v3, taken under odbl) come from this dataset, credited here.
 export const heights = {
-  text: "Heights: Google Open Buildings",
+  text: "Buildings: Google Open Buildings",
   href: "https://sites.research.google/gr/open-buildings/temporal/",
 };
 const osm = 'a[href="https://www.openstreetmap.org/copyright"]';
