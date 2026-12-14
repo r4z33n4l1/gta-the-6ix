@@ -124,6 +124,7 @@ try {
     await Bun.sleep(250);
   }
   await run("browser", ["bun", "scene/dhaka/check.mjs", url, "--out", join(artifacts, "browser")]);
+  await run("transit", ["bun", "scene/dhaka/check-transit.mjs", url, "--out", join(artifacts, "transit")]);
   summary.ok = true;
 } catch (error) {
   summary.ok = false;

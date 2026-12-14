@@ -190,6 +190,7 @@ export function mapExplorer(
     ctx.restore();
   }
   function paint(ctx) {
+    place.mapOverlay?.(ctx, { X: camera.X, Y: camera.Y, scale: camera.scale, w: ctx.canvas.clientWidth, h: ctx.canvas.clientHeight });
     if (!pin) return;
     drawRoadPin(ctx, camera.X(pin.target.z), camera.Y(pin.target.x), !!pin.road);
   }
