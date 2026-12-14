@@ -41,7 +41,7 @@ beforeAll(async () => {
   `);
   await Bun.write(join(dir, "wrangler.json"), JSON.stringify({
     name: "dhaka-relay-test", main: "fixture.mjs", compatibility_date: "2026-06-01",
-    vars: { GUEST_TOKEN_KEY: secret, DHAKA_HOST_CAP: "2" },
+    vars: { GUEST_TOKEN_KEY: secret, DHAKA_HOST_CAP: "6" },
     durable_objects: { bindings: [
       { name: "DHAKA_DRIVES", class_name: "DhakaDriveRooms" },
       { name: "DHAKA_DISTRICTS", class_name: "DhakaDriveDistrict" },
@@ -85,12 +85,17 @@ async function issue(name, cookie) {
 }
 
 async function join_(cookie, options = {}) {
-  const socket = new WebSocket(base.replace("http:", "ws:") + "/drive", { headers: { Origin: base, Cookie: cookie } });
+  const socket = new WebSocket(base.replace("http:", "ws:") + (options.path ?? "/drive"), { headers: { Origin: base, Cookie: cookie } });
   sockets.add(socket);
   const queue = [];
   let wake;
   socket.onmessage = ({ data }) => {
-    const packet = JSON.parse(data);
+    let packet;
+    try {
+      packet = JSON.parse(data);
+    } catch {
+      packet = { raw: data };
+    }
     queue.push(packet);
     // like the game client, hang up when the relay says the seat has ended.
     if (packet.type === "closed" && !options.ignoreClosed) socket.close();
@@ -182,12 +187,23 @@ run("two guests near gulshan 1 see each other's names and cars, and part beyond 
 run("a socket host admits its cap, then refuses new seats", async () => {
   const pass = async (n, name) => (await import("./guest.js")).passCookie(
     new Request(base), await signPass(secret, { id: "e" + String(n).padStart(7, "0") + "-0000-4000-8000-000000000000", name }));
-  const one = await join_((await pass(1, "Seat One")).split(";")[0]);
-  const two = await join_((await pass(2, "Seat Two")).split(";")[0]);
-  expect(one.welcome.me).not.toBe(two.welcome.me);
-  await expect(join_((await pass(3, "Seat Three")).split(";")[0])).rejects.toThrow("upgrade denied");
+  // one host seats everyone (the free-plan default), up to DHAKA_HOST_CAP=6.
+  await Bun.sleep(300);
+  const seated = [];
+  let refused = false;
+  for (let n = 1; n <= 7 && !refused; n++) {
+    try {
+      seated.push(await join_((await pass(n, "Seat " + n)).split(";")[0]));
+    } catch {
+      refused = true;
+    }
+  }
+  expect(refused).toBe(true);
+  expect(seated.length).toBeLessThanOrEqual(6);
+  expect(new Set(seated.map(s => s.welcome.me)).size).toBe(seated.length);
+  const two = seated.at(-1), last = seated.length;
   // a second tab for the same guest replaces the first instead of taking a seat.
-  const again = await join_((await pass(2, "Seat Two")).split(";")[0]);
+  const again = await join_((await pass(last, "Seat " + last)).split(";")[0]);
   expect((await two.next("closed")).code).toBe(4002);
   await two.next("close-event");
   expect(two.socket.readyState).toBe(WebSocket.CLOSED);
@@ -215,4 +231,93 @@ run("a browser's own close completes, even on a socket that never spoke", async 
   quiet.socket.close();
   await quiet.next("close-event", () => true, 3000);
   expect(quiet.socket.readyState).toBe(WebSocket.CLOSED);
+});
+
+run("a cng, a cycle rickshaw and a boat rider each reach a nearby peer", async () => {
+  const a = await join_(cookieOf(await issue("CNG Mama")));
+  const b = await join_(cookieOf(await issue("Rickshaw Rani")));
+  const idA = a.welcome.me;
+  for (const client of [a, b]) client.send({ type: "view", limit: 31 });
+  b.send({ type: "pose", pose: pose(-1200, 185) });
+  a.send({ type: "pose", pose: pose(-1280, 185, { vehicle: "cng", speed: 12 }) });
+  const frame = await b.next("frame", m => m.poses.some(p => p.id === idA && p.pose.vehicle === "cng"));
+  expect(frame.poses.find(p => p.id === idA).pose.speed).toBe(12);
+  a.send({ type: "pose", pose: pose(-1279, 185, { vehicle: "rickshaw", speed: 5 }) });
+  await b.next("frame", m => m.poses.some(p => p.id === idA && p.pose.vehicle === "rickshaw"));
+  // a rider on the water taxi shows where they are, without a car.
+  a.send({ type: "pose", pose: { travel: "boat", x: -1270, z: 190, heading: 0.2 } });
+  const riding = await b.next("frame", m => m.poses.some(p => p.id === idA && p.pose.travel === "boat"));
+  expect(Object.keys(riding.poses.find(p => p.id === idA).pose).sort()).toEqual(
+    ["carHeading", "carX", "carZ", "heading", "speed", "travel", "walking", "x", "z"]);
+}, 20_000);
+
+run("a teleport is dropped unless the client reports a travel, and repeat offenders are cut off", async () => {
+  const a = await join_(cookieOf(await issue("Tele Porter")), { ignoreClosed: true });
+  const b = await join_(cookieOf(await issue("Witness One")));
+  const idA = a.welcome.me;
+  for (const client of [a, b]) client.send({ type: "view", limit: 31 });
+  b.send({ type: "pose", pose: pose(-1200, 185) });
+  a.send({ type: "pose", pose: pose(-1280, 185) });
+  await b.next("frame", m => m.poses.some(p => p.id === idA));
+  // 3 km in a blink: dropped, so the witness still sees the old spot.
+  a.send({ type: "pose", pose: pose(-1280 + 3000, 185) });
+  await Bun.sleep(500);
+  expect(b.queue.some(m => m.poses?.some(p => p.id === idA && p.pose.x > 0))).toBe(false);
+  // with a restart notice, one jump is allowed.
+  a.send({ type: "travel", reason: "restart" });
+  a.send({ type: "pose", pose: pose(-1210, 185) });
+  await b.next("frame", m => m.poses.some(p => p.id === idA && p.pose.x === -1210));
+  // a rickshaw doing 300 m/s, over and over: the relay hangs up with 4004.
+  const started = Date.now();
+  let x = -1210;
+  while (!a.queue.some(m => m.type === "closed") && Date.now() - started < 15_000) {
+    x += 300;
+    a.send({ type: "pose", pose: pose(x, 185, { vehicle: "rickshaw" }) });
+    await Bun.sleep(300);
+  }
+  expect((await a.next("closed")).code).toBe(4004);
+}, 30_000);
+
+run("friends in a private room see each other across the city; strangers do not", async () => {
+  const hostCookie = cookieOf(await issue("Room Host"));
+  expect((await fetch(base + "/api/room", { method: "POST", headers: { Origin: base } })).status).toBe(401);
+  expect((await fetch(base + "/api/room", { method: "POST", headers: { Origin: "https://evil.example", Cookie: hostCookie } })).status).toBe(403);
+  const made = await fetch(base + "/api/room", { method: "POST", headers: { Origin: base, Cookie: hostCookie } });
+  expect(made.status).toBe(200);
+  const { code } = await made.json();
+  expect(code).toMatch(/^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
+  // a wrong code is refused before any seat is taken.
+  const upgrade = { Upgrade: "websocket", Connection: "Upgrade", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "dGhlIHNhbXBsZSBub25jZQ==" };
+  expect((await fetch(base + "/drive?room=AAAA-AAAA-AAAA", { headers: { ...upgrade, Origin: base, Cookie: hostCookie } })).status).toBe(404);
+  expect((await fetch(base + "/drive?other=1", { headers: { ...upgrade, Origin: base, Cookie: hostCookie } })).status).toBe(403);
+  const roomUrl = "/drive?room=" + code.toLowerCase();
+  const a = await join_(hostCookie, { path: roomUrl });
+  const b = await join_(cookieOf(await issue("Room Guest")), { path: roomUrl });
+  const stranger = await join_(cookieOf(await issue("Stranger")));
+  expect(a.welcome.room).toBe(true);
+  for (const client of [a, b, stranger]) client.send({ type: "view", limit: 31 });
+  // gulshan 1 and banani: about 2.5 km apart.
+  a.send({ type: "pose", pose: pose(-1280, 185) });
+  b.send({ type: "pose", pose: pose(-3700, -900) });
+  stranger.send({ type: "pose", pose: pose(-1270, 185) });
+  const seen = await a.next("state", has(b.welcome.me));
+  expect(seen.room).toBe(true);
+  expect(seen.players.some(p => p.id === stranger.welcome.me)).toBe(false);
+  await a.next("frame", m => m.poses.some(p => p.id === b.welcome.me));
+  await Bun.sleep(600);
+  expect(stranger.queue.some(m => m.type === "state" && has(a.welcome.me)(m))).toBe(false);
+  // an away friend stays on the roster without a position.
+  b.send({ type: "away" });
+  const away = await a.next("state", m => m.players.some(p => p.id === b.welcome.me && p.away));
+  expect(away.players.find(p => p.id === b.welcome.me)).toEqual({ id: b.welcome.me, name: "Room Guest", color: expect.any(String), away: true });
+}, 30_000);
+
+run("the keepalive ping is answered by the runtime, and the probe reports the relay", async () => {
+  const cookie = cookieOf(await issue("Keep Alive"));
+  const a = await join_(cookie);
+  a.socket.send("ping");
+  await a.next(undefined, m => m.raw === "pong");
+  expect((await fetch(base + "/api/online")).status).toBe(401);
+  const probe = await fetch(base + "/api/online", { headers: { Cookie: cookie } });
+  expect([200, 503]).toContain(probe.status);
 });

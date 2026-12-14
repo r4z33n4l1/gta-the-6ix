@@ -17,14 +17,25 @@ export const core = { x0: -2900, x1: 1550, z0: -1950, z1: 1750 };
 export const coreSize = 1100;
 export const regionSize = 3000;
 
+// the free plan bills every durable object rpc as a request, so by default a
+// single socket host seats everyone and keeps the districts in its own memory.
+// DHAKA_SHARDS=16 restores upstream's sixteen hosts with district objects.
 export const shards = 16;
 export const hostCap = 56;
+// one host seats more, since it never pays for a district round trip.
+export const soloHostCap = 160;
+export const maxHostCap = 400;
 export const viewLimits = { desktop: 31, mobile: 12 };
+
+export function shardCount(env) {
+  const n = Number(env?.DHAKA_SHARDS);
+  return n === shards ? shards : 1;
+}
 
 // the first hex digit of the random guest id picks one of sixteen socket hosts,
 // so a refresh, rename or forget always reaches the same host.
-export function driveKey(account) {
-  return "dhaka:drivers:" + account[0].toLowerCase();
+export function driveKey(account, count = shards) {
+  return count === 1 ? "dhaka:drivers" : "dhaka:drivers:" + account[0].toLowerCase();
 }
 export const presenceKey = "dhaka:presence";
 export const locationHint = "apac";
@@ -71,14 +82,40 @@ export function coverage(pose) {
   return result;
 }
 
-// the dhaka garage. peers render these two models only.
-export const models = new Set(["sedan", "trail"]);
+// the dhaka garage: the two cars plus the cng and the pedal rickshaw that
+// dhaka/gameplay adds. a peer without a model for a kind draws the sedan.
+export const models = new Set(["sedan", "trail", "cng", "rickshaw"]);
+// riding a water taxi, the mrt or a bus: a marker where the rider is, no car.
+export const travels = new Set(["boat", "metro", "bus"]);
 const isPaint = hex => finishes.some(([, color]) => color === hex);
-const inAtlas = (x, z) => x >= atlas.x0 && x <= atlas.x1 && z >= atlas.z0 && z <= atlas.z1;
+export const inAtlas = (x, z) => x >= atlas.x0 && x <= atlas.x1 && z >= atlas.z0 && z <= atlas.z1;
+
+// keep a pose to what a peer can see: centimetres, milliradians, whole rpm.
+// a parked car then repeats the same bytes and the client sends nothing.
+const round = (v, step) => Math.round(v / step) * step;
+export function quantize(pose) {
+  if (pose.travel) return { ...pose, x: round(pose.x, 0.1), z: round(pose.z, 0.1), heading: round(pose.heading, 0.01) };
+  const out = { ...pose };
+  for (const k of ["x", "z", "carX", "carZ", "roadY"]) out[k] = round(pose[k], 0.01);
+  for (const k of ["heading", "carHeading", "steering", "roadPitch"]) out[k] = round(pose[k], 0.001);
+  for (const k of ["speed", "slip", "impact", "throttle", "brake"]) out[k] = round(pose[k], 0.01);
+  out.rpm = round(pose.rpm, 10);
+  // float noise (0.1 + 0.2) must not change the bytes.
+  for (const k in out) if (typeof out[k] === "number") out[k] = Number(out[k].toFixed(3));
+  return out;
+}
+
+// a rider's position on a boat, train or bus. nothing else about them is shared.
+export function cleanTravel(value) {
+  const { travel, x, z, heading = 0 } = value;
+  if (!travels.has(travel) || ![x, z, heading].every(Number.isFinite) || !inAtlas(x, z) || Math.abs(heading) > 1e6) return;
+  return { travel, x, z, heading, carX: x, carZ: z, carHeading: heading, walking: false, speed: 0 };
+}
 
 // only forward the driving fields. never relay client identity, text, or private game state.
 export function cleanPose(value) {
   if (!value || typeof value !== "object") return;
+  if (value.travel !== undefined) return cleanTravel(value);
   const {
     x, z, heading, carX, carZ, carHeading, walking, speed, steering, slip,
     impact, rpm, gear, throttle, brake, roadY = 0, roadPitch = 0, vehicle, track, paint,

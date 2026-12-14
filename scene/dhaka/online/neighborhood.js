@@ -102,4 +102,17 @@ export class Neighborhood {
     if (previous.size) picks.sort(byDistance);
     return picks.map(pick => pick.player);
   }
+
+  // a private room: every other member, nearest first, at any distance.
+  everyone(id, limit = 16) {
+    const viewer = this.#entries.get(id);
+    if (!viewer || limit <= 0) return [];
+    const picks = [];
+    for (const entry of this.#entries.values()) {
+      if (entry === viewer) continue;
+      picks.push({ player: entry.player, distance: distanceSquared(viewer.player, entry.player) });
+    }
+    picks.sort(byDistance);
+    return picks.slice(0, limit).map(pick => pick.player);
+  }
 }

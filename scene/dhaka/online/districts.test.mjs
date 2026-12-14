@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { atlas, cleanPose, core, coverage, driveKey, home, hostCap, shards, viewLimits } from "./districts.js";
+import { atlas, cleanPose, core, coverage, driveKey, home, hostCap, models, quantize, shardCount, shards, travels, viewLimits } from "./districts.js";
 import { exitRadius } from "./neighborhood.js";
 
 const pose = (x, z, extra = {}) => ({
@@ -61,4 +61,39 @@ test("poses outside the atlas, odd cars and private fields are dropped", () => {
   expect(cleanPose(pose(0, 0, { speed: Infinity }))).toBeUndefined();
   expect(cleanPose(pose(0, 0, { roadY: 45 }))).toEqual(pose(0, 0, { roadY: 45 }));
   expect(cleanPose(null)).toBeUndefined();
+});
+
+test("one socket host by default on the free plan, sixteen only when asked", () => {
+  expect(shardCount({})).toBe(1);
+  expect(shardCount({ DHAKA_SHARDS: "16" })).toBe(16);
+  expect(shardCount({ DHAKA_SHARDS: "7" })).toBe(1);
+  expect(driveKey("a1234567-0000-4000-8000-000000000000", 1)).toBe("dhaka:drivers");
+});
+
+test("every player vehicle syncs: both cars, the cng and the cycle rickshaw", () => {
+  expect([...models]).toEqual(["sedan", "trail", "cng", "rickshaw"]);
+  for (const vehicle of models) expect(cleanPose(pose(0, 0, { vehicle }))?.vehicle).toBe(vehicle);
+  for (const vehicle of ["gt", "track", "plane", "", 7, "boat"]) expect(cleanPose(pose(0, 0, { vehicle }))).toBeUndefined();
+  // every garage finish is accepted on every kind.
+  expect(cleanPose(pose(0, 0, { vehicle: "rickshaw", paint: "#dc283a" }))?.paint).toBe("#dc283a");
+});
+
+test("a rider on a boat, the mrt or a bus shares only where they are", () => {
+  expect([...travels]).toEqual(["boat", "metro", "bus"]);
+  const riding = cleanPose({ travel: "boat", x: 100, z: -40, heading: 1, name: "x", speed: 99, vehicle: "gt" });
+  expect(riding).toEqual({ travel: "boat", x: 100, z: -40, heading: 1, carX: 100, carZ: -40, carHeading: 1, walking: false, speed: 0 });
+  expect(cleanPose({ travel: "metro", x: 0, z: 0 })?.travel).toBe("metro");
+  expect(cleanPose({ travel: "rocket", x: 0, z: 0 })).toBeUndefined();
+  expect(cleanPose({ travel: "bus", x: atlas.x1 + 5, z: 0 })).toBeUndefined();
+  expect(cleanPose({ travel: "bus", x: NaN, z: 0 })).toBeUndefined();
+  expect(coverage(riding).has(home(riding))).toBe(true);
+});
+
+test("poses are rounded, so a parked car repeats the same bytes", () => {
+  const a = quantize(cleanPose(pose(1.23456, 2.0001, { rpm: 812.4, throttle: 0.1 + 0.2, heading: 0.40004 })));
+  const b = quantize(cleanPose(pose(1.23461, 2.0003, { rpm: 809.9, throttle: 0.3, heading: 0.40001 })));
+  expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+  expect(a.x).toBe(1.23);
+  expect(a.rpm).toBe(810);
+  expect(JSON.stringify(a).length).toBeLessThan(330);
 });
