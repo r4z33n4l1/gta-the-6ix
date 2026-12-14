@@ -47,7 +47,8 @@ def quad(mat, a, b, c, d, scale=1, fit=False, uv=None, colour=None):
         u = 1 if fit else (b - a).length / scale
         v = 1 if fit else (d - a).length / scale
         uv = [(0, 0), (u, 0), (u, v), (0, v)]
-    # an optional linear rgba vertex colour tints the whole face (dhaka's facade paint).
+    # an optional linear rgba vertex colour tints the whole face (dhaka's facade paint),
+    # or a list of four, one per corner (a, b, c, d), for baked shading.
     batches[mat].append(((a, b, c, d), uv, colour) if colour else ((a, b, c, d), uv))
 
 
@@ -1336,7 +1337,11 @@ def export():
                 verts.extend(vs)
             coords.extend(uv)
             if tinted:
-                colours.extend([tint[0] if tint and tint[0] else (1.0, 1.0, 1.0, 1.0)] * len(vs))
+                paint = tint[0] if tint and tint[0] else (1.0, 1.0, 1.0, 1.0)
+                if isinstance(paint[0], (tuple, list)) and len(paint) == len(vs):
+                    colours.extend(paint)
+                else:
+                    colours.extend([paint] * len(vs))
         mesh.from_pydata(verts, [], polys)
         layer = mesh.uv_layers.new(name="uv")
         layer.data.foreach_set("uv", np.asarray(coords, dtype=np.float32).ravel())

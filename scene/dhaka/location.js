@@ -3,9 +3,10 @@ import { setupHud } from "./hud.js";
 import { citySigns } from "./signs.js";
 import { createFleet } from "./fleet.js";
 import { addLandmarks, roadDeckAt, sites } from "./landmarks.js";
-import { addFacades, facadeMaterial, facadeMaterials } from "./facades.js";
+import { GROUND, addFacades, facadeMaterial, facadeMaterials } from "./facades.js";
 import { addStores, storeAt } from "./stores.js";
 import { addStreetscape } from "./streetscape.js";
+import { regionalCladding } from "./regional.js";
 import { drawNumberPlate } from "./number-plate.js";
 import { MAX, density, densityControl, trafficTarget } from "./density.js";
 import { street } from "./street.js";
@@ -76,6 +77,12 @@ export const place = {
     { id: "plaza-road-bridge", x: 870.9, z: -168.7, heading: -2.5978 },
   ],
   leftHandTraffic: true,
+  // dhaka's air: a warm, dusty haze by day, a golden one at sunset and a dark,
+  // sodium-tinted smog at night, thick enough to soften the distance without
+  // washing the street out.
+  air: { day: 0xd3cdbd, dusk: 0xe7a273, night: 0x2a2433, sun: 0xff7a30, density: 0.00142, exposure: 1.06 },
+  // the facade kit's footpaths catch the street lamps' pools at night.
+  streetSurfaces: GROUND,
   taxis: false,
   phone: false,
   flight: true,
@@ -138,6 +145,10 @@ export const place = {
   mapOverlay: drawTransitLayer,
   // regional building boxes that would stand on the metro or the expressway.
   customBuilding: clearsTransit,
+  // the regional boxes wear the facade kit's canvases; near the camera their roofs
+  // carry tanks and stair huts and the streets their poles and cable bundles.
+  regionalCladding,
+  regionalDressing: (context) => import("./regional.js").then((module) => module.regionalDressing(context)),
   // opt-in online play with a guest name. nothing connects until the player joins,
   // and a build without the relay (the local 127.0.0.1 server) says so and stays solo.
   online(context) {

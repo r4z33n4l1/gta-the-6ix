@@ -1,8 +1,8 @@
-# Dhaka facade kit (hifi M3)
+# Dhaka facade kit
 
-Every building whose outline centre lies in the hifi box, survey `box(-2850, -1800, 650, 1350)`
-(south, east), is drawn by the facade kit instead of the generic extrusion. There are about
-21,500 buildings. The kit has two halves:
+Every building in the district survey is drawn by the facade kit instead of the generic
+extrusion: about 37,400 buildings. Beyond the district, the regional layer's boxes wear the
+same canvases (`deck/regional.js`, below). The kit has two halves:
 
 | file | runs | does |
 |---|---|---|
@@ -10,28 +10,26 @@ Every building whose outline centre lies in the hifi box, survey `box(-2850, -18
 | `deck/facades.js` | in the browser | draws the eleven facade canvases from parameters. Instances the depth: balconies (slab, parapet, sides, grill), floor slab edges, sunshades, window grills, AC units, shop canopies and kiosk awnings, curtain-wall fins, stair huts, water tanks, mosque domes and minarets |
 
 No photo pixels are used: every texture is drawn on a canvas from parameters (floors, bays,
-colours, glass ratio, balcony columns, grill pattern), and the reference footage is never read.
+colours, glass ratio, balcony columns, grill pattern). Nothing is read from imagery or footage.
 
 ## Typologies
 
 `glass-office-tower`, `residential-balcony`, `commercial-podium`, `villa-compound`,
 `mall-plaza`, `mosque`, `tinshed-kiosk`. Assignment, in order:
 
-1. **An annotation** in `hifi/annotations.json`, matched by OSM way, survey index or point.
-2. **OSM tags** from `hifi/facade-tags.json` (`facade_tags.py`). These are building values,
-   levels, colour and use, plus the shop, amenity, office and craft points used for shop
-   density.
-3. **Height, footprint and frontage.** Tin or metal material and small sheds make a tin-shed or
+1. **OSM tags** from `facade-tags.json` (`facade_tags.py`, from the pinned Geofabrik
+   snapshot). These are building values, levels, colour and use, plus the shop, amenity,
+   office and craft points used for shop density.
+2. **Height, footprint and frontage.** Tin or metal material and small sheds make a tin-shed or
    kiosk. Mosque names and tags make a mosque. Markets and large retail make a mall. Hotels make
    a mall, or a glass tower above 45 m. Above 36 m, office names, tags or a commercial road make
    a glass tower; otherwise the building is residential. Shop density or a commercial road
    frontage makes a podium. Below 10.5 m, a building is a villa. Everything else is residential.
-4. **Neighbours.** A mid-rise block on a commercial street, among annotated podiums, becomes
-   a podium too.
+`plan()` still accepts optional facts per building (tests pass them); the build passes none.
 
-Colours come from the annotation, then OSM `building:colour`, then a seeded Dhaka palette:
-cream, off-white, terracotta, faded pastels, and grey-blue, teal or bronze glass. Annotated
-storeys override a guessed survey height that is more than 35% off.
+Colours come from OSM `building:colour`, then a seeded Dhaka palette: cream, off-white,
+terracotta, faded pastels, and grey-blue, teal or bronze glass. `facade_report.py` prints the
+typology and special-facade counts for the district without a build.
 
 ## Materials and texture grid
 
@@ -81,7 +79,7 @@ const one = await signBands(wayId); // one building's
 - Every street-facing ground-floor shop face of a building with shops gets a fascia band
   over the shopfronts (`floor: 1`). A commercial podium also gets a band on floors 2 and 3.
 - `a` and `b` are the band's ends, 6 cm proud of the wall, in world metres (x south, z west).
-  `bottom` and `top` are heights in metres. `facing` uses the annotations' compass letters.
+  `bottom` and `top` are heights in metres. `facing` is a compass letter.
 - The build has the same rule as `facades.sign_bands(facade)` in Python. The band area is
   painted as a blank fascia board, so a sign placed there covers it.
 
@@ -95,26 +93,25 @@ the surface.
 
 ## Tools
 
-- `hifi/facade_report.py`: typology counts and every annotated assignment, from a stand-in
-  city, without a build (`uv run --no-project --with shapely==2.2.0 python -I …`).
-- `hifi/facade-shots.mjs`: fixed-camera shots of the five proof spots (`--extra` adds two
-  residential streets).
-- `hifi/facade-sheet.sh`: reference | before | after sheets. These contain reference frames,
-  so they are written to the DhakaWork image only.
+- `facade_report.py`: typology and special-facade counts, faces and sign bands, from a
+  stand-in city, without a build (`uv run --no-project --with shapely==2.2.0 python -I …`).
+- `facade_tags.py`: refreshes `facade-tags.json` from the snapshot (osmium extract and export).
+- `beautify-shots.mjs`: the six before/after views in one browser run.
 
-## Round 2 (after the M6 review)
+## Round 2
 
 **LED screens.** `ledScreens()` in `deck/facades.js` is one canvas of eight screens:
 original bilingual adverts (a sale, flats, a phone, food, savings, a collection)
 and colour loops (hue bands, rings, a ticker). It uses no brands, logos or photos.
 It redraws at 5 fps, and only while the camera is within 700 m of a screen (450 m on phones).
-- The M5 corner screens and pole billboards are now in the landmarks' `led` bucket.
 - The hook in `landmarks.js` (`LED_SCREENS`) keeps each box's UV and maps it to the
   next screen cell. Without the kit, those boxes join the plain glow.
-- Annotated LED podiums bake `dk_led` walls. Both stay lit by day and night.
+- LED podiums and single screens bake `dk_led` walls. Both stay lit by day and night.
 
-**Special facades.** `special()` in `facades.py` reads the annotation's `windows`
-text into flags (`SPECIAL_WORDS`, shared as `SPECIAL` with the deck):
+**Special facades.** `inferred_special()` in `facades.py` gives offices, malls and
+shop podiums on a commercial frontage their special facades by a seeded draw per
+building (`special()` also reads a description when one is passed). The flags are
+`SPECIAL_WORDS`, shared as `SPECIAL` with the deck:
 
 | flag | effect |
 |---|---|
@@ -137,11 +134,12 @@ The record gains three fields: `special`, `tint` and `stripe`.
   with them. `city.clear` keeps trees off them.
 - The build prints the walls, metres, gates and huts.
 
-**Hero footpaths.** `streetscape()` lays a finish 5–8 mm over the plain footpath
-along `HERO_ROADS` and within 220 m of both circles:
-- Gulshan Avenue, the circles and Roads 69–71: grooved grey tiles with an ochre
-  tactile strip 2.1–2.7 m from the kerb.
-- Banani Road 11 and Kemal Ataturk: red pavers with a yellow strip 1.0–1.6 m from the kerb.
+**Footpaths.** `streetscape()` lays a finish 5–8 mm over the plain footpath along
+`HERO_ROADS`, every other road 9 m or wider (`finish_style`) and within 220 m of both
+circles:
+- Grooved grey tiles with an ochre tactile strip 2.1–2.7 m from the kerb, on the widest
+  roads and the circles.
+- Red pavers with a yellow strip 1.0–1.6 m from the kerb on a share of the others.
 - Everywhere: concrete drain covers along the kerb, and black and yellow painted kerbs.
 
 These `GROUND` materials use polygon offset and cast no shadow.
@@ -149,3 +147,21 @@ These `GROUND` materials use polygon offset and cast no shadow.
 **Roofs.** `roof()` adds, by typology and a per-building draw: dish antennas,
 telecom masts on blocks over 24 m, potted roof gardens, pergolas, solar panels,
 billboard frames on commercial roofs, and railings over the parapet.
+
+## District-wide pass
+
+- **Ambient occlusion.** Ground-floor faces and compound walls carry per-corner vertex
+  colours (`grounded()`): 60% of the paint at the foot, full by 2.6 m.
+- **Poles and wires.** `streetscape._poles()` stands concrete utility poles on one side of
+  every road narrower than 12 m, every ~30 m behind the kerb, clear of junctions, medians
+  and buildings, with collision (0.2 m). Runs of poles carry cable bundles; some poles drop
+  service lines to the nearest street face. `deck/wires.js` draws them: instanced poles and
+  transformers, and every wire of a tile as one mesh of thin crossed ribbons.
+- **Regional layer.** `deck/regional.js` composes the kit's apartment, walk-up, office, shop
+  and car-park canvases into one atlas for the regional boxes (`place.regionalCladding`):
+  storeys, bays and shop rows from each box's size, weathering and occlusion in the shader,
+  and lit windows at night. Within one 560 m chunk of the camera, roofs get water tanks and
+  stair huts, and local roads get poles, cable bundles and service drops
+  (`place.regionalDressing`). Regional poles have no collision, like the regional lamps.
+- **Air.** `place.air` sets Dhaka's haze colours and density, the low sun and exposure;
+  `place.streetSurfaces` lets the kit's footpaths catch the lamps' pools at night.

@@ -3,15 +3,22 @@
 // steel median fences, yellow pedestrian guard rails near gulshan 1 and 2, the
 // lake park's promenade rail, corner bollards, median-nose delineators, a
 // traffic police box at each circle, shrubs and canna on the medians and the
-// pond bank, and the foot overbridges osm maps. the medians themselves, their
+// pond bank, the foot overbridges osm maps, and the utility poles with their
+// cable bundles and service drops (wires.js). the medians themselves, their
 // kerbs and hedges are baked into the district model; collision for all of it
 // is in district.json. original primitives only: no lettering or brand art.
 import * as T from "./three.js";
 import { canvasMap } from "./surfaces.js";
+import { dressRun, emptyRun, wireMaterials, wireMeshes, wireShapes } from "./wires.js";
 
 // world metres: x south, z west, y up. tiles let far furniture switch off.
 const TILE = 260;
 const NEAR = 420;
+// a built tile this far past its reach gives its meshes back; it rebuilds the same.
+const KEEP = 260;
+// poles per piece of a run: each piece joins the tile at its middle, sharing its
+// end pole with the next piece so the wires stay continuous.
+const PIECE = 6;
 const PANEL = 2.0;
 
 // kind: [colour, height, base y, panel?]. the median fence stands on the kerb.
@@ -43,7 +50,8 @@ export function layout(data) {
   const tiles = new Map();
   const at = (x, z) => {
     const [key, u, v] = tileOf(x, z);
-    if (!tiles.has(key)) tiles.set(key, { x: u, z: v, posts: [], rails: [], panels: [], bollards: [], noses: [], shrubs: [], flowers: [] });
+    if (!tiles.has(key))
+      tiles.set(key, { x: u, z: v, posts: [], rails: [], panels: [], bollards: [], noses: [], shrubs: [], flowers: [], runs: [] });
     return tiles.get(key);
   };
   for (const { kind, points } of data.rails ?? []) {
@@ -81,6 +89,23 @@ export function layout(data) {
     tile.shrubs.push([x, y, z]);
     if (kind === 1) tile.flowers.push([x, y, z]);
   }
+  // utility pole runs, cut into pieces of PIECE poles; drops follow their pole.
+  const drops = new Map();
+  for (const [run, pole, x, y, z] of data.drops ?? []) {
+    if (!drops.has(run)) drops.set(run, []);
+    drops.get(run).push([pole, x, y, z]);
+  }
+  (data.wires ?? []).forEach((points, r) => {
+    const n = points.length / 2;
+    for (let start = 0; start < n - 1; start += PIECE - 1) {
+      const end = Math.min(n, start + PIECE);
+      const mid = Math.floor((start + end) / 2);
+      const own = (drops.get(r) ?? [])
+        .filter(([pole]) => pole >= start && (pole < end - 1 || end === n))
+        .map(([pole, ...rest]) => [pole - start, ...rest]);
+      at(points[2 * mid], points[2 * mid + 1]).runs.push([points.slice(2 * start, 2 * end), own]);
+    }
+  });
   return tiles;
 }
 
@@ -247,10 +272,17 @@ export function addStreetscape(scene, url = new URL("streetscape.json", import.m
   };
   const tiles = [];
   const fixed = [];
+  const wired = wireMaterials();
+  const poleShapes = wireShapes();
   let disposed = false;
 
   function buildTile(t) {
     const meshes = [];
+    if (t.runs.length) {
+      const out = emptyRun();
+      for (const [points, drops] of t.runs) dressRun(points, drops, out);
+      meshes.push(...wireMeshes(out, poleShapes, wired));
+    }
     if (t.posts.length)
       meshes.push(
         instanced(shapes.post, materials.metal, t.posts, (o, [x, y, z, h, c]) => {
@@ -299,12 +331,25 @@ export function addStreetscape(scene, url = new URL("streetscape.json", import.m
         }),
       );
     for (const mesh of meshes) {
-      mesh.castShadow = mesh.material !== materials.panel;
-      mesh.receiveShadow = true;
+      if (!mesh.userData.wires && !mesh.geometry.attributes.color) {
+        mesh.castShadow = mesh.material !== materials.panel;
+        mesh.receiveShadow = true;
+      }
       mesh.visible = false;
       group.add(mesh);
     }
     t.meshes = meshes;
+  }
+
+  // a tile's instanced meshes share their geometry and material; only the
+  // instance buffers (and a tile's own wire geometry) are freed.
+  function freeTile(t) {
+    for (const mesh of t.meshes) {
+      group.remove(mesh);
+      if (mesh.userData.wires) mesh.geometry.dispose();
+      else mesh.dispose();
+    }
+    t.meshes = null;
   }
 
   const ready = fetch(url)
@@ -312,8 +357,9 @@ export function addStreetscape(scene, url = new URL("streetscape.json", import.m
     .catch(() => null)
     .then((data) => {
       if (!data || disposed) return data;
+      // tiles build when the camera comes near (one a frame), not all at load.
       for (const t of layout(data).values()) {
-        buildTile(t);
+        t.meshes = null;
         tiles.push(t);
       }
       const models = [];
@@ -335,8 +381,19 @@ export function addStreetscape(scene, url = new URL("streetscape.json", import.m
     previous?.call(this, renderer, s, camera, ...rest);
     if (!tiles.length) return;
     eye.setFromMatrixPosition(camera.matrixWorld);
+    let built = false;
     for (const t of tiles) {
-      const near = Math.hypot(t.x - eye.x, t.z - eye.z) < NEAR + TILE * 0.71 && eye.y < 300;
+      const distance = Math.hypot(t.x - eye.x, t.z - eye.z);
+      const near = distance < NEAR + TILE * 0.71 && eye.y < 300;
+      if (near && !t.meshes && !built) {
+        buildTile(t);
+        built = true;
+      }
+      if (!t.meshes) continue;
+      if (distance > NEAR + KEEP + TILE * 0.71) {
+        freeTile(t);
+        continue;
+      }
       for (const mesh of t.meshes) mesh.visible = near;
     }
   };
@@ -348,7 +405,9 @@ export function addStreetscape(scene, url = new URL("streetscape.json", import.m
       disposed = true;
       scene.onBeforeRender = previous ?? (() => {});
       scene.remove(group);
-      for (const t of tiles) for (const mesh of t.meshes) mesh.dispose();
+      for (const t of tiles) if (t.meshes) freeTile(t);
+      for (const shape of Object.values(poleShapes)) shape.dispose();
+      for (const material of Object.values(wired)) material.dispose();
       for (const mesh of fixed) mesh.geometry.dispose();
       for (const shape of Object.values(shapes)) shape.dispose();
       for (const material of Object.values(materials)) material.dispose();

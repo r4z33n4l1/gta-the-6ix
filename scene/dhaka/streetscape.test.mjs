@@ -49,31 +49,63 @@ test("rails become posts, rails and bar panels, one panel per ~2 m", () => {
   expect(posts.find((p) => p[2] === 5)[1]).toBeCloseTo(S.RAILS.guard[2]);
 });
 
-test("the deck loads streetscape.json, culls far tiles and disposes", async () => {
+test("the deck loads streetscape.json, builds tiles near the camera, frees far ones and disposes", async () => {
   const url = "data:application/json," + encodeURIComponent(JSON.stringify(sample));
   const scene = new T.Scene();
   const street = S.addStreetscape(scene, url);
   await street.ready;
-  const instanced = street.group.children.filter((m) => m.isInstancedMesh);
-  expect(instanced.length).toBeGreaterThanOrEqual(7);
   // the police box and the overbridge are baked into one mesh per material
   // (concrete, white, blue, glass, red, steel, bridge mesh and stairs).
   expect(street.group.children.filter((m) => m.isGroup).length).toBe(0);
   const fixed = street.group.children.filter((m) => m.isMesh && !m.isInstancedMesh);
   expect(fixed.length).toBe(8);
-  // a bollard is one draw: its yellow band is painted into the same geometry.
-  expect(instanced.filter((m) => m.material.vertexColors).length).toBe(2);
+  // no tile is built until the camera comes near.
+  expect(street.group.children.filter((m) => m.isInstancedMesh).length).toBe(0);
   const camera = new T.PerspectiveCamera();
   camera.position.set(0, 2, 0);
   camera.updateMatrixWorld();
-  scene.onBeforeRender(null, scene, camera);
+  // one tile a frame.
+  for (let i = 0; i < 4; i++) scene.onBeforeRender(null, scene, camera);
+  const instanced = street.group.children.filter((m) => m.isInstancedMesh);
+  expect(instanced.length).toBeGreaterThanOrEqual(7);
+  // a bollard is one draw: its yellow band is painted into the same geometry.
+  expect(instanced.filter((m) => m.material.vertexColors).length).toBe(2);
   expect(instanced.every((m) => m.visible)).toBe(true);
   camera.position.set(5000, 2, 5000);
   camera.updateMatrixWorld();
   scene.onBeforeRender(null, scene, camera);
-  expect(instanced.every((m) => !m.visible)).toBe(true);
+  // far past its reach, a tile gives its instances back.
+  expect(street.group.children.filter((m) => m.isInstancedMesh).length).toBe(0);
   street.dispose();
   expect(scene.children).not.toContain(street.group);
+});
+
+test("utility poles: runs become poles and a ribbon mesh of wires, with service drops", async () => {
+  const wires = [[0, 0, 0, 30, 1, 60, 0, 90, 0, 120, 1, 150, 0, 180]];
+  const drops = [[0, 1, 4, 5.2, 30], [0, 6, 4, 6, 180]];
+  const tiles = [...S.layout({ wires, drops }).values()];
+  const runs = tiles.flatMap((t) => t.runs);
+  // seven poles in pieces of six that share their end pole: 6 + 2.
+  expect(runs.map(([points]) => points.length / 2)).toEqual([6, 2]);
+  expect(runs[0][1]).toEqual([[1, 4, 5.2, 30]]);
+  expect(runs[1][1]).toEqual([[1, 4, 6, 180]]);
+  const url = "data:application/json," + encodeURIComponent(JSON.stringify({ wires, drops }));
+  const scene = new T.Scene();
+  const street = S.addStreetscape(scene, url);
+  await street.ready;
+  const camera = new T.PerspectiveCamera();
+  camera.position.set(2, 2, 60);
+  camera.updateMatrixWorld();
+  for (let i = 0; i < 4; i++) scene.onBeforeRender(null, scene, camera);
+  const poles = street.group.children.filter((m) => m.isInstancedMesh && m.material.vertexColors);
+  expect(poles.reduce((n, m) => n + m.count, 0)).toBe(8);
+  const ribbons = street.group.children.filter((m) => m.userData.wires);
+  expect(ribbons.length).toBeGreaterThan(0);
+  const y = ribbons[0].geometry.attributes.position.array.filter((_, i) => i % 3 === 1);
+  // every wire hangs between the street and the pole tops.
+  expect(Math.min(...y)).toBeGreaterThan(2);
+  expect(Math.max(...y)).toBeLessThan(9.2);
+  street.dispose();
 });
 
 test("the bake and the deck agree on the kerb, and no pond is sunk without its bank model", () => {

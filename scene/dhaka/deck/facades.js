@@ -794,6 +794,10 @@ function atlasOf(name) {
   return (atlases[name] ??= atlas(name, (ctx, cell) => painters[name](cell, ctx), 9001 + i * 131));
 }
 
+// a facade material's day and night canvases ({ map, lit }), for other layers
+// that draw dhaka walls (deck/regional.js composes them into one atlas).
+export const facadeAtlas = (name) => atlasOf(name);
+
 // a led face is its screens: lit by day and night alike, barely touched by the sun.
 // it never joins the night-light ramp (update below).
 const LIT_ALWAYS = new Set(["dk_led", "facade-dk_led"]);

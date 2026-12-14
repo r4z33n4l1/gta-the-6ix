@@ -325,6 +325,8 @@ def build(b, city, kit=None):
         "items": [],
         "shrubs": [],
         "bridges": [],
+        "wires": [],
+        "drops": [],
     }
     shape, spine = medians(city)
     # the median is no longer road: streets() draws the asphalt with this hole,
@@ -410,6 +412,7 @@ def build(b, city, kit=None):
                 if part.contains(Point(q)):
                     out["items"].append(["delineator", *city.local(q), 0])
     _junctions(b, city, out, rng)
+    _poles(city, out, kit, shape)
     _street_rows(city, shape, kit, rng)
     _overbridges(city, out)
     _pond(city, out, rng)
@@ -418,7 +421,8 @@ def build(b, city, kit=None):
     print(
         f"Dhaka streetscape: {len(list(city.parts(shape)))} medians, {shape.area:,.0f} m², "
         f"{len(out['rails'])} railings, {len(out['items'])} items, {len(out['shrubs'])} shrubs, "
-        f"{len(out['bridges'])} overbridges, {len(STATE['rows'])} planned trees"
+        f"{len(out['bridges'])} overbridges, {len(STATE['rows'])} planned trees, "
+        f"{sum(len(run) // 2 for run in out['wires'])} utility poles in {len(out['wires'])} runs, {len(out['drops'])} service drops"
     )
     return out
 
@@ -462,6 +466,80 @@ def _junctions(b, city, out, rng):
             _, q, angle = best
             out["items"].append(["policebox", *city.local(q), round(angle, 3)])
             city.add_obstacle(q, 1.0)
+
+
+# ------------------------------------------------------------ poles and wires
+
+# dhaka's concrete utility poles stand at the kerb of almost every road below the
+# main avenues, one side of the street, with bundles of power, phone and cable tv
+# lines sagging between them and service drops into the buildings.
+POLE_MAX_WIDTH = 12.0  # roads this wide or wider are the avenues: no overhead lines
+POLE_SPACING = 30.0
+POLE_KERB = 0.7  # behind the asphalt edge
+POLE_RADIUS = 0.2
+DROP_REACH = 14.0
+
+
+def _poles(city, out, kit, medians_shape):
+    """utility poles on one side of each road below POLE_MAX_WIDTH, every ~30 m and
+    clear of junctions, buildings and medians, with collision. writes runs of pole
+    positions (consecutive poles carry a cable bundle) and service drops from a pole
+    to the street face of a building beside it."""
+    shapes = [f.shape for f in kit or []]
+    tops = [f for f in kit or []]
+    houses = STRtree(shapes) if shapes else None
+    rng = random.Random(4096)
+    for index, (name, width, one, line) in enumerate(city.roads):
+        if width >= POLE_MAX_WIDTH or line.length < 24:
+            continue
+        side = 1 if (index * 7 + 3) % 2 else -1
+        offset = width / 2 + POLE_KERB
+        run, run_drops, spots = [], [], []
+
+        def close():
+            # a lone pole carries nothing: only runs of two or more are drawn and collide.
+            if len(run) >= 4:
+                out["drops"].extend([len(out["wires"]), *d] for d in run_drops)
+                out["wires"].append(list(run))
+                for q in spots:
+                    city.add_obstacle(q, POLE_RADIUS)
+            run.clear()
+            run_drops.clear()
+            spots.clear()
+
+        s = rng.uniform(4, 12)
+        while s < line.length - 4:
+            spot = None
+            for nudge in (0, 2.5, -2.5, 5):
+                p, _ = city.pose(line, s + nudge, side * offset)
+                point = Point(p)
+                if not HIFI.contains(point) or not city.clear(p, 0.35) or city.near_crossing(point, 7):
+                    continue
+                if not medians_shape.is_empty and medians_shape.distance(point) < 1:
+                    continue
+                spot = p
+                break
+            if spot is None:
+                close()
+            else:
+                x, z = city.local(spot)
+                run += [x, z]
+                spots.append(spot)
+                if houses is not None and rng.random() < 0.45:
+                    reach = Point(spot).buffer(DROP_REACH)
+                    near = [i for i in houses.query(reach)]
+                    if near:
+                        i = min(near, key=lambda k: shapes[k].exterior.distance(Point(spot)))
+                        wall = shapes[i].exterior
+                        q = wall.interpolate(wall.project(Point(spot)))
+                        d = q.distance(Point(spot))
+                        f = tops[i]
+                        y = min(f.height - 0.8, f.ground + f.storey * rng.choice((0.8, 1.6, 2.4)))
+                        if 2.5 < d < DROP_REACH and y > 3.2:
+                            qx, qz = city.local((q.x, q.y))
+                            run_drops.append([len(run) // 2 - 1, qx, round(y, 2), qz])
+            s += POLE_SPACING + rng.uniform(-4, 4)
+        close()
 
 
 def _street_rows(city, medians_shape, kit, rng):

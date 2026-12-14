@@ -634,6 +634,21 @@ def linear(hex_value):
 
 WHITE = (1.0, 1.0, 1.0, 1.0)
 
+# baked ambient occlusion where a wall meets the ground: the foot of a face is
+# this much of its colour, rising to full over AO_RISE metres.
+AO_FOOT, AO_RISE = 0.6, 2.6
+
+
+def grounded(colour, y0, y1):
+    """per-corner colours (a, b, c, d) for a face from y0 to y1: darker at the foot."""
+    if y0 > 0.01:
+        return colour
+    top = min(1.0, AO_FOOT + (1 - AO_FOOT) * y1 / AO_RISE)
+    foot = AO_FOOT if y1 <= 5 else AO_FOOT + 0.1
+    low = tuple(c * foot for c in colour[:3]) + (colour[3],)
+    high = tuple(c * top for c in colour[:3]) + (colour[3],)
+    return [low, low, high, high]
+
 
 CONCRETE = "#c9c5bd"
 
@@ -670,7 +685,7 @@ def draw(b, f):
             if mat == "dk_punch" and y0 < 0.01:
                 v0, v1 = f.row / rows, (f.row + y1 / f.ground) / rows
             uv = [(u0, v0), (u0 + n / bays, v0), (u0 + n / bays, v1), (u0, v1)]
-        b.quad(mat, b.point(a, y0), b.point(c, y0), b.point(c, y1), b.point(a, y1), uv=uv, colour=colour)
+        b.quad(mat, b.point(a, y0), b.point(c, y0), b.point(c, y1), b.point(a, y1), uv=uv, colour=grounded(colour, y0, y1))
     if f.special & BRONZE:
         bronze(b, f)
     top = f.height
@@ -930,7 +945,7 @@ def draw_walls(b, walls, huts):
         u0 = (w.key % bays) / bays
         u1 = u0 + length / 2.8 / bays
         for p, q in sides:
-            b.quad("dk_wall", b.point(p, 0), b.point(q, 0), b.point(q, w.height), b.point(p, w.height), uv=[(u0, 0), (u1, 0), (u1, 1), (u0, 1)], colour=colour)
+            b.quad("dk_wall", b.point(p, 0), b.point(q, 0), b.point(q, w.height), b.point(p, w.height), uv=[(u0, 0), (u1, 0), (u1, 1), (u0, 1)], colour=grounded(colour, 0, w.height))
         top = [b.point(p, w.height) for p in (sides[0][0], sides[0][1], sides[1][0], sides[1][1])]
         b.quad("dk_plain", *top, uv=[(0, 0.8), (length / 4, 0.8), (length / 4, 0.85), (0, 0.85)], colour=colour)
         for p, q in ((sides[1][1], sides[0][0]), (sides[0][1], sides[1][0])):
