@@ -1,0 +1,190 @@
+{
+ "summary": {
+  "osm places": 8574,
+  "osm named buildings": 3013,
+  "overture kept": 766,
+  "overture dropped": {
+   "category": 37909,
+   "confidence": 9291,
+   "in osm": 370,
+   "elsewhere": 30,
+   "name": 3,
+   "licence": 4
+  },
+  "signs": 7682,
+  "names": 6971,
+  "unplaced shops": {
+   "no building": 469,
+   "no street wall": 775,
+   "wall full": 941,
+   "mapped twice": 364
+  },
+  "buildings": {
+   "roof": 520,
+   "entrance": 547,
+   "no wall": 627,
+   "same name nearby": 200,
+   "house": 908,
+   "no street wall": 211
+  },
+  "streets": {
+   "Gulshan Avenue": {
+    "mapped": 350,
+    "placed": 340,
+    "unplaced": {
+     "wall full": 6,
+     "no street wall": 3,
+     "no building": 1
+    }
+   },
+   "Banani (Road 11, Kamal Ataturk Avenue)": {
+    "mapped": 435,
+    "placed": 418,
+    "unplaced": {
+     "wall full": 16,
+     "no building": 1
+    }
+   }
+  },
+  "areas": {
+   "Gulshan 1": {
+    "km2": 0.64,
+    "osm businesses": 122,
+    "overture rows": 1535,
+    "overture kept": 81,
+    "overture dropped": {
+     "category": 1226,
+     "confidence": 190,
+     "in osm": 35,
+     "licence": 1,
+     "elsewhere": 2
+    },
+    "overture kept but not placed": {
+     "wall full": 3
+    },
+    "signed businesses": 200,
+    "signed per km2": 312
+   },
+   "Gulshan 2 north (Road 69)": {
+    "km2": 0.153,
+    "osm businesses": 13,
+    "overture rows": 109,
+    "overture kept": 13,
+    "overture dropped": {
+     "category": 73,
+     "in osm": 3,
+     "confidence": 19,
+     "name": 1
+    },
+    "overture kept but not placed": {},
+    "signed businesses": 25,
+    "signed per km2": 164
+   },
+   "Banani": {
+    "km2": 0.6,
+    "osm businesses": 328,
+    "overture rows": 2407,
+    "overture kept": 146,
+    "overture dropped": {
+     "category": 1829,
+     "confidence": 350,
+     "in osm": 74,
+     "elsewhere": 4,
+     "licence": 3,
+     "name": 1
+    },
+    "overture kept but not placed": {
+     "wall full": 2
+    },
+    "signed businesses": 459,
+    "signed per km2": 765
+   },
+   "Hatirjheel": {
+    "km2": 0.63,
+    "osm businesses": 31,
+    "overture rows": 581,
+    "overture kept": 2,
+    "overture dropped": {
+     "category": 513,
+     "confidence": 66
+    },
+    "overture kept but not placed": {},
+    "signed businesses": 34,
+    "signed per km2": 54
+   }
+  },
+  "bytes": 528880
+ },
+ "by source, zone and style": {
+  "osm district bank": 134,
+  "osm district cafe": 48,
+  "osm district civic": 79,
+  "osm district food": 233,
+  "osm district fuel": 7,
+  "osm district garment": 191,
+  "osm district grocery": 138,
+  "osm district health": 75,
+  "osm district hotel": 46,
+  "osm district mall": 26,
+  "osm district mall roof": 7,
+  "osm district office": 193,
+  "osm district pharmacy": 63,
+  "osm district school": 57,
+  "osm district shop": 262,
+  "osm district sweets": 48,
+  "osm district tech": 57,
+  "osm district tower": 186,
+  "osm district tower roof": 163,
+  "osm district worship": 52,
+  "osm region bank": 293,
+  "osm region cafe": 102,
+  "osm region civic": 129,
+  "osm region food": 594,
+  "osm region fuel": 39,
+  "osm region garment": 388,
+  "osm region grocery": 279,
+  "osm region health": 358,
+  "osm region hotel": 40,
+  "osm region mall": 70,
+  "osm region mall roof": 13,
+  "osm region office": 262,
+  "osm region pharmacy": 229,
+  "osm region school": 375,
+  "osm region shop": 642,
+  "osm region sweets": 111,
+  "osm region tech": 269,
+  "osm region tower": 165,
+  "osm region tower roof": 337,
+  "osm region worship": 245,
+  "overture:AllThePlaces district bank": 2,
+  "overture:Microsoft district bank": 1,
+  "overture:Microsoft district food": 3,
+  "overture:Microsoft district garment": 1,
+  "overture:Microsoft district hotel": 2,
+  "overture:Microsoft district tech": 4,
+  "overture:Microsoft region food": 3,
+  "overture:Microsoft region garment": 1,
+  "overture:Microsoft region mall": 1,
+  "overture:Microsoft region tech": 6,
+  "overture:meta district bank": 45,
+  "overture:meta district cafe": 51,
+  "overture:meta district civic": 8,
+  "overture:meta district food": 201,
+  "overture:meta district fuel": 2,
+  "overture:meta district garment": 45,
+  "overture:meta district grocery": 2,
+  "overture:meta district health": 23,
+  "overture:meta district hotel": 65,
+  "overture:meta district mall": 7,
+  "overture:meta district tech": 28,
+  "overture:meta region bank": 4,
+  "overture:meta region cafe": 14,
+  "overture:meta region civic": 1,
+  "overture:meta region food": 66,
+  "overture:meta region garment": 7,
+  "overture:meta region health": 47,
+  "overture:meta region hotel": 19,
+  "overture:meta region mall": 2,
+  "overture:meta region tech": 16
+ }
+}

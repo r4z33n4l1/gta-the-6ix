@@ -11,6 +11,8 @@ export const heights = {
   text: "Buildings: Google Open Buildings",
   href: "https://sites.research.google/gr/open-buildings/temporal/",
 };
+// shop and restaurant names also come from overture maps places (cdla permissive 2.0).
+export const placesCredit = { text: "Places: Overture Maps" };
 const osm = 'a[href="https://www.openstreetmap.org/copyright"]';
 
 // returns a cleanup function. safe to call before or after the road view exists.
@@ -29,6 +31,13 @@ export function setupHud(world) {
     const extent = doc.createElement("span");
     extent.className = "dhaka-extent";
     extent.append(quiet(doc, "Map area: "), part(doc, district.from), ...arrow(doc), part(doc, district.to));
+    // stores.js writes the nearest mapped businesses here as the player drives.
+    const nearby = doc.createElement("span");
+    nearby.className = "dhaka-nearby";
+    // plain text: the line keeps a single link, and map-sources.txt carries the full notice.
+    const places = doc.createElement("span");
+    places.className = "dhaka-places-credit";
+    places.textContent = placesCredit.text;
     link.before(line);
     const more = doc.createElement("a");
     more.className = "dhaka-heights";
@@ -36,7 +45,7 @@ export function setupHud(world) {
     more.setAttribute("target", "_blank");
     more.setAttribute("rel", "noopener");
     more.textContent = heights.text;
-    line.append(extent, link, quiet(doc, ". "), more);
+    line.append(nearby, extent, link, places, quiet(doc, ". "), more);
     // the standard credit text stays exactly as osm asks for it.
     link.textContent = credit;
     return true;

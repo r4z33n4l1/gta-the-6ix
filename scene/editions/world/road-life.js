@@ -519,6 +519,8 @@ export function createRoadLife({ scene, data, height, roads, cars, signal }) {
         n = z + dz * (depth / 2 + 0.08);
       const base = height(m, n);
       if (Math.abs(base - height(x, z)) > 1) continue;
+      // a wall with a real mapped business keeps that sign, not a generic one.
+      if (place.storeAt?.(m, n)) continue;
       const width = Math.min(12, span - 0.4);
       panel(m, base + 0.08, n, dx, dz, width, 3.28, Math.floor(Math.abs(x + z)) % stores.length);
       put(
