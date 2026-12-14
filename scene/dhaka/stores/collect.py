@@ -176,6 +176,9 @@ OVERTURE = {
     "coffee_shop": "cafe",
     "tea_room": "cafe",
     "juice_bar": "cafe",
+    "smoothie_juice_bar": "cafe",
+    "embassy": "civic",
+    "lodging": "hotel",
     "bakery": "sweets",
     "dessert_shop": "sweets",
     "candy_store": "sweets",
@@ -369,9 +372,10 @@ def similar(a, b):
     return bool(a and b) and len(a & b) / min(len(a), len(b)) >= 0.6
 
 
-# banani's shopping streets and gulshan avenue, the streets matched most closely, in
+# banani's shopping streets, gulshan avenue and gulshan 2 north (roads 55 to 104):
+# the streets matched most closely, in
 # survey metres (south, east). overture's mid-confidence rows are mostly real there.
-FOCUS = [box(-1650, -1700, -1050, -700), box(-1600, -350, 50, 150)]
+FOCUS = [box(-1650, -1700, -1050, -700), box(-1600, -350, 50, 150), box(-2700, -1100, -1500, 300)]
 ELSEWHERE = re.compile(
     r"cox'?s bazar|chittagong|chattogram|sylhet|khulna|rajshahi|barishal|rangpur|comilla|"
     r"narayanganj|gazipur|savar|uttara|mirpur|dhanmondi|bashundhara|mohammadpur|motijheel|"
@@ -381,74 +385,87 @@ ELSEWHERE = re.compile(
 AREA_SUFFIX = re.compile(r"[\s,(-]+(gulshan|banani)(\s*(avenue|ave|-?\s*\d+|branch|outlet))?\)?$", re.I)
 
 
+# areas for the coverage report, in survey metres (south, east).
+AREAS = {
+    "Gulshan 1": box(-500, -400, 300, 400),
+    "Gulshan 2 north (Road 69)": box(-2655, -846, -2322, -387),
+    "Banani": box(-1650, -1700, -1050, -700),
+    "Hatirjheel": box(1100, -1900, 1550, -500),
+}
+
+
 def focus(point):
     return any(zone.contains(Point(point)) for zone in FOCUS)
 
 
 def read_overture(path, osm_places):
-    """overture places that fill gaps: storefront categories, confident, not already in osm."""
+    """overture places that fill gaps: storefront categories, confident, not already in osm.
+
+    returns the kept rows, the drop counts, and every row's point with its fate,
+    so per-area coverage can say why an area is thin."""
     if not path:
-        return [], Counter()
+        return [], Counter(), []
     import pyarrow.parquet as pq
 
     rows = pq.read_table(path).to_pylist()
     index = STRtree([Point(p["point"]) for p in osm_places])
-    kept, dropped = [], Counter()
+    kept, dropped, fates = [], Counter(), []
     for row in rows:
-        style = OVERTURE.get(row.get("basic_category"))
-        if not style:
-            dropped["category"] += 1
-            continue
         lon = (row["bbox"]["xmin"] + row["bbox"]["xmax"]) / 2
         lat = (row["bbox"]["ymin"] + row["bbox"]["ymax"]) / 2
         point = survey(lon, lat)
-        least = 0.65 if focus(point) else 0.9
-        if (row.get("confidence") or 0) < least or row.get("operating_status") not in (None, "open"):
-            dropped["confidence"] += 1
-            continue
-        datasets = [s["dataset"] for s in row.get("sources") or [] if s["dataset"] != "Overture"]
-        licences = {s.get("license") for s in row.get("sources") or []}
-        # keep the cdla-permissive and cc0 rows; foursquare's apache rows are left out.
-        if not licences <= {"CDLA-Permissive-2.0", "CC0-1.0"}:
-            dropped["licence"] += 1
-            continue
         if not inside(*point):
             continue
-        primary = tidy((row.get("names") or {}).get("primary"))
-        # a page named for another part of the country is in the wrong place.
-        if ELSEWHERE.search(primary):
-            dropped["elsewhere"] += 1
-            continue
-        primary = AREA_SUFFIX.sub("", primary).strip(" -,") or primary
-        en = primary if primary and LATIN.match(primary) else ""
-        bn = primary if primary and BENGALI.search(primary) else ""
-        if not en and not bn or en.lower() in GENERIC:
-            dropped["name"] += 1
-            continue
-        near = index.query(Point(point).buffer(45))
-        if any(
-            similar(osm_places[i]["en"] or osm_places[i]["bn"], primary)
-            or math.dist(osm_places[i]["point"], point) < 4
-            for i in near
-        ):
-            dropped["in osm"] += 1
-            continue
-        brand = ((row.get("brand") or {}).get("names") or {}).get("primary") or ""
-        kept.append(
-            {
-                "osm": None,
-                "overture": row["id"],
-                "source": datasets[0] if datasets else "Overture",
-                "en": en,
-                "bn": bn,
-                "street": "",
-                "brand": tidy(brand),
-                "point": point,
-                "style": style,
-                "tag": "overture=" + row["basic_category"],
-            }
-        )
-    return kept, dropped
+        reason, record = overture_row(row, point, index, osm_places)
+        fates.append((point, reason, record))
+        if record:
+            kept.append(record)
+        else:
+            dropped[reason] += 1
+    return kept, dropped, fates
+
+
+def overture_row(row, point, index, osm_places):
+    style = OVERTURE.get(row.get("basic_category"))
+    if not style:
+        return "category", None
+    least = 0.65 if focus(point) else 0.9
+    if (row.get("confidence") or 0) < least or row.get("operating_status") not in (None, "open"):
+        return "confidence", None
+    datasets = [s["dataset"] for s in row.get("sources") or [] if s["dataset"] != "Overture"]
+    licences = {s.get("license") for s in row.get("sources") or []}
+    # keep the cdla-permissive and cc0 rows; foursquare's apache rows are left out.
+    if not licences <= {"CDLA-Permissive-2.0", "CC0-1.0"}:
+        return "licence", None
+    primary = tidy((row.get("names") or {}).get("primary"))
+    # a page named for another part of the country is in the wrong place.
+    if ELSEWHERE.search(primary):
+        return "elsewhere", None
+    primary = AREA_SUFFIX.sub("", primary).strip(" -,") or primary
+    en = primary if primary and LATIN.match(primary) else ""
+    bn = primary if primary and BENGALI.search(primary) else ""
+    if not en and not bn or en.lower() in GENERIC:
+        return "name", None
+    near = index.query(Point(point).buffer(45))
+    if any(
+        similar(osm_places[i]["en"] or osm_places[i]["bn"], primary)
+        or math.dist(osm_places[i]["point"], point) < 4
+        for i in near
+    ):
+        return "in osm", None
+    brand = ((row.get("brand") or {}).get("names") or {}).get("primary") or ""
+    return "kept", {
+        "osm": None,
+        "overture": row["id"],
+        "source": datasets[0] if datasets else "Overture",
+        "en": en,
+        "bn": bn,
+        "street": "",
+        "brand": tidy(brand),
+        "point": point,
+        "style": style,
+        "tag": "overture=" + row["basic_category"],
+    }
 
 
 # ------------------------------------------------------------------ the walls
@@ -733,8 +750,10 @@ def compact(signs, entrances):
             table.append([en, bn] if bn else [en])
         return index[key]
 
-    rows = []
+    rows, ids = [], []
     for s in sorted(signs, key=lambda s: (round(s["x"], 1), round(s["e"], 1), s["y"])):
+        p = s["p"]
+        ids.append([p.get("osm") or "o:" + p["overture"], "%s%s" % s["building"][:2]])
         nx, ny = s["n"]
         # game axes: x south, z west. the wall normal turns the same way.
         yaw = math.atan2(nx, -ny)
@@ -751,7 +770,7 @@ def compact(signs, entrances):
                 name(s["p"]["en"], s["p"]["bn"]),
             ]
         )
-    return table, rows
+    return table, rows, ids
 
 
 def main():
@@ -759,7 +778,7 @@ def main():
     parquet = sys.argv[2] if len(sys.argv) > 2 else None
     osm = read_osm(pbf)
     places = osm.places
-    overture, dropped = read_overture(parquet, places)
+    overture, dropped, fates = read_overture(parquet, places)
     walls = Walls()
     walls.widths = []
     district_walls(walls)
@@ -773,7 +792,7 @@ def main():
     # one packing pass per wall, so shop fascias and entrance names never overlap.
     wall_signs, stats = place_signs(walls, places + overture + entrance, osm.buildings)
     signs = wall_signs + roof
-    table, rows = compact(signs, entrance)
+    table, rows, ids = compact(signs, entrance)
     # the streets to match most closely: how much of what is mapped there got a sign.
     data = json.loads((DHAKA / "dhaka.json").read_text())
     corridors = {
@@ -790,6 +809,26 @@ def main():
             "placed": sum("why" not in p for p in mine),
             "unplaced": dict(Counter(p["why"] for p in mine if "why" in p)),
         }
+    # distinct real businesses per km² where the user looks, and why overture is thin there.
+    areas = {}
+    for label, zone in AREAS.items():
+        km2 = zone.area / 1e6
+        inside_zone = lambda p: zone.contains(Point(p))
+        osm_here = {p["osm"] for p in places if inside_zone(p["point"])}
+        placed = {s["p"].get("osm") or s["p"].get("overture") for s in signs if not s["roof"] and inside_zone(s["p"]["point"])}
+        fate = Counter(reason for point, reason, _ in fates if inside_zone(point))
+        unplaced = Counter(r["why"] for _, reason, r in fates if r and inside_zone(r["point"]) and "why" in r)
+        areas[label] = {
+            "km2": round(km2, 3),
+            "osm businesses": len(osm_here),
+            "overture rows": sum(fate.values()),
+            "overture kept": fate["kept"],
+            "overture dropped": {k: v for k, v in fate.items() if k != "kept"},
+            "overture kept but not placed": dict(unplaced),
+            "signed businesses": len(placed),
+            "signed per km2": round(len(placed) / km2),
+        }
+    (HERE / "ids.json").write_text(json.dumps(ids, separators=(",", ":")) + "\n")
     counts = Counter()
     for s in signs:
         p = s["p"]
@@ -803,7 +842,8 @@ def main():
         ),
         "styles": STYLES,
         "names": table,
-        # [x, z, y, yaw, width, height, roof, style, name]
+        # each sign row holds these, in this order. style and name index the tables above.
+        "columns": ["x", "z", "y", "yaw", "width", "height", "roof", "style", "name"],
         "signs": rows,
     }
     out = DHAKA / "deck/stores.json"
@@ -818,6 +858,7 @@ def main():
         "unplaced shops": dict(stats),
         "buildings": dict(bstats),
         "streets": streets,
+        "areas": areas,
         "bytes": out.stat().st_size,
     }
     (HERE / "counts.json").write_text(json.dumps({"summary": summary, "by source, zone and style": dict(sorted(counts.items()))}, indent=1, ensure_ascii=False) + "\n")

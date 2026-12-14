@@ -45,6 +45,46 @@ test("thousands of real names, english and bangla in their own scripts", () => {
   }
 });
 
+test("stores.json names its columns", () => {
+  expect(data.columns).toEqual(["x", "z", "y", "yaw", "width", "height", "roof", "style", "name"]);
+});
+
+// stores/ids.json is the collector's sidecar: per sign row, [source id, building key].
+const ids = JSON.parse(readFileSync(join(here, "stores/ids.json"), "utf8"));
+
+test("one real business stands on one building only", () => {
+  expect(ids.length).toBe(data.signs.length);
+  const buildings = new Map();
+  for (const [source, building] of ids) {
+    expect(source).toMatch(/^([nwr]\d+|o:[0-9a-f-]+)$/);
+    if (!buildings.has(source)) buildings.set(source, new Set());
+    buildings.get(source).add(building);
+  }
+  const spread = [...buildings].filter(([, set]) => set.size > 1).map(([source]) => source);
+  expect(spread).toEqual([]);
+  // a business may show on more than one face of its own building, never across town.
+  const rows = new Map();
+  ids.forEach(([source], i) => rows.set(source, [...(rows.get(source) ?? []), data.signs[i]]));
+  for (const [source, signs] of rows)
+    for (const s of signs) expect(Math.hypot(s[0] - signs[0][0], s[1] - signs[0][1]), source).toBeLessThan(250);
+});
+
+test("the same name far apart is a chain with separate mapped branches", () => {
+  const sources = new Map();
+  ids.forEach(([source], i) => {
+    const name = data.signs[i][8];
+    if (!sources.has(name)) sources.set(name, new Set());
+    sources.get(name).add(source);
+  });
+  for (const [name, set] of sources) {
+    const count = data.signs.filter((s, i) => s[8] === name && !s[6]).length;
+    // each fascia with this name comes from a mapped business; none is repeated to fill walls.
+    expect(count, data.names[name].join(" / ")).toBeLessThanOrEqual(set.size);
+  }
+  // osm spellings pass through unchanged, typos included.
+  expect(data.names.some(([en]) => en === "MS Phramacy")).toBe(true);
+});
+
 test("every sign has a sane size, height and facing", () => {
   const roofs = data.signs.filter((s) => s[6]);
   expect(roofs.length).toBeGreaterThan(100);
