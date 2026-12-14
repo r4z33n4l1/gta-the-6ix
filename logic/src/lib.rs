@@ -31,6 +31,9 @@ pub struct Options {
     pub vehicle: String,
     #[live]
     pub traffic: String,
+    // floods and road closures from the city deck, see physics/hazards.rs.
+    #[live]
+    pub hazards: String,
 }
 
 fn publish_position(w: &mut World, ticks: u64) {
@@ -222,6 +225,7 @@ impl Game for TorontoDrive {
             let configured = driver.configure(&options.vehicle);
             let before = driver.impact;
             let contact = driver.traffic_contact(&options.traffic);
+            let hazards = driver.set_hazards(&options.hazards);
             let moved = driver.highway == 0 && driver.enter(&options.visit);
             let weather = if driver.visit.room.is_empty() {
                 &options.weather
@@ -237,7 +241,7 @@ impl Game for TorontoDrive {
                     dt,
                 );
             driver.register_damage(before);
-            advanced || contact || configured
+            advanced || contact || configured || hazards
         };
         if changed {
             publish_position(w, w.tick_end().tick);

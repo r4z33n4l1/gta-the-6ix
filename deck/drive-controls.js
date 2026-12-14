@@ -42,6 +42,11 @@ export function selectVehicle(model) {
 export function trafficImpact(contact) {
   input("traffic-input", contact);
 }
+
+// floods and closures for the simulation, see logic/src/hazards.rs.
+export function setHazards(zones) {
+  input("hazards-input", zones);
+}
 let request = 0;
 export function journey(...args) {
   input("journey-input", [++request, ...args].join(","));
