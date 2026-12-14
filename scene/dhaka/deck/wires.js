@@ -165,7 +165,8 @@ export function wireMeshes(out, shapes, materials) {
       o.updateMatrix();
       mesh.setMatrixAt(i, o.matrix);
     });
-    mesh.castShadow = key === "pole";
+    // thin poles cast little shadow worth a second pass over every tile.
+    mesh.castShadow = false;
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
     mesh.computeBoundingSphere();

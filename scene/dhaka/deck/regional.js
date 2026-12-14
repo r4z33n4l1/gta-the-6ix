@@ -353,7 +353,8 @@ export function regionalDressing({ scene, data, height, roads }) {
       mesh.setMatrixAt(i, o.matrix);
       mesh.setColorAt(i, tint.set(colour));
     });
-    mesh.castShadow = true;
+    // rooftop shadows fall on the roof alone: not worth a second pass.
+    mesh.castShadow = false;
     mesh.receiveShadow = true;
     mesh.matrixAutoUpdate = false;
     mesh.computeBoundingSphere();
