@@ -3,7 +3,9 @@ import { setupHud } from "./hud.js";
 import { citySigns } from "./signs.js";
 import { createFleet } from "./fleet.js";
 import { addLandmarks, roadDeckAt, sites } from "./landmarks.js";
+import { addFacades, facadeMaterial, facadeMaterials } from "./facades.js";
 import { addStores, storeAt } from "./stores.js";
+import { addStreetscape } from "./streetscape.js";
 import { drawNumberPlate } from "./number-plate.js";
 import { MAX, density, densityControl, trafficTarget } from "./density.js";
 import { street } from "./street.js";
@@ -81,12 +83,34 @@ export const place = {
   rail: false,
   surveys: false,
   ghosts: false,
-  citySigns,
+  // the gulshan and banani facade kit's materials sit beside the signs'.
+  citySigns(settings) {
+    facadeMaterials(settings);
+    return citySigns(settings);
+  },
   setupHud,
   addLandmarks(scene) {
-    addLandmarks(scene);
-    // real shop, bank and building names on the walls, from stores.json.
+    // the landmark models' glass and office walls use the facade kit's surfaces.
+    const landmarks = addLandmarks(scene, { facadeMaterial });
+    const facades = addFacades(scene);
+    // real shop, bank and building names, on the facade kit's fascia bands in the hifi box.
     addStores(scene);
+    // median fences, guard rails, bollards, police boxes, shrubs and overbridges.
+    const streetscape = addStreetscape(scene);
+    return {
+      ...landmarks,
+      facades,
+      streetscape,
+      update(lights) {
+        landmarks.update(lights);
+        facades.update(lights);
+      },
+      dispose() {
+        landmarks.dispose();
+        facades.dispose();
+        streetscape.dispose();
+      },
+    };
   },
   // road-life leaves its generic shopfront off a wall that carries a real one.
   storeAt,

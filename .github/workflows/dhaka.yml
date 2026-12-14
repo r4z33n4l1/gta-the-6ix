@@ -64,7 +64,7 @@ jobs:
       - name: Geometry key
         id: key
         run: |
-          echo "key=dhaka-geometry-${{ runner.os }}-${{ env.CACHE_VERSION }}-${{ hashFiles('scene/*.py', 'scene/nyc/*.py', 'scene/editions/layout.py', 'scene/editions/stage.mjs', 'scene/dhaka/dhaka.json', 'scene/dhaka/landmarks.py', 'deck/three.js', 'scene/dhaka/deck/landmarks*.js') }}" >> "$GITHUB_OUTPUT"
+          echo "key=dhaka-geometry-${{ runner.os }}-${{ env.CACHE_VERSION }}-${{ hashFiles('scene/*.py', 'scene/nyc/*.py', 'scene/editions/layout.py', 'scene/editions/stage.mjs', 'scene/dhaka/dhaka.json', 'scene/dhaka/landmarks.py', 'scene/dhaka/facades.py', 'scene/dhaka/streetscape.py', 'scene/dhaka/facade-tags.json', 'deck/three.js', 'scene/dhaka/deck/landmarks*.js') }}" >> "$GITHUB_OUTPUT"
 
       - name: Staged geometry
         id: cache

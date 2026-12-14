@@ -1,5 +1,5 @@
 // stage independent games with one current source for driving and flight.
-import { copyFile, mkdir, mkdtemp, realpath, rm, writeFile, readFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readdir, realpath, rm, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { stageGame } from "./game.mjs";
@@ -27,8 +27,9 @@ function replace(text, find, value) {
 }
 
 // The finely simplified core in survey metres (south, east); other cities keep the shared one.
-// Dhaka's covers Gulshan 1 and 2, Banani Road 11 and Gulshan Lake.
-const cores = { dhaka: "box(-1800, -1300, 700, 1100)" };
+// Dhaka's covers Gulshan 1 and 2, Gulshan Avenue, Road 69, Banani Road 11,
+// Kemal Ataturk Avenue and Gulshan Lake (+1.27 MB Draco over the older box).
+const cores = { dhaka: "box(-2850, -1800, 650, 1350)" };
 
 // dhaka's landmark models own their ground: the district build drops the
 // mapped ways they replace, carves generic buildings out of their plots and
@@ -37,7 +38,8 @@ async function landmarkPlan() {
   const stage = await mkdtemp(join(tmpdir(), "dhaka-plan-"));
   try {
     await copyFile(join(repo, "deck/three.js"), join(stage, "three.js"));
-    for (const file of ["landmarks.js", "landmarks-city.js"]) await copyFile(source("deck/" + file), join(stage, file));
+    for (const file of (await readdir(source("deck"))).filter((f) => /^landmarks.*\.js$/.test(f)))
+      await copyFile(source("deck/" + file), join(stage, file));
     const { sites, RAISED_ROADS } = await import(join(stage, "landmarks.js"));
     return {
       osm: [...new Set(sites.flatMap((site) => site.osm ?? []))],
@@ -124,6 +126,11 @@ def parts(`,
   await copy(join(import.meta.dir, "layout.py"), "scene/geography/layout.py");
   if (await Bun.file(source("landmarks.py")).exists())
     await copy(source("landmarks.py"), "scene/geography/landmarks.py");
+  // dhaka's facade kit, its streetscape and the openstreetmap tags it reads.
+  if (await Bun.file(source("facades.py")).exists()) {
+    for (const file of ["facades.py", "streetscape.py", "facade-tags.json"])
+      if (await Bun.file(source(file)).exists()) await copy(source(file), "scene/geography/" + file);
+  }
 }
 
 if (phase === "app") await stageGame(repo, root, city);

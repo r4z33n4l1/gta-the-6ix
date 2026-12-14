@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { inflateSync } from "node:zlib";
 import dhaka from "./dhaka.json";
 
 // the survey stores metres south and east of gulshan 1 circle; the game uses south and west.
@@ -116,4 +117,20 @@ test("open buildings fills unmapped footprints without covering osm ones", () =>
   const measured = dhaka.buildings.filter((b) => b.source === "measured").length;
   expect(measured / dhaka.buildings.length).toBeGreaterThan(0.5);
   expect(dhaka.buildings.find((b) => b.id === 538979498).height).toBeLessThan(4);
+});
+
+test("overture fills the last gaps and worldcover marks the tree canopy", () => {
+  const overture = dhaka.buildings.filter((b) => b.footprint === "overture");
+  expect(overture.length).toBeGreaterThan(200);
+  for (const b of overture) expect(b.id).toBeGreaterThanOrEqual(9.5e12);
+  expect(dhaka.attribution).toContain("Overture");
+  expect(dhaka.attribution).toContain("WorldCover");
+  const cover = dhaka.treeCover;
+  expect(cover.cell).toBe(10);
+  const mask = inflateSync(Buffer.from(cover.mask, "base64"));
+  expect(mask.length).toBe(cover.rows * cover.cols);
+  const trees = mask.reduce((n, v) => n + v, 0);
+  // gulshan and banani are leafy: about a seventh of the extent is canopy.
+  expect(trees / mask.length).toBeGreaterThan(0.08);
+  expect(trees / mask.length).toBeLessThan(0.3);
 });

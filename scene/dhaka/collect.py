@@ -12,6 +12,12 @@ DHAKA_HEIGHTS is the grid written by region/heights.py (google open buildings
 measured height from it. DHAKA_FOOTPRINTS is the csv region/footprints.py
 writes (google open buildings v3, taken under odbl): polygons that osm has not
 mapped are added as buildings with `footprint: "openbuildings"`.
+DHAKA_OVERTURE is the csv region/overture.py writes (overture maps buildings,
+odbl): its non-osm polygons fill what neither osm nor open buildings covers
+(`footprint: "overture"`), and its heights back up the measurement.
+DHAKA_WORLDCOVER is the npz region/worldcover.py writes (esa worldcover 2021,
+cc by 4.0): its tree class becomes the survey's `treeCover` mask, which sets
+the density of trees along roads, lakes and compounds.
 
 the optional second path keeps the clipped extract for quicker reruns. it is
 written when missing and reused when present.
@@ -20,8 +26,10 @@ coordinates are metres south and east of gulshan 1 circle. the game's z axis
 points west, so a runtime point is (x, -y).
 """
 
+import base64
 import csv
 import json
+import zlib
 import os
 import re
 import subprocess
@@ -52,6 +60,9 @@ from heightgrid import load as load_heights  # noqa: E402
 
 HEIGHTS = None
 FOOTPRINTS = None
+OVERTURE = None
+WORLDCOVER = None
+OVERTURE_ID = 9_500_000_000_000
 # open buildings v3 ids sit far above osm's, so they never collide with a way.
 FOOTPRINT_ID = 9_000_000_000_000
 # an open buildings polygon is added only where at most this share of it lies
@@ -86,6 +97,9 @@ ATTRIBUTION = (
     + HEIGHTS_ATTRIBUTION
     + ". "
     + FOOTPRINTS_ATTRIBUTION
+    + ". Footprints and heights also from Overture Maps Foundation buildings, ODbL 1.0, "
+    "https://overturemaps.org. Tree cover: ESA WorldCover 10 m 2021 v200, CC BY 4.0, "
+    "https://esa-worldcover.org"
 )
 MAJOR = {"motorway", "trunk", "primary", "secondary", "tertiary"}
 MINOR = {"residential", "living_street", "unclassified", "service"}
@@ -466,6 +480,8 @@ def collect(path):
     lakes = union_all(water)
     if FOOTPRINTS:
         buildings += unmapped(FOOTPRINTS, buildings, lakes)
+    if OVERTURE:
+        buildings += overture(OVERTURE, buildings, lakes)
     park_index = STRtree([Polygon(p) for p in parks])
     return {
         "attribution": ATTRIBUTION,
@@ -480,6 +496,7 @@ def collect(path):
         "pedestrian": pedestrian,
         "pois": pois,
         "parts": [],
+        **({"treeCover": tree_cover(WORLDCOVER)} if WORLDCOVER else {}),
         "paths": [
             p
             for p in paths
@@ -536,6 +553,69 @@ def unmapped(path, found, lakes):
     return added
 
 
+def overture(path, found, lakes):
+    """overture's ml footprints where neither osm nor open buildings has one, and
+    overture heights for buildings that are still guessed."""
+    rows = list(csv.DictReader(path.open()))
+    known = STRtree([shape for shape, _ in found])
+    sites = landmark_footprints()
+    added, lifted = [], 0
+    for n, row in enumerate(rows):
+        outline = from_wkt(row["wkt"])
+        if not isinstance(outline, Polygon):
+            continue
+        shape = make_valid(Polygon([point(lon, lat) for lon, lat in outline.exterior.coords])).buffer(0)
+        if not isinstance(shape, Polygon) or shape.area < 40 or not SCENERY.intersects(shape):
+            continue
+        floors = float(row["num_floors"] or 0)
+        height = float(row["height"] or 0) or floors * 3.2
+        hits = [i for i in known.query(shape, predicate="intersects")]
+        if height:
+            # back up a guessed height with overture's where the outlines agree.
+            for i in hits:
+                other, item = found[i]
+                inter = other.intersection(shape).area
+                if item.get("source") == "estimate" and inter > 0.6 * other.union(shape).area:
+                    item.update(height=round(height, 1), source="overture")
+                    lifted += 1
+        if row["dataset"] == "OpenStreetMap":
+            continue
+        overlap = sum(found[i][0].intersection(shape).area for i in hits)
+        if overlap > OVERLAP * shape.area or lakes.intersection(shape).area > OVERLAP * shape.area:
+            continue
+        if any(site.intersects(shape) for site in sites):
+            continue
+        shape = shape.simplify(0.3)
+        measured = HEIGHTS.measure(scale(shape, 1, -1, origin=(0, 0))) if HEIGHTS else None
+        item = {"id": OVERTURE_ID + n, "footprint": "overture"}
+        if measured:
+            item.update(height=measured, source="measured")
+        elif height:
+            item.update(height=round(height, 1), source="overture")
+        else:
+            item.update(height=6 if shape.area < 90 else 12 if shape.area < 400 else 20, source="estimate")
+        item["points"] = coords(shape.exterior, 1)
+        added.append((shape, item))
+    print(f"overture: {len(added)} footprints added, {lifted} guessed heights replaced", flush=True)
+    return added
+
+
+def tree_cover(path):
+    """worldcover's tree class (10) as a zlib-packed 10 m mask in survey metres."""
+    import numpy as np
+
+    data = np.load(path)
+    mask = (data["classes"] == 10).astype(np.uint8)
+    north, west, south, east = (int(v) for v in data["extent"])
+    return {
+        "extent": [north, west, south, east],
+        "cell": int(data["cell"]),
+        "rows": int(mask.shape[0]),
+        "cols": int(mask.shape[1]),
+        "mask": base64.b64encode(zlib.compress(mask.tobytes(), 9)).decode(),
+    }
+
+
 def street_buildings(found, roadway):
     # duplicate rings (a way and a multipolygon) keep the lowest id. footprints
     # that mostly sit on a carriageway are mapping errors or market sheds.
@@ -558,6 +638,11 @@ if __name__ == "__main__":
     if not os.environ.get("DHAKA_FOOTPRINTS"):
         sys.exit("set DHAKA_FOOTPRINTS to the csv from region/footprints.py")
     FOOTPRINTS = Path(os.environ["DHAKA_FOOTPRINTS"])
+    for name in ("DHAKA_OVERTURE", "DHAKA_WORLDCOVER"):
+        if not os.environ.get(name):
+            sys.exit(f"set {name}; see the docstring")
+    OVERTURE = Path(os.environ["DHAKA_OVERTURE"])
+    WORLDCOVER = Path(os.environ["DHAKA_WORLDCOVER"])
     with TemporaryDirectory() as work:
         local = Path(sys.argv[2] if len(sys.argv) > 2 else work + "/dhaka.osm.pbf")
         if not local.exists():

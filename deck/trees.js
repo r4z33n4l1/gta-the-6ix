@@ -125,7 +125,53 @@ export function plantTrees(scene, positions, maps) {
   }
   sparse.setIndex(indices.slice(0, farPoints.length / 2));
 
+  // a palm: a slim ringed trunk and a crown of drooping fronds (dhaka's streets).
+  const palmTrunk = new T.CylinderGeometry(0.15, 0.22, 1, 6).translate(0, 0.5, 0);
+  const palmCrown = new T.BufferGeometry();
+  {
+    const p = [],
+      c = [],
+      n = [],
+      uv = [],
+      ix = [];
+    for (let f = 0; f < 11; f++) {
+      const a = f * 2.4 + 0.3,
+        ax = Math.sin(a),
+        az = Math.cos(a);
+      const side = [Math.cos(a) * 0.45, 0, -Math.sin(a) * 0.45];
+      const lift = 0.5 - (f % 3) * 0.35;
+      let prev = null;
+      for (let k = 0; k <= 4; k++) {
+        const t = k / 4,
+          reach = 0.3 + t * 3.6,
+          y = 0.15 + lift * t - 1.9 * t * t;
+        const centre = [ax * reach, y, az * reach];
+        const w = (1 - t * 0.7) * (0.5 + 0.5 * Math.sin(Math.PI * Math.min(1, t * 1.4 + 0.1)));
+        const base = p.length / 3;
+        p.push(centre[0] - side[0] * w, centre[1], centre[2] - side[2] * w, centre[0] + side[0] * w, centre[1], centre[2] + side[2] * w);
+        for (let j = 0; j < 2; j++) {
+          n.push(0, 1, 0);
+          const g = 0.62 + (f % 4) * 0.08;
+          c.push(g * 0.82, g, g * 0.6);
+        }
+        uv.push(0.005, 0.94 - t * 0.9, 0.46, 0.94 - t * 0.9);
+        if (prev !== null) ix.push(prev, prev + 1, base, prev + 1, base + 1, base);
+        prev = base;
+      }
+    }
+    for (const [key, array, size] of [
+      ["position", p, 3],
+      ["normal", n, 3],
+      ["uv", uv, 2],
+      ["color", c, 3],
+    ])
+      palmCrown.setAttribute(key, new T.Float32BufferAttribute(array, size));
+    palmCrown.setIndex(ix);
+  }
+
   // separate spatial batches let three cull blocks outside the camera frustum.
+  // a position may carry a species: 1 rain tree (a broad umbrella), 2 palm,
+  // 3 krishnachura (flame tree: wide, flat and feathery, a few in bloom).
   const cells = new Map();
   // the cells in reach hang under one group; the rest leave the scene graph, so a
   // frame's matrix walk and cull pass only visit the trees that can be drawn.
@@ -135,24 +181,40 @@ export function plantTrees(scene, positions, maps) {
   scene.add(grove);
   const tree = new T.Object3D();
   const span = 112;
-  for (const [x, z] of positions) {
+  for (const [x, z, kind = 0] of positions) {
     const u = (Math.floor(x / span) + 0.5) * span,
       v = (Math.floor(z / span) + 0.5) * span;
     const key = u + "," + v;
-    if (!cells.has(key)) cells.set(key, { u, v, items: [] });
+    if (!cells.has(key)) cells.set(key, { u, v, items: [], palms: [] });
     tree.position.set(x, -0.15, z);
     tree.rotation.y = random() * Math.PI * 2;
-    tree.scale.setScalar(0.82 + random() * 0.61);
-    tree.updateMatrix();
-    const matrix = tree.matrix.clone();
+    const size = 0.82 + random() * 0.61;
     const colour = new T.Color(0.82 + random() * 0.6, 0.82 + random() * 0.26, 0.72 + random() * 0.25);
-    cells.get(key).items.push({ matrix, colour });
+    if (kind === 2) {
+      const height = 6.5 + size * 3.2;
+      tree.scale.set(1, height, 1);
+      tree.updateMatrix();
+      const trunkMatrix = tree.matrix.clone();
+      tree.position.y = height - 0.25;
+      tree.scale.setScalar(0.85 + size * 0.2);
+      tree.updateMatrix();
+      cells.get(key).palms.push({ trunkMatrix, matrix: tree.matrix.clone(), colour: colour.multiplyScalar(0.9) });
+      continue;
+    }
+    if (kind === 1) tree.scale.set(size * 1.7, size * 1.12, size * 1.7);
+    else if (kind === 3) {
+      tree.scale.set(size * 1.45, size * 0.82, size * 1.45);
+      if (random() < 0.16) colour.setRGB(1.75, 0.62, 0.32);
+      else colour.setRGB(0.95 + random() * 0.3, 1.05 + random() * 0.15, 0.62);
+    } else tree.scale.setScalar(size);
+    tree.updateMatrix();
+    cells.get(key).items.push({ matrix: tree.matrix.clone(), colour });
   }
   for (const cell of cells.values()) {
     const n = cell.items.length;
     const leaves = new T.InstancedMesh(crown, foliage, n);
     const trunks = new T.InstancedMesh(trunk, bark, mobile ? n : n * limbs.length);
-    const shadows = new T.InstancedMesh(patch, shadow, n);
+    const shadows = new T.InstancedMesh(patch, shadow, n + cell.palms.length);
     cell.items.forEach(({ matrix, colour }, i) => {
       leaves.setMatrixAt(i, matrix);
       leaves.setColorAt(i, colour);
@@ -161,8 +223,9 @@ export function plantTrees(scene, positions, maps) {
         limbs.forEach((limb, j) =>
           trunks.setMatrixAt(i * limbs.length + j, new T.Matrix4().multiplyMatrices(matrix, limb)),
         );
-      matrix.elements[13] = 0.166;
-      shadows.setMatrixAt(i, matrix);
+      const flat = matrix.clone();
+      flat.elements[13] = 0.166;
+      shadows.setMatrixAt(i, flat);
     });
     leaves.castShadow = trunks.castShadow = true;
     leaves.receiveShadow = trunks.receiveShadow = true;
@@ -170,6 +233,22 @@ export function plantTrees(scene, positions, maps) {
     // a city of cells need not recompose a matrix each frame.
     leaves.matrixAutoUpdate = trunks.matrixAutoUpdate = shadows.matrixAutoUpdate = false;
     const parts = [leaves, trunks, shadows];
+    const palms = cell.palms;
+    if (palms.length) {
+      const fronds = new T.InstancedMesh(palmCrown, foliage, palms.length);
+      const stems = new T.InstancedMesh(palmTrunk, bark, palms.length);
+      palms.forEach(({ trunkMatrix, matrix, colour }, i) => {
+        fronds.setMatrixAt(i, matrix);
+        fronds.setColorAt(i, colour);
+        stems.setMatrixAt(i, trunkMatrix);
+        const flat = new T.Matrix4().makeTranslation(trunkMatrix.elements[12], 0.166, trunkMatrix.elements[14]).scale(new T.Vector3(0.8, 1, 0.8));
+        shadows.setMatrixAt(n + i, flat);
+      });
+      fronds.castShadow = stems.castShadow = true;
+      fronds.matrixAutoUpdate = stems.matrixAutoUpdate = false;
+      parts.push(fronds, stems);
+      cell.palms = { fronds, stems };
+    } else cell.palms = null;
     Object.assign(cell, { leaves, trunks, shadows, parts, planted: false });
     delete cell.items;
   }
@@ -180,7 +259,7 @@ export function plantTrees(scene, positions, maps) {
     lastX = x;
     lastZ = z;
     for (const cell of cells.values()) {
-      const { u, v, leaves, trunks, shadows } = cell;
+      const { u, v, leaves, trunks, shadows, palms } = cell;
       const distance = Math.hypot(x - u, z - v);
       // every part of a cell is hidden beyond 570 m: leave the graph instead.
       const planted = distance < 570;

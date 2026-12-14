@@ -6,6 +6,12 @@ Building heights where OpenStreetMap has no `height` or `building:levels` tag co
 
 Footprints that OpenStreetMap has not mapped come from [Google Open Buildings v3](https://sites.research.google/gr/open-buildings/) (polygons from 2023 imagery), © Google, taken under its [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/) option. The derived `dhaka.json` therefore stays one ODbL database with the OpenStreetMap data. They are credited beside OpenStreetMap in the game's credit line.
 
+Where neither OpenStreetMap nor Open Buildings has a footprint, the [Overture Maps Foundation](https://overturemaps.org) buildings theme (release 2026-11-18.0, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)) fills it from its Microsoft and Google machine-learned footprints. Overture heights also replace a guessed height where the outlines agree.
+
+The facade kit ([facades.md](facades.md)) reads the district's OpenStreetMap building tags and shop points from `facade-tags.json`, which [facade_tags.py](facade_tags.py) derives from the same Geofabrik snapshot.
+
+Tree density comes from [ESA WorldCover 10 m 2021 v200](https://esa-worldcover.org) (© ESA WorldCover project 2021, contains modified Copernicus Sentinel data, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Its tree class is kept as the survey's `treeCover` mask, and half its clear cells get a planted tree.
+
 Streets, lakes, buildings, green spaces, trees, walking paths, plazas and place names come from the [Geofabrik Bangladesh extract](https://download.geofabrik.de/asia/bangladesh.html). The snapshot `bangladesh-261212.osm.pbf`, dated 12 December 2026, is 356,343,120 bytes with SHA-256 `eae9e896d991cffe0bb062b060e943e8459d07c8673c5bb2f5daa9a1bec797d9`.
 
 ## Rebuild
@@ -15,7 +21,10 @@ Download the snapshot into a writable cache directory, then run this command at 
 ```sh
 uv run scene/dhaka/region/heights.py /path/to/cache      # heights-2023.npz, about 70 MB, 2 minutes
 uv run scene/dhaka/region/footprints.py /path/to/cache   # openbuildings-v3.csv, streams a 2 GB tile, 3 minutes
+uv run scene/dhaka/region/overture.py /path/to/cache     # overture-buildings.csv, bbox query of the S3 release
+uv run scene/dhaka/region/worldcover.py /path/to/cache   # worldcover.npz, a window of tile N21E090
 DHAKA_HEIGHTS=/path/to/cache/heights-2023.npz DHAKA_FOOTPRINTS=/path/to/cache/openbuildings-v3.csv \
+DHAKA_OVERTURE=/path/to/cache/overture-buildings.csv DHAKA_WORLDCOVER=/path/to/cache/worldcover.npz \
   uv run scene/dhaka/collect.py /path/to/bangladesh-261212.osm.pbf /path/to/cache/dhaka-clip.osm.pbf
 bun test scene/dhaka/survey.test.mjs
 ```
