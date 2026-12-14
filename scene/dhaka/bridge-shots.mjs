@@ -4,6 +4,9 @@
 //
 //   bun scene/dhaka/bridge-shots.mjs [url] [--out dir] [--before]
 //
+// it runs for about a quarter of an hour, so it runs in ci (the bridges step
+// of the browser job), not on a shared machine.
+//
 // both legs board at police plaza with the ticket's select: toward fdc under
 // the gulshan link and modhubag, toward gulshan lake under the link road and
 // police plaza bridges. --before photographs a build from before these decks
@@ -189,3 +192,4 @@ try {
   await writeFile(join(out, "report.json"), JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));
 }
+if (report.failures.length) process.exit(1);

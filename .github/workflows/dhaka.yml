@@ -213,7 +213,7 @@ jobs:
           cp -R "ci-parts/build/cache/build/dhaka-drive/target/web-dist" target/cache/build/dhaka-drive/target/
 
       - name: Detector, arrivals, screenshots and transit
-        run: bun scene/dhaka/ci.mjs --steps launcher,detector,arrivals,browser,transit --part browser
+        run: bun scene/dhaka/ci.mjs --steps launcher,detector,arrivals,browser,transit,bridges --part browser
 
       - name: Hand on logs
         if: always()
