@@ -811,6 +811,11 @@ GATE_WIDTH = 3.6
 FOOTPATH = 4.85
 
 
+# streets whose apartment blocks stand behind compound walls and gates, not flush
+# on the footpath: walls with trees behind them.
+WALLED_AVENUES = {"Gulshan Avenue", "Road 69", "Road 70", "Road 71", "Bir Uttam Mir Shawkat Sarak"}
+
+
 class Wall:
     __slots__ = ("p", "q", "height", "paint", "kind", "key")
 
@@ -837,8 +842,13 @@ def compound_walls(city, facades):
             return []
         return [geoms[i] for i in tree.query(shape.buffer(pad))]
 
+    # apartment compounds on the avenues are walled and gated too, not only villas.
+    avenues = [line.buffer(width / 2 + FOOTPATH + 28) for name, width, _, line in city.roads if name in WALLED_AVENUES]
+    avenue = union_all(avenues) if avenues else Polygon()
+    prepare(avenue)
     for f in facades:
-        if f.typology != VILLA:
+        apartment = f.typology == RESIDENTIAL and not f.flags & SHOPS and avenue.intersects(f.shape)
+        if f.typology != VILLA and not apartment:
             continue
         rng = random.Random(f.key * 41 + 9)
         paint = pick(f.key * 53 + 3, WALL_PAINT)

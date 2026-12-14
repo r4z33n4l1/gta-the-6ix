@@ -55,6 +55,8 @@ KERB = 0.32  # the median kerb's top above the road
 
 # tree species, as deck/trees.js draws them.
 GENERIC, RAIN, PALM, FLAME = 0, 1, 2, 3
+# an old rain tree, its crown wide enough to close over the footpath (deck/trees.js).
+BIG_RAIN = 4
 
 # the hero streets: (name, survey box or None). road 11 means banani's.
 HERO = {
@@ -69,7 +71,8 @@ HERO = {
 }
 # footpath rows: species weights and spacing in metres, per street.
 ROWS = {
-    "Gulshan Avenue": (((RAIN, 6), (FLAME, 3), (GENERIC, 1)), 10.5),
+    # a closed canopy of big rain trees over gulshan avenue's footpaths.
+    "Gulshan Avenue": (((BIG_RAIN, 6), (RAIN, 2), (FLAME, 2)), 7.5),
     "Kamal Ataturk Avenue": (((RAIN, 5), (FLAME, 3), (PALM, 1), (GENERIC, 1)), 10),
     "Road 11": (((GENERIC, 4), (FLAME, 3), (RAIN, 2)), 9),
 }
@@ -378,14 +381,21 @@ def build(b, city, kit=None):
             for piece in city.parts(line.intersection(shape.buffer(-0.05)), LineString):
                 if piece.length > 3:
                     out["rails"].append({"kind": "median", "points": [city.local(q) for q in piece.coords]})
+                    # clipped hedge either side of the fence, as deep as the bed allows:
+                    # a block 1.95 m long every 1.8 m, so the rows run unbroken.
+                    gap = min(g for _, g, _ in run)
+                    depth = min(0.62, (gap - 2 * 0.22 - 0.1) / 2 - 0.04)
+                    sides = (-1, 1) if depth >= 0.22 else (1,)
+                    depth = max(depth, 0.3) if len(sides) == 2 else min(0.45, max(0.3, gap - 0.6))
                     s = 0.9
                     while s < piece.length:
                         q = piece.interpolate(s)
                         n = _tangent(piece, s)
-                        side = 1 if int(s / 1.8) % 2 else -1
-                        off = 0.32 * side
-                        x, z = city.local((q.x - n[1] * off, q.y + n[0] * off))
-                        out["shrubs"].append([round(x, 2), KERB - 0.03, round(z, 2), 0])
+                        angle = math.atan2(-n[1], n[0])  # world (x, -y) heading of the median
+                        for side in sides:
+                            off = side * (0.05 + depth / 2)
+                            x, z = city.local((q.x - n[1] * off, q.y + n[0] * off))
+                            out["shrubs"].append([round(x, 2), KERB - 0.03, round(z, 2), 2, round(angle, 3), round(depth, 2)])
                         s += 1.8
     # trees on the wide medians: one every ~11 m, species by street.
     for part in city.parts(shape):

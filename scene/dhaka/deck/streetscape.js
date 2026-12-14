@@ -27,7 +27,48 @@ export const RAILS = {
   guard: [0xe0b11c, 0.95, 0.145, true],
   promenade: [0xe4e7ea, 1.0, 0.0, false],
 };
-const SHRUB_GREENS = [0x4f7a32, 0x5d8a3a, 0x3f6d2c, 0x6a9442];
+const SHRUB_GREENS = [0x8fb36a, 0xa3c27a, 0x7ea35c, 0xb4cf8a];
+const HEDGE_GREENS = [0x9cbf78, 0x8db06a, 0xa8c886];
+
+// foliage drawn on a canvas, no photographs: overlapping leaves in several greens,
+// cut out by alpha (a bush's leaf cards) or packed solid (a clipped hedge's face).
+function leafTexture(solid, broad = false) {
+  return canvasMap(128, 128, (ctx) => {
+    ctx.clearRect(0, 0, 128, 128);
+    if (solid) {
+      ctx.fillStyle = "#2f4a22";
+      ctx.fillRect(0, 0, 128, 128);
+    }
+    const greens = ["#3d6a2a", "#4f7d33", "#5f8f3c", "#6ea046", "#33591f", "#7aa94f"];
+    const count = solid ? 900 : broad ? 26 : 420;
+    for (let i = 0; i < count; i++) {
+      const r1 = seeded(i * 3.1 + (solid ? 7 : broad ? 11 : 3)),
+        r2 = seeded(i * 5.7 + 1.3),
+        r3 = seeded(i * 9.3 + 2.9);
+      let x = r1 * 128,
+        y = r2 * 128;
+      // a bush is denser at the bottom middle and ragged at the top and sides.
+      if (!solid && !broad && Math.hypot((x - 64) / 64, (y - 80) / 70) > 1 - r3 * 0.25) continue;
+      ctx.fillStyle = greens[Math.floor(r3 * greens.length)];
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(r3 * 6.28);
+      ctx.beginPath();
+      if (broad) {
+        // canna: long broad leaves rising from the base.
+        ctx.restore();
+        ctx.save();
+        const base = 30 + r1 * 68;
+        ctx.translate(base, 128);
+        ctx.rotate((r2 - 0.5) * 0.9);
+        ctx.beginPath();
+        ctx.ellipse?.(0, -40 - r3 * 30, 9 + r3 * 5, 40 + r3 * 28, 0, 0, Math.PI * 2);
+      } else ctx.ellipse?.(0, 0, solid ? 3.2 : 3.6, solid ? 1.8 : 2.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  });
+}
 
 function barsTexture() {
   // vertical bars between a bottom rail, as a cut-out: one panel repeat.
@@ -37,6 +78,26 @@ function barsTexture() {
     for (let i = 0; i < 8; i++) ctx.fillRect(i * 8 + 3, 0, 2, 64);
     ctx.fillRect(0, 58, 64, 6);
   });
+}
+
+// n vertical cards w wide and h tall, crossed about the y axis, standing on y = 0.
+function cards(w, h, n) {
+  const parts = [];
+  for (let k = 0; k < n; k++) parts.push(new T.PlaneGeometry(w, h).translate(0, h / 2, 0).rotateY((k * Math.PI) / n));
+  const merged = T.mergeGeometries(parts);
+  for (const part of parts) part.dispose();
+  return merged;
+}
+
+// one metre of clipped hedge 0.62 m deep and 0.72 m tall, its top edges pulled in.
+function hedgeBlock() {
+  const g = new T.BoxGeometry(1, 0.72, 0.62, 2, 2, 2).translate(0, 0.36, 0);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    if (p.getY(i) > 0.7) p.setZ(i, p.getZ(i) * 0.82);
+  }
+  g.computeVertexNormals();
+  return g;
 }
 
 function tileOf(x, z) {
@@ -51,7 +112,7 @@ export function layout(data) {
   const at = (x, z) => {
     const [key, u, v] = tileOf(x, z);
     if (!tiles.has(key))
-      tiles.set(key, { x: u, z: v, posts: [], rails: [], panels: [], bollards: [], noses: [], shrubs: [], flowers: [], runs: [] });
+      tiles.set(key, { x: u, z: v, posts: [], rails: [], panels: [], bollards: [], noses: [], shrubs: [], flowers: [], cannas: [], hedges: [], runs: [] });
     return tiles.get(key);
   };
   for (const { kind, points } of data.rails ?? []) {
@@ -84,10 +145,19 @@ export function layout(data) {
     if (kind === "bollard") at(x, z).bollards.push([x, z]);
     else if (kind === "delineator") at(x, z).noses.push([x, z]);
   }
-  for (const [x, y, z, kind] of data.shrubs ?? []) {
+  // kind 0 a wild bush, 1 a canna clump in flower, 2 a block of clipped hedge
+  // (its fifth value the way the median runs).
+  for (const [x, y, z, kind, angle, depth] of data.shrubs ?? []) {
     const tile = at(x, z);
+    if (kind === 2) {
+      tile.hedges.push([x, y, z, angle ?? 0, depth ?? 0.62]);
+      continue;
+    }
     tile.shrubs.push([x, y, z]);
-    if (kind === 1) tile.flowers.push([x, y, z]);
+    if (kind === 1) {
+      tile.flowers.push([x, y, z]);
+      tile.cannas.push([x, y, z]);
+    }
   }
   // utility pole runs, cut into pieces of PIECE poles; drops follow their pole.
   const drops = new Map();
@@ -237,10 +307,15 @@ export function addStreetscape(scene, url = new URL("streetscape.json", import.m
   group.matrixAutoUpdate = false;
   scene.add(group);
   const bars = barsTexture();
+  const leaves = leafTexture(false);
+  const canna = leafTexture(false, true);
+  const clipped = leafTexture(true);
   const materials = {
     metal: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.45, metalness: 0.55 }),
     panel: new T.MeshStandardMaterial({ color: 0xffffff, map: bars, alphaTest: 0.5, side: T.DoubleSide, roughness: 0.5, metalness: 0.5 }),
-    leaf: new T.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true }),
+    leaf: new T.MeshStandardMaterial({ color: 0xffffff, map: leaves, alphaTest: 0.42, side: T.DoubleSide, roughness: 0.92 }),
+    canna: new T.MeshStandardMaterial({ color: 0xffffff, map: canna, alphaTest: 0.42, side: T.DoubleSide, roughness: 0.8 }),
+    hedge: new T.MeshStandardMaterial({ color: 0xffffff, map: clipped, roughness: 0.97 }),
     flower: new T.MeshStandardMaterial({ color: 0xd8262a, roughness: 0.8, emissive: 0x200000 }),
     // bollards and noses carry their paint in the geometry.
     painted: new T.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.6, metalness: 0.2 }),
@@ -267,8 +342,12 @@ export function addStreetscape(scene, url = new URL("streetscape.json", import.m
       painted(new T.CylinderGeometry(0.1, 0.12, 0.85, 8).translate(0, 0.425, 0), 0xc4161c),
       painted(new T.CylinderGeometry(0.105, 0.105, 0.12, 8).translate(0, 0.66, 0), 0xf1f1ec),
     ]),
-    shrub: new T.SphereGeometry(0.42, 6, 4).translate(0, 0.3, 0),
-    flower: new T.CylinderGeometry(0, 0.07, 0.3, 5).translate(0, 0.75, 0),
+    // four crossed leaf cards: a bush that reads as leaves, not a solid blob.
+    shrub: cards(1.05, 0.9, 4),
+    cannaLeaves: cards(0.75, 0.95, 3),
+    flower: new T.CylinderGeometry(0, 0.07, 0.26, 5).translate(0, 0.85, 0),
+    // a clipped hedge block: flat top, squared sides, slightly rounded at the eaves.
+    hedge: hedgeBlock(),
   };
   const tiles = [];
   const fixed = [];
@@ -321,6 +400,27 @@ export function addStreetscape(scene, url = new URL("streetscape.json", import.m
           o.rotation.y = r * 6.28;
           o.scale.set(0.8 + r * 0.7, 0.7 + seeded(r * 91) * 0.8, 0.8 + seeded(r * 37) * 0.6);
           return SHRUB_GREENS[Math.floor(r * SHRUB_GREENS.length)];
+        }),
+      );
+    if (t.cannas.length)
+      meshes.push(
+        instanced(shapes.cannaLeaves, materials.canna, t.cannas, (o, [x, y, z], i) => {
+          const r = seeded(x * 3.7 + z * 5.1 + i);
+          o.position.set(x, y, z);
+          o.rotation.y = r * 6.28;
+          o.scale.setScalar(0.85 + r * 0.35);
+          return undefined;
+        }),
+      );
+    if (t.hedges.length)
+      meshes.push(
+        instanced(shapes.hedge, materials.hedge, t.hedges, (o, [x, y, z, a, d], i) => {
+          const r = seeded(x * 1.3 + z * 2.9 + i);
+          o.position.set(x, y, z);
+          o.rotation.y = -a;
+          // the bed's depth sets the block's; its height tracks it, clipped low.
+          o.scale.set(1.95, Math.min(1, d / 0.5) * (0.85 + r * 0.12), d / 0.62);
+          return HEDGE_GREENS[Math.floor(r * HEDGE_GREENS.length)];
         }),
       );
     if (t.flowers.length)
@@ -412,6 +512,9 @@ export function addStreetscape(scene, url = new URL("streetscape.json", import.m
       for (const shape of Object.values(shapes)) shape.dispose();
       for (const material of Object.values(materials)) material.dispose();
       bars.dispose();
+      leaves.dispose();
+      canna.dispose();
+      clipped.dispose();
     },
   };
 }

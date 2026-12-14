@@ -172,7 +172,8 @@ export function plantTrees(scene, positions, maps) {
 
   // separate spatial batches let three cull blocks outside the camera frustum.
   // a position may carry a species: 1 rain tree (a broad umbrella), 2 palm,
-  // 3 krishnachura (flame tree: wide, flat and feathery, a few in bloom).
+  // 3 krishnachura (flame tree: wide, flat and feathery, a few in bloom), 4 an old
+  // rain tree whose crown closes over a footpath.
   const cells = new Map();
   // the cells in reach hang under one group; the rest leave the scene graph, so a
   // frame's matrix walk and cull pass only visit the trees that can be drawn.
@@ -204,6 +205,7 @@ export function plantTrees(scene, positions, maps) {
       continue;
     }
     if (kind === 1) tree.scale.set(size * 1.7, size * 1.12, size * 1.7);
+    else if (kind === 4) tree.scale.set(size * 2.3, size * 1.45, size * 2.3);
     else if (kind === 3) {
       tree.scale.set(size * 1.45, size * 0.82, size * 1.45);
       if (random() < 0.16) colour.setRGB(1.75, 0.62, 0.32);

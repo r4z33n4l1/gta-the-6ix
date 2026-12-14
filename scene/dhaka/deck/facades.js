@@ -633,7 +633,11 @@ const ADVERTS = [
   { bn: "নতুন মডেল", en: "NEW MODEL IN STORE", from: "#0b1a4a", to: "#2e5bff", phone: true },
   { bn: "বিরিয়ানি উৎসব", en: "BIRYANI FESTIVAL", from: "#b33b00", to: "#ffb000", bowl: true },
   { bn: "সঞ্চয় করুন", en: "SAVE MORE TODAY", from: "#04543a", to: "#25b36b", coins: true },
-  { bn: "ঈদ কালেকশন", en: "NEW SEASON COLLECTION", from: "#5b0f7a", to: "#e03fb0" },
+  { bn: "ঈদ কালেকশন", en: "NEW SEASON COLLECTION", from: "#5b0f7a", to: "#e03fb0", face: true },
+  { bn: "ঠান্ডা আইসক্রিম", en: "COOL OFF THIS SUMMER", from: "#0f6fa8", to: "#7fd3f0", cone: true },
+  { bn: "ছুটিতে উড়ে যান", en: "FLY FOR THE HOLIDAYS", from: "#0b3d6b", to: "#f2a541", plane: true },
+  { bn: "ডাবল বার্গার", en: "DOUBLE BURGER DEAL", from: "#5a1208", to: "#d7461d", burger: true },
+  { bn: "৪জি ইন্টারনেট প্যাক", en: "MORE DATA, LESS PRICE", from: "#3a0b5e", to: "#c2185b", face: true },
 ];
 const BANGLA = "'Dhaka Bangla', 'Noto Sans Bengali', sans-serif";
 const LATIN = "system-ui, 'Helvetica Neue', Arial, sans-serif";
@@ -647,36 +651,18 @@ function fit(ctx, text, size, family, width) {
 // one screen's frame at time t (seconds); k picks what it plays and when it cuts.
 export function drawScreen(ctx, w, h, k, t) {
   const slot = Math.floor(t / 7 + k * 0.37);
-  const kind = (k * 3 + slot) % (ADVERTS.length + 3);
+  // adverts only, and now and then the welcome ticker: no abstract colour loops.
+  const kind = (k * 3 + slot) % (ADVERTS.length + 1);
   const beat = (t * 2 + k) % 1;
   ctx.save();
   if (kind >= ADVERTS.length) {
-    // colour loops: scrolling hue bands, pulsing rings or a ticker.
-    const style = kind - ADVERTS.length;
-    if (style === 0) {
-      for (let x = 0; x < w; x += 8) {
-        ctx.fillStyle = `hsl(${(x * 1.4 + t * 90 + k * 40) % 360} 90% 55%)`;
-        ctx.fillRect(x, 0, 8, h);
-      }
-    } else if (style === 1) {
-      ctx.fillStyle = "#06070c";
-      ctx.fillRect(0, 0, w, h);
-      for (let r = (t * 40) % 24; r < w; r += 24) {
-        ctx.strokeStyle = `hsl(${(r * 2 + t * 60) % 360} 95% 60%)`;
-        ctx.lineWidth = 6;
-        ctx.beginPath();
-        ctx.arc(w / 2, h / 2, r, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-    } else {
-      shade(ctx, 0, 0, w, h, "#081428", "#0d2b5a");
-      const text = "স্বাগতম গুলশান  •  WELCOME TO GULSHAN  •  ";
-      ctx.fillStyle = "#ffd21f";
-      ctx.font = `700 ${h * 0.34}px ${BANGLA}`;
-      const span = ctx.measureText?.(text)?.width || w * 2;
-      const x = -((t * 70) % span);
-      for (let o = x; o < w; o += span) ctx.fillText?.(text, o, h * 0.62);
-    }
+    shade(ctx, 0, 0, w, h, "#081428", "#0d2b5a");
+    const text = "স্বাগতম গুলশান  •  WELCOME TO GULSHAN  •  ";
+    ctx.fillStyle = "#ffd21f";
+    ctx.font = `700 ${h * 0.34}px ${BANGLA}`;
+    const span = ctx.measureText?.(text)?.width || w * 2;
+    const x = -((t * 70) % span);
+    for (let o = x; o < w; o += span) ctx.fillText?.(text, o, h * 0.62);
   } else {
     const ad = ADVERTS[kind];
     shade(ctx, 0, 0, w, h, ad.from, ad.to);
@@ -697,7 +683,7 @@ export function drawScreen(ctx, w, h, k, t) {
       ctx.translate(w - art / 2, h / 2);
       ctx.rotate(Math.sin(t * 1.5) * 0.15);
       ctx.fillRect(-art * 0.18, -h * 0.38, art * 0.36, h * 0.76);
-      ctx.fillStyle = `hsl(${(t * 80) % 360} 80% 55%)`;
+      ctx.fillStyle = beat < 0.5 ? "#4fc3f7" : "#81d4fa";
       ctx.fillRect(-art * 0.14, -h * 0.32, art * 0.28, h * 0.62);
       ctx.restore();
     } else if (ad.bowl) {
@@ -709,6 +695,56 @@ export function drawScreen(ctx, w, h, k, t) {
       ctx.beginPath();
       ctx.arc(w - art / 2, h * 0.55, art * 0.32, Math.PI, Math.PI * 2);
       ctx.fill();
+    } else if (ad.face) {
+      // a model's head and shoulders, flat shapes only.
+      const cx = w - art / 2;
+      ctx.fillStyle = "#2a1a14";
+      ctx.beginPath();
+      ctx.arc(cx, h * 0.4, art * 0.24, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#c98f6b";
+      ctx.beginPath();
+      ctx.ellipse?.(cx, h * 0.44, art * 0.17, art * 0.22, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#f4f1ea";
+      ctx.beginPath();
+      ctx.moveTo(cx - art * 0.42, h);
+      ctx.quadraticCurveTo?.(cx, h * 0.6, cx + art * 0.42, h);
+      ctx.fill();
+    } else if (ad.cone) {
+      const cx = w - art / 2;
+      ctx.fillStyle = "#d9a35b";
+      ctx.beginPath();
+      ctx.moveTo(cx - art * 0.16, h * 0.5);
+      ctx.lineTo(cx + art * 0.16, h * 0.5);
+      ctx.lineTo(cx, h * 0.95);
+      ctx.fill();
+      for (const [dy, c] of [[0.42, "#f7c6d9"], [0.28, "#fff4dc"]]) {
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        ctx.arc(cx, h * dy, art * 0.17, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (ad.plane) {
+      ctx.fillStyle = "#ffd166";
+      ctx.beginPath();
+      ctx.arc(w - art * 0.25, h * 0.3, art * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.save();
+      ctx.translate(w - art * 0.55 + beat * 6, h * 0.6);
+      ctx.rotate(-0.25);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(-art * 0.3, -h * 0.04, art * 0.6, h * 0.08);
+      ctx.fillRect(-art * 0.06, -h * 0.22, art * 0.1, h * 0.44);
+      ctx.fillRect(-art * 0.3, -h * 0.12, art * 0.06, h * 0.12);
+      ctx.restore();
+    } else if (ad.burger) {
+      const cx = w - art / 2;
+      const layers = [["#e0a040", 0.34, 0.12], ["#3f8f3a", 0.47, 0.05], ["#5a2c14", 0.55, 0.1], ["#ffcc33", 0.65, 0.04], ["#e0a040", 0.72, 0.08]];
+      for (const [c, y, d] of layers) {
+        ctx.fillStyle = c;
+        ctx.fillRect(cx - art * 0.32, h * y, art * 0.64, h * d);
+      }
     } else if (ad.coins) {
       for (let i = 0; i < 4; i++) {
         ctx.fillStyle = i % 2 ? "#ffd54a" : "#f2b705";

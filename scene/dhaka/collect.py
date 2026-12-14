@@ -68,6 +68,10 @@ FOOTPRINT_ID = 9_000_000_000_000
 # an open buildings polygon is added only where at most this share of it lies
 # on a mapped osm building, and as much on water.
 OVERLAP = 0.1
+# nor where this share of it lies on a mapped carriageway: a misplaced or misread
+# polygon there becomes a blank wall flush on the footpath once the road clips it
+# (as on banani road 11).
+ON_ROAD = 0.4
 FOOTPRINTS_ATTRIBUTION = (
     "Additional footprints: Google Open Buildings v3, "
     "Open Database License 1.0, https://sites.research.google/gr/open-buildings/"
@@ -479,9 +483,9 @@ def collect(path):
     roadway = union_all([LineString(r["points"]).buffer(r["width"] / 2) for r in roads])
     lakes = union_all(water)
     if FOOTPRINTS:
-        buildings += unmapped(FOOTPRINTS, buildings, lakes)
+        buildings += unmapped(FOOTPRINTS, buildings, lakes, roadway)
     if OVERTURE:
-        buildings += overture(OVERTURE, buildings, lakes)
+        buildings += overture(OVERTURE, buildings, lakes, roadway)
     park_index = STRtree([Polygon(p) for p in parks])
     return {
         "attribution": ATTRIBUTION,
@@ -512,7 +516,7 @@ def landmark_footprints():
     return [Polygon([(x, -z) for x, z in s["footprint"]]).buffer(0) for s in json.loads(out.stdout)]
 
 
-def unmapped(path, found, lakes):
+def unmapped(path, found, lakes, roadway):
     """open buildings v3 polygons that osm has not mapped, as survey buildings."""
     mapped = STRtree([shape for shape, _ in found])
     sites = landmark_footprints()
@@ -536,6 +540,8 @@ def unmapped(path, found, lakes):
         )
         if overlap > OVERLAP * shape.area or lakes.intersection(shape).area > OVERLAP * shape.area:
             continue
+        if roadway.intersection(shape).area > ON_ROAD * shape.area:
+            continue
         if any(site.intersects(shape) for site in sites):
             continue
         measured = HEIGHTS.measure(scale(shape, 1, -1, origin=(0, 0))) if HEIGHTS else None
@@ -553,7 +559,7 @@ def unmapped(path, found, lakes):
     return added
 
 
-def overture(path, found, lakes):
+def overture(path, found, lakes, roadway):
     """overture's ml footprints where neither osm nor open buildings has one, and
     overture heights for buildings that are still guessed."""
     rows = list(csv.DictReader(path.open()))
@@ -582,6 +588,8 @@ def overture(path, found, lakes):
             continue
         overlap = sum(found[i][0].intersection(shape).area for i in hits)
         if overlap > OVERLAP * shape.area or lakes.intersection(shape).area > OVERLAP * shape.area:
+            continue
+        if roadway.intersection(shape).area > ON_ROAD * shape.area:
             continue
         if any(site.intersects(shape) for site in sites):
             continue

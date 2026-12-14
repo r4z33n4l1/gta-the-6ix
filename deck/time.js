@@ -562,15 +562,15 @@ export function createTime(scene, renderer, sky, street, district) {
   scene.add(sun, sun.target, ambient);
   scene.environment = street;
   // a city may tune its air (place.air): haze colours, density, exposure and the low sun.
-  const air = place.air ?? {};
-  const density = air.density ?? 0.00115;
-  scene.fog = new T.FogExp2(air.day ?? 0xc5d7e8, density);
+  const cityAir = place.air ?? {};
+  const density = cityAir.density ?? 0.00115;
+  scene.fog = new T.FogExp2(cityAir.day ?? 0xc5d7e8, density);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = air.exposure ?? 1.03;
+  renderer.toneMappingExposure = cityAir.exposure ?? 1.03;
   const direction = { value: new T.Vector3() };
   const daylight = { value: 1 },
     dusk = { value: 0 };
@@ -578,12 +578,12 @@ export function createTime(scene, renderer, sky, street, district) {
   const lights = cityLights(scene, district);
   const shadowDirection = new T.Vector3();
   const desired = new T.Vector3();
-  const amber = new T.Color(air.sun ?? 0xff8237),
+  const amber = new T.Color(cityAir.sun ?? 0xff8237),
     white = new T.Color(0xffead0);
   const air = new T.Color(0xcce0ff),
     ground = new T.Color(0xb3a798);
-  const overcast = new T.Color(air.dusk ?? 0xdf9e92);
-  const fogDay = new T.Color(air.day ?? 0xc5d7e8),
+  const overcast = new T.Color(cityAir.dusk ?? 0xdf9e92);
+  const fogDay = new T.Color(cityAir.day ?? 0xc5d7e8),
     fogAir = new T.Color(0xbcbec9);
   let lastHour, lastMode, lit;
   function update(pose, hour, flight, broken = "") {
@@ -604,7 +604,7 @@ export function createTime(scene, renderer, sky, street, district) {
       sun.color.copy(amber).lerp(white, smooth(0.06, 0.58, s.y));
       scene.environmentIntensity = mix(0.118, 0.48, s.day);
       scene.fog.color
-        .setHex(air.night ?? 0x1d2c47)
+        .setHex(cityAir.night ?? 0x1d2c47)
         .lerp(flight ? fogAir : fogDay, s.day)
         .lerp(overcast, s.twilight * 0.83);
       scene.fog.density = flight ? mix(0.00012, 0.000235, s.day) : density;
