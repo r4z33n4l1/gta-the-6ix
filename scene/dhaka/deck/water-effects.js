@@ -215,7 +215,7 @@ export function mountWater({ view, scene, signal }) {
   }
   // a splash of droplets and rings where something hits the water.
   function splash(x, surface, z, size, rand = Math.random) {
-    const n = Math.round(8 + 70 * size);
+    const n = Math.round(8 + 110 * size);
     for (let i = 0; i < n; i++) {
       const a = rand() * Math.PI * 2;
       const out = (0.6 + 2.6 * rand()) * (0.4 + size);
@@ -263,7 +263,7 @@ export function mountWater({ view, scene, signal }) {
       pos[i * 3] = p.x;
       pos[i * 3 + 1] = p.y;
       pos[i * 3 + 2] = p.z;
-      alpha[i] = 0.85 * (1 - p.age / p.life);
+      alpha[i] = 0.95 * (1 - (p.age / p.life) ** 2);
       size[i] = p.size;
     }
     drops.points.visible = busy;
@@ -325,6 +325,7 @@ export function mountWater({ view, scene, signal }) {
       const target = next.carSurface - carSink(next.sunk) + bob;
       carY = carY === null ? next.carSurface - 0.15 : damp(carY, target, 5, dt);
       pose.carY = carY;
+      pose.wetCar = true;
       busy ||= next.sunk < SETTLE;
       if (next.sunk > FLOAT && next.sunk < SETTLE && clock > nextGlug) {
         nextGlug = clock + 0.6 + Math.random() * 0.7;
@@ -339,8 +340,12 @@ export function mountWater({ view, scene, signal }) {
       const target = next.surface - next.depth;
       carY = carY === null ? target : damp(carY, target, 6, dt);
       pose.carY = carY;
+      pose.wetCar = true;
     } else {
+      // hand the heights back to the road once out of the water: only the
+      // values this file set, never a raised road's.
       carY = null;
+      if (pose.wetCar) delete pose.carY, delete pose.wetCar;
     }
 
     // the player: wading on the bed, or swimming with the eye at the surface.
@@ -351,7 +356,11 @@ export function mountWater({ view, scene, signal }) {
       const target = swimming ? next.surface - SWIM_FEET - next.dive * DIVE : next.surface - next.depth;
       roadY = roadY === null ? target : damp(roadY, target, swimming ? 7 : 9, dt);
       pose.roadY = roadY;
-    } else roadY = null;
+      pose.wetRoad = true;
+    } else {
+      roadY = null;
+      if (pose.wetRoad) delete pose.roadY, delete pose.wetRoad;
+    }
     if (swimming) pose.swim = Math.round(next.dive * 100) / 100;
     else delete pose.swim;
     const underwater = swimming && next.dive * DIVE > SWIM_EYE + 0.05;
@@ -452,11 +461,11 @@ export function mountWater({ view, scene, signal }) {
     const fx = Math.sin(heading),
       fz = -Math.cos(heading);
     const dive = state.dive;
-    const want = [x - fx * 3.4, state.surface + 1.15 - dive * 2.3, z - fz * 3.4];
+    const want = [x - fx * 2.7, state.surface + 0.95 - dive * 2.1, z - fz * 2.7];
     if (!camState.at) camState.at = want;
     else camState.at = camState.at.map((v, i) => damp(v, want[i], 6, dt));
     cam.position.set(...camState.at);
-    cam.lookAt(x + fx * 2.6, state.surface + 0.05 - dive * 1.9, z + fz * 2.6);
+    cam.lookAt(x + fx * 2.2, state.surface - 0.1 - dive * 1.8, z + fz * 2.2);
     const underwater = cam.position.y < state.surface - 0.04;
     if (view.dataset.underwater !== String(underwater)) view.dataset.underwater = String(underwater);
     return true;
