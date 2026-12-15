@@ -100,13 +100,13 @@ uniform float uTime;
 uniform float uCaustic;
 float causticAt(vec2 p, float t) {
   // soft dappled cells of focused light that wander with the surface.
-  vec2 q = p * 0.6;
+  vec2 q = p * 1.5;
   float c = 0.0;
   for (int i = 0; i < 3; i++) {
-    q = vec2(q.x + 0.8 * sin(q.y * 1.3 + t * 0.5), q.y + 0.8 * cos(q.x * 1.1 - t * 0.43));
-    c += pow(0.5 + 0.5 * sin(q.x * 2.1) * sin(q.y * 2.1), 5.0);
+    q = vec2(q.x + 0.7 * sin(q.y * 1.3 + t * 0.6), q.y + 0.7 * cos(q.x * 1.1 - t * 0.5));
+    c += pow(0.5 + 0.5 * sin(q.x * 2.3) * sin(q.y * 2.3), 7.0);
   }
-  return c * 0.55;
+  return c * 0.7;
 }`,
         )
         .replace(
@@ -201,8 +201,10 @@ transformed.z += cos(uTime * 0.8 + root * 1.3) * 0.18 * bend;`,
     let n = 0;
     // weeds grow in beds of a few dozen blades.
     for (let bedIndex = 0; bedIndex < 16 && n < WEEDS; bedIndex++) {
-      const cx = (rand() - 0.5) * 100,
-        cz = (rand() - 0.5) * 100;
+      // the first beds grow near the drop, where the bell comes down.
+      const spread = bedIndex < 6 ? 30 : 100;
+      const cx = (rand() - 0.5) * spread,
+        cz = (rand() - 0.5) * spread;
       for (let k = 0; k < 35 && n < WEEDS; k++, n++) {
         const x = cx + (rand() - 0.5) * 9,
           z = cz + (rand() - 0.5) * 9;
@@ -227,8 +229,10 @@ transformed.z += cos(uTime * 0.8 + root * 1.3) * 0.18 * bend;`,
     const o = new T.Object3D(),
       c = new T.Color();
     for (let i = 0; i < PEBBLES; i++) {
-      const x = (rand() - 0.5) * 120,
-        z = (rand() - 0.5) * 120;
+      // half the pebbles lie within 20 m of the drop.
+      const reach = i % 2 ? 40 : 120;
+      const x = (rand() - 0.5) * reach,
+        z = (rand() - 0.5) * reach;
       const r = 0.04 + rand() ** 3 * 0.35;
       o.position.set(x, bedAt(x, z) - r * 0.3, z);
       o.rotation.set(rand() * 3, rand() * 3, rand() * 3);
@@ -284,7 +288,7 @@ transformed.z += cos(uTime * 0.8 + root * 1.3) * 0.18 * bend;`,
     const holder = new T.Group();
     wheel.rotation.x = Math.PI / 2 - 0.25;
     holder.add(wheel);
-    settle(holder, ...spot(5, 9), -0.08, 0, 0, "an old rickshaw wheel");
+    settle(holder, ...spot(3, 6), -0.08, 0, 0, "an old rickshaw wheel");
   }
   // bottles: green and brown glass, some upright, most fallen.
   {
@@ -292,7 +296,7 @@ transformed.z += cos(uTime * 0.8 + root * 1.3) * 0.18 * bend;`,
     body.translate(0, 0.1, 0);
     const neck = geo(new T.CylinderGeometry(0.013, 0.03, 0.09, 8));
     neck.translate(0, 0.245, 0);
-    const [bx, bz] = spot(9, 16);
+    const [bx, bz] = spot(5, 9);
     for (let i = 0; i < 12; i++) {
       const b = new T.Group();
       const m = i % 3 ? glassGreen : glassBrown;
@@ -302,10 +306,10 @@ transformed.z += cos(uTime * 0.8 + root * 1.3) * 0.18 * bend;`,
     }
   }
   // a tyre half sunk on its side.
-  settle(new T.Mesh(geo(new T.TorusGeometry(0.32, 0.12, 8, 16)), rubber), ...spot(12, 20), 0.06, Math.PI / 2 - 0.3, 0.1, "a tyre");
+  settle(new T.Mesh(geo(new T.TorusGeometry(0.32, 0.12, 8, 16)), rubber), ...spot(6, 11), 0.06, Math.PI / 2 - 0.3, 0.1, "a tyre");
   // drain pipes: two concrete, one iron, half buried across the bed.
   {
-    const [px, pz] = spot(14, 22);
+    const [px, pz] = spot(8, 13);
     for (let i = 0; i < 3; i++) {
       const pipe = new T.Mesh(geo(new T.CylinderGeometry(i < 2 ? 0.45 : 0.2, i < 2 ? 0.45 : 0.2, i < 2 ? 2.4 : 6, 12, 1, true)), i < 2 ? concrete : rust);
       const holder = new T.Group();
@@ -326,7 +330,7 @@ transformed.z += cos(uTime * 0.8 + root * 1.3) * 0.18 * bend;`,
     const holder = new T.Group();
     hull.rotation.set(0.05, 0, 0.42);
     holder.add(hull);
-    const [wx, wz] = spot(16, 24);
+    const [wx, wz] = spot(9, 14);
     settle(holder, wx, wz, 0.32, 0, 0, "a sunken noka");
   }
   // the bridge piers overhead stand on square footings, the columns furred
@@ -336,7 +340,7 @@ transformed.z += cos(uTime * 0.8 + root * 1.3) * 0.18 * bend;`,
     column.translate(0, 0.5, 0);
     const footing = geo(new T.BoxGeometry(3.2, 0.9, 3.2));
     footing.translate(0, 0.45, 0);
-    const list = piers.length ? piers : [{ x: spot(20, 26)[0], z: spot(20, 26)[1], r: 0.9, old: true }];
+    const list = piers.length ? piers : [{ x: spot(11, 15)[0], z: spot(11, 15)[1], r: 0.9, old: true }];
     // pier offsets are world metres from the drop, the dive's own frame.
     for (const [i, p] of list.entries()) {
       const { x, z } = p;
