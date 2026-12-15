@@ -577,11 +577,13 @@ export function createNoka({ view, world, scene, district, controls }) {
     const steps = phase === "ride" ? SPEEDS[speedIndex] : 1;
     accumulator = Math.min(accumulator + dt * steps, 0.25 * steps);
     let working = false;
+    // the current, the depth and the breeze change slowly: once a frame will do.
+    const w = waterAt(boat.x, boat.z);
+    const env = { flow: w.wet ? w.flow : [0, 0], wind: wind(clockTime), depth: w.wet ? w.depth : 0 };
     while (accumulator >= NOKA_DT) {
       accumulator -= NOKA_DT;
       const i = input();
-      const w = waterAt(boat.x, boat.z);
-      stepNoka(boat, variant, i, { flow: w.flow, wind: wind(clockTime), depth: w.depth }, waters);
+      stepNoka(boat, variant, i, env, waters);
       working = i.forward !== 0 || i.turn !== 0;
       if (boat.hit) bumps++;
     }
