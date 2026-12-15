@@ -490,7 +490,7 @@ export function createPeople(scene, renderer, simulate, size = capacity) {
     const prone = fade(motion);
     const tilt = 0.28 + 1.12 * prone;
     const hips = 0.924;
-    const sink = 0.44 - 0.28 * prone + 1.5 * dive + 0.025 * Math.sin(seconds * 1.7 + c.look);
+    const sink = 0.44 - 0.46 * prone + 1.5 * dive + 0.025 * Math.sin(seconds * 1.7 + c.look);
     const ct = Math.cos(tilt),
       st = Math.sin(tilt);
     root.position.set(
