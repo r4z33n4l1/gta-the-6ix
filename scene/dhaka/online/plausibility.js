@@ -24,6 +24,9 @@ export const maxSpeed = {
   // a passenger in a hired cng or rickshaw (hail.js) can fast-forward the
   // autopilot ×4: 4 × 11 m/s and 4 × 4.6 m/s, with the same headroom.
   "cng-ride": 55, "rickshaw-ride": 24,
+  // a noka: rowed at about 2 m/s, the shallow engine near 4.5, and a majhi's
+  // ride fast-forwarded ×8 (noka.js), with the same headroom.
+  noka: 24,
 };
 // a rider's speed class. a hired cng is not driven, so it has its own limit.
 const riders = { cng: "cng-ride", rickshaw: "rickshaw-ride" };
@@ -32,7 +35,7 @@ const riders = { cng: "cng-ride", rickshaw: "rickshaw-ride" };
 export const slackMeters = 25;
 export const stepGrace = 1.25;
 // reasons a client may give for a jump.
-export const sanctioned = new Set(["restart", "fly", "metro", "boat", "bus", "cng", "rickshaw", "garage", "race", "resume"]);
+export const sanctioned = new Set(["restart", "fly", "metro", "boat", "bus", "cng", "rickshaw", "noka", "garage", "race", "resume"]);
 export const travelsPerMinute = 8;
 // a notice excuses the next jump within this time.
 export const travelWindowMs = 20_000;

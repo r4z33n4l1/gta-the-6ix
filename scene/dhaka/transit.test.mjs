@@ -145,7 +145,7 @@ test("each expressway carriageway leaves a playable street, climbs, and returns 
   expect(decks.length).toBeGreaterThan(10);
 });
 
-test("the map layer draws the expressway, the metro and the buses", () => {
+test("the map layer draws the expressway, the metro, the buses and the noka ghats", () => {
   const calls = [];
   const ctx = new Proxy(
     {},
@@ -157,6 +157,8 @@ test("the map layer draws the expressway, the metro and the buses", () => {
   drawTransitLayer(ctx, { X: (z) => 400 - z * 0.1, Y: (x) => 300 + x * 0.1, scale: 0.1, w: 800, h: 600 });
   expect(calls.filter((c) => c === "stroke").length).toBeGreaterThan(20);
   expect(calls).toContain("fillText");
+  // each noka ghat in view is a small hull.
+  expect(calls.filter((c) => c === "quadraticCurveTo").length).toBeGreaterThanOrEqual(4);
 });
 
 test("only the regional boxes on the viaduct, the stations and the decks are cleared", async () => {

@@ -62,10 +62,10 @@ pub struct Spec {
 }
 pub fn spec(v: Variant) -> Spec {
     match v {
-        Variant::Oars => Spec { height: 1.25, force: 300., period: 1.5, arm: 0.8, windage: 1.1 },
+        Variant::Oars => Spec { height: 1.45, force: 300., period: 1.5, arm: 0.8, windage: 1.1 },
         Variant::Chhoi => Spec { height: 1.85, force: 300., period: 1.5, arm: 0.8, windage: 2.2 },
-        Variant::Pole => Spec { height: 1.4, force: 640., period: 2.2, arm: 0.7, windage: 1.2 },
-        Variant::Motor => Spec { height: 1.3, force: 1100., period: 1., arm: 0., windage: 1.2 },
+        Variant::Pole => Spec { height: 1.5, force: 640., period: 2.2, arm: 0.7, windage: 1.2 },
+        Variant::Motor => Spec { height: 1.45, force: 1100., period: 1., arm: 0., windage: 1.2 },
     }
 }
 

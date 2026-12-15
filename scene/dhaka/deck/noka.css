@@ -1,0 +1,93 @@
+/* the noka: hiring at a ghat, the boat's own bar and the dive's porthole. the
+   dialog, the bar and the bubble reuse gameplay.css's .dhaka-hail rules. */
+.road-view .dhaka-noka .noka-call {
+  bottom: 170px;
+  background: #f4a923 !important;
+}
+.road-view .dhaka-noka .noka-variants {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 8px 0;
+}
+.road-view .dhaka-noka .noka-variants button {
+  height: 40px;
+  background: #ffffff14;
+  justify-content: flex-start !important;
+}
+.road-view .dhaka-noka .noka-variants button[aria-checked="true"] {
+  background: #f4a92333 !important;
+  box-shadow: 0 0 0 2px #f4a923 inset;
+}
+.road-view .dhaka-noka .noka-hud {
+  bottom: 120px;
+}
+.road-view .dhaka-noka .noka-hud p {
+  margin: 0 0 4px;
+}
+.road-view .dhaka-noka .noka-hint {
+  font-size: 12.5px;
+  color: var(--dhaka-muted, #c9d6cf);
+  min-height: 1em;
+}
+.road-view .dhaka-noka .noka-hud button:disabled {
+  opacity: 0.45;
+}
+.road-view .dhaka-noka .noka-bubble {
+  top: 90px;
+}
+/* the dive: a brass-ringed porthole over the canvas and a small status card. */
+.road-view .dhaka-dive {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+.road-view .dhaka-dive .dive-porthole {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 62% 70% at 50% 48%, transparent 76%, #0b1208cc 86%, #070b05 100%);
+}
+.road-view .dhaka-dive .dive-hud {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  width: min(520px, calc(100% - 32px));
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: #0d1a10d9;
+  color: #e9f0dc;
+  text-align: center;
+  font-size: 13.5px;
+  pointer-events: auto;
+}
+.road-view .dhaka-dive .dive-hud p {
+  margin: 2px 0;
+}
+.road-view .dhaka-dive .dive-sight {
+  color: #f4d28a;
+  min-height: 1em;
+}
+.road-view .dhaka-dive .dive-keys {
+  font-size: 12px;
+  color: #b9c7ae;
+}
+.road-view .dhaka-dive .dive-up {
+  margin-left: 6px;
+  height: 32px;
+  background: #f4a923 !important;
+  color: #1c1304 !important;
+  font-weight: 650;
+}
+.road-view .dhaka-dive [lang="bn"] {
+  font-family: "Dhaka Bangla", var(--dhaka-font, sans-serif);
+}
+@media (max-width: 640px) {
+  .road-view .dhaka-noka .noka-hud {
+    bottom: 170px;
+  }
+  .road-view .dhaka-noka .noka-call {
+    bottom: 210px;
+  }
+}

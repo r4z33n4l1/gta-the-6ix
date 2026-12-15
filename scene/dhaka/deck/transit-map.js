@@ -1,9 +1,11 @@
 import { line6 } from "./metro-line.js";
 import { busRoutes } from "./bus-routes.js";
 import { decks, lanes } from "./expressway-decks.js";
+import { ghats } from "./noka-waters.js";
 
 // the transit layer on the m map and the regional atlas: the elevated
-// expressway, mrt line 6 with its stations, and the bus routes with their stops.
+// expressway, mrt line 6 with its stations, the bus routes with their stops
+// and the ghats where a noka can be hired.
 // view is the map's { X(z), Y(x), scale, w, h }: screen x from game z, y from x.
 
 const EXPRESSWAY = "#f0a23a";
@@ -52,6 +54,33 @@ export function drawTransitLayer(ctx, view) {
         ctx.strokeStyle = r.colour;
         ctx.stroke();
       }
+  }
+  // the noka ghats: a small hull in marigold, named when close.
+  for (const g of ghats) {
+    const [x, z] = g.berth;
+    if (!visible(x, z)) continue;
+    const u = X(z),
+      v = Y(x),
+      r = Math.max(4, 7 * Math.min(1, scale * 3));
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(u - r * 1.3, v - r * 0.3);
+    ctx.quadraticCurveTo(u, v + r * 1.3, u + r * 1.3, v - r * 0.3);
+    ctx.closePath();
+    ctx.fillStyle = "#f4a923";
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = "#2a1a04";
+    ctx.stroke();
+    if (scale > 0.05) {
+      ctx.font = "600 11px system-ui, sans-serif";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = "#2a1a04";
+      ctx.fillStyle = "#ffe7b8";
+      ctx.strokeText("Noka · " + g.name.replace(/ (Noka )?Ghat$/, ""), u + r * 1.6, v);
+      ctx.fillText("Noka · " + g.name.replace(/ (Noka )?Ghat$/, ""), u + r * 1.6, v);
+    }
   }
   // mrt line 6 and its stations.
   stroke(ctx, view, line6.path, Math.max(3, 7 * scale) + 2.4, "#06190f");

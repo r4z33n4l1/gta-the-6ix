@@ -18,14 +18,14 @@ export const BEAM = 1.7;
 export const HEADROOM = 0.15;
 
 // the four nokas a majhi hires out. height is the boat's highest point above
-// the water with its crew sitting or crouched: the chhoi's woven canopy stands
-// tallest. force in newtons; period is the stroke in seconds; arm is how far
+// the water, the upswept stem, with its crew sitting or crouched: the chhoi's
+// woven canopy stands tallest. force in newtons; period is the stroke in seconds; arm is how far
 // off the centreline the oars or pole bite.
 export const VARIANTS = {
-  oars: { height: 1.25, force: 300, period: 1.5, arm: 0.8, windage: 1.1, en: "Oars", bn: "বৈঠা" },
+  oars: { height: 1.45, force: 300, period: 1.5, arm: 0.8, windage: 1.1, en: "Oars", bn: "বৈঠা" },
   chhoi: { height: 1.85, force: 300, period: 1.5, arm: 0.8, windage: 2.2, en: "Chhoi canopy", bn: "ছই" },
-  pole: { height: 1.4, force: 640, period: 2.2, arm: 0.7, windage: 1.2, en: "Lagi pole", bn: "লগি" },
-  motor: { height: 1.3, force: 1100, period: 1, arm: 0, windage: 1.2, en: "Shallow engine", bn: "শ্যালো ইঞ্জিন" },
+  pole: { height: 1.5, force: 640, period: 2.2, arm: 0.7, windage: 1.2, en: "Lagi pole", bn: "লগি" },
+  motor: { height: 1.45, force: 1100, period: 1, arm: 0, windage: 1.2, en: "Shallow engine", bn: "শ্যালো ইঞ্জিন" },
 };
 export const MASS = 420;
 export const INERTIA = (MASS * LENGTH * LENGTH) / 14;

@@ -13,6 +13,7 @@ import { WATER, boatPose, clamp, stopsAhead } from "./water-service.js";
 import { BOARDING, kerbArrival, nearestJetty, waterNetwork } from "./water-network.js";
 import { createBoatKit } from "./boats.js";
 import { createRides, ICONS } from "./rides.js";
+import { createNoka, nokaIcon } from "./noka.js";
 
 // dhaka never loads the toronto streetcar and subway data.
 export function transitData() {
@@ -90,6 +91,9 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
     select = el("select");
   // mrt line 6 and the buses: their own pane, cameras and clock (rides.js).
   const rides = createRides({ view, scene, world, renderer, controls });
+  // the nokas for hire at the ghats, rowed or ridden (noka.js). made before
+  // the keys below, so its own keys are heard first while afloat.
+  const noka = createNoka({ view, world, scene, district, controls });
   // what b and the transit button board: the nearest jetty, station or stop.
   let pick = null;
   // a start link (?start=mrt) names a ride to open once the street is ready:
@@ -100,6 +104,7 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
     const [kind, name] = station.split(":");
     stationDone = true;
     if (kind === "water") return open(jetties.find((j) => j.id === name) ?? near);
+    if (kind === "noka") return noka.rentAt(name);
     if (kind === "metro") {
       const k = rides.metro.stations.findIndex((st) => st.name === name);
       return rides.open({ kind, line: rides.metro, stop: Math.max(0, k) });
@@ -245,9 +250,11 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
     redraw();
   }
   function toggle() {
-    if (mode) close();
+    if (noka.busy) noka.close();
+    else if (mode) close();
     else if (rides.active) rides.close();
-    else if (pick && pick.kind !== "water") rides.open(pick);
+    else if (pick?.kind === "noka" && button.dataset.near?.startsWith("noka:")) noka.rent(pick.ghat);
+    else if (pick && pick.kind !== "water" && pick.kind !== "noka") rides.open(pick);
     else open();
   }
   function cycle() {
@@ -378,15 +385,18 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
       if (mode) rig.park(pose);
     }
     if (flight && mode) close();
+    if (flight && noka.busy) noka.close();
+    // the noka's eye while afloat; its hire button while on foot near a ghat.
+    const nokaEye = noka.update(pose, dt, camera, hour, Boolean(flight || mode || rides.active));
     service.update(dt);
     const boat = mode ? service.focus : null;
     if (boat?.arrived && alight >= 0 && boat.called === alight) {
       ashore(boat.line.stops[alight].jetty);
     }
-    if (station && !stationDone && !flight && !mode && !rides.active) openPending();
+    if (station && !stationDone && !flight && !mode && !rides.active && !noka.busy) openPending();
     const riding = mode ? service.focus : null;
     const rideEye = rides.update(pose, dt, flight, hour, camera, traffic.fleet);
-    let eye = rides.active ? rideEye : flight || pose;
+    let eye = rides.active ? rideEye : nokaEye ?? (flight || pose);
     if (riding) {
       const p = boatPose(riding);
       const heading = Math.atan2(p.dx, -p.dz);
@@ -394,19 +404,21 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
       cameraView(camera, riding);
       redraw();
     }
-    draw(riding || rides.active ? eye : flight || pose, flight, sunlight(hour).lights);
+    draw(riding || rides.active || nokaEye ? eye : flight || pose, flight, sunlight(hour).lights);
     surface.visible = piers.visible = !flight || flight.y < 2500;
     const moving = walkers.update(eye, dt, flight, hour, closedRoad);
     // street traffic yields to the transit buses as toronto's does to streetcars.
     const driving = traffic.update(eye, dt, flight, hour, walkers.people, rides.vehicles, closedRoad, trafficCamera(camera));
-    if (!mode && !rides.active && !flight) {
+    if (!mode && !rides.active && !flight && !noka.busy) {
       const { jetty, distance } = nearestJetty(pose.x, pose.z);
       const slow = Math.abs(pose.speed || 0) < 4;
       const at = distance < BOARDING && slow ? jetty : null;
       // the jetty, the station or the bus stop whose boarding area is nearest.
       const ride = rides.nearest(pose);
       const water = { kind: "water", jetty, distance, radius: BOARDING, en: jetty.name, bn: jetty.bn };
-      const best = ride && ride.distance - ride.radius < distance - BOARDING ? ride : water;
+      // a ghat's noka competes with the taxi jetty, the station and the stop.
+      const boat = noka.nearest(pose);
+      const best = [ride, boat].filter(Boolean).reduce((a, b) => (b.distance - b.radius < a.distance - a.radius ? b : a), water);
       const near_ = slow && best.distance < best.radius ? best : null;
       const key = near_ ? near_.kind + ":" + near_.en : "";
       if (at !== near || key !== button.dataset.near || !button.dataset.ready) {
@@ -415,11 +427,11 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
         button.dataset.ready = "true";
         button.dataset.near = key;
         const span = button.querySelector("span");
-        const verb = { water: "Board", metro: "MRT", bus: "Bus" }[pick.kind];
+        const verb = { water: "Board", metro: "MRT", bus: "Bus", noka: "Noka" }[pick.kind];
         if (near_) bilingual(span, verb + " · " + near_.en, near_.bn);
         else bilingual(span, "Transit", "যাতায়াত");
-        button.querySelector("svg").outerHTML = pick.kind === "water" ? boatIcon : ICONS[pick.kind];
-        button.title = near_ ? verb + " at " + near_.en + " (B)" : "Ride Dhaka's metro, buses and boats (B)";
+        button.querySelector("svg").outerHTML = pick.kind === "water" ? boatIcon : pick.kind === "noka" ? nokaIcon : ICONS[pick.kind];
+        button.title = near_ ? verb + " at " + near_.en + " (B)" : "Ride Dhaka's metro, buses, boats and nokas (B)";
         button.dataset.jetty = near && best.kind === "water" ? near.id : "";
         // the regional metro panel leaves b to these while one is near.
         if (near_) view.dataset.jettyNear = key;
@@ -435,15 +447,16 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
     ]) {
       if (view.dataset[key] !== String(value)) view.dataset[key] = String(value);
     }
-    return { eye, fleet: traffic.fleet, active: moving || driving || meshes.size > 0 || Boolean(mode) || rides.active || rides.moving };
+    return { eye, fleet: traffic.fleet, active: moving || driving || meshes.size > 0 || Boolean(mode) || rides.active || rides.moving || noka.busy };
   }
 
   return {
     get active() {
-      return !!mode || rides.active;
+      return !!mode || rides.active || noka.active;
     },
     // the boat's position while riding, for streaming the regional world.
     get rider() {
+      if (noka.active) return noka.rider;
       if (rides.active) return rides.rider;
       if (!mode || !service.focus) return null;
       const p = boatPose(service.focus);
@@ -453,7 +466,8 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
       sound.toggle(silent());
     },
     update,
-    underground: () => false,
+    // the noka's dive to the lakebed draws its own world (underwater.js).
+    underground: (dt) => noka.underground(dt, renderer),
     mute() {},
     openStation(spec) {
       if (spec !== station) {
@@ -465,10 +479,12 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
     close() {
       close();
       rides.close();
+      noka.close();
     },
     board: open,
     rides,
     drag(dx, dy) {
+      if (noka.active) return noka.drag(dx, dy);
       if (rides.active) return rides.drag(dx, dy);
       angle += (view3 === 1 ? -1 : 1) * dx * 0.005;
       tilt = clamp(tilt + (view3 === 1 ? 1 : -1) * dy * 0.003, -0.25, 0.8);
@@ -483,6 +499,7 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
       kit.dispose();
       traffic.dispose();
       rides.dispose();
+      noka.dispose();
       button.remove();
       pane.remove();
       css.remove();

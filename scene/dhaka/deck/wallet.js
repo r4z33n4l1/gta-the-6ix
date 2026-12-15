@@ -94,3 +94,10 @@ export function createWallet(storage = globalThis.localStorage) {
     },
   };
 }
+
+// the one wallet a page plays with: gameplay's fares and the noka's hires
+// share it, so neither overwrites the other's save.
+let shared = null;
+export function sharedWallet() {
+  return (shared ??= createWallet());
+}

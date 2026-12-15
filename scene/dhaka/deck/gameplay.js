@@ -11,7 +11,7 @@ import { surfaceHeight } from "./spatial.js";
 import { roadClass } from "./street.js";
 import { chooseOffer, clock, createTrip, modeFor, modes, roadIndex } from "./fares.js";
 import { checkpoint, closures, createCheckpoint, floodClock, openRoads, plan } from "./dhaka-hazards.js";
-import { bangla, createWallet, takaBn, taka } from "./wallet.js";
+import { bangla, sharedWallet, takaBn, taka } from "./wallet.js";
 import { createHail } from "./hail.js";
 
 const TICKS = 60;
@@ -25,7 +25,7 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
   css.href = new URL("gameplay.css", import.meta.url).href;
   view.append(css);
 
-  const wallet = createWallet();
+  const wallet = sharedWallet();
   const directions = races.directions;
   const lengths = new Map();
   const route = (a, b) => {
@@ -456,7 +456,8 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
     const riding = hail.update(pose, {
       dt, busy: busy || raceBusy, hour, fleet, signal: traffic, hazard, raining, level,
     });
-    if (riding) showWallet();
+    // a noka hire (noka.js) pays from the same wallet.
+    showWallet();
     for (const f of hazard.water) {
       const sheet = waterSheet(f);
       sheet.visible = f.depth > 0.02;

@@ -197,3 +197,65 @@ test("renting a noka: a bilingual bargain, then the wallet pays once", () => {
   b.offer(100);
   expect([a.state, a.ask, a.line]).toEqual([b.state, b.ask, b.line]);
 });
+
+test("the noka models are textureless primitives no taller than the clearance they are checked at", async () => {
+  const M = await import(join(stage, "noka-model.js"));
+  const kit = M.createNokaKit();
+  for (const variant of Object.keys(P.VARIANTS))
+    for (const crew of [{}, { rower: "majhi", passenger: true }, { rower: "player" }]) {
+      const { geometry, top } = kit.model(variant, M.ACCENTS[0], crew);
+      expect(geometry.getAttribute("uv")).toBeUndefined();
+      geometry.computeBoundingBox();
+      const b = geometry.boundingBox;
+      expect(b.max.z - b.min.z).toBeLessThan(P.LENGTH + 3.4);
+      expect(b.max.x - b.min.x).toBeLessThan(P.BEAM + 0.8);
+      // the boat itself, crew seated, fits under the height the bridges check.
+      if (variant !== "pole" || !crew.rower) expect(top).toBeLessThanOrEqual(P.VARIANTS[variant].height + 0.02);
+      const boat = kit.create(variant, M.ACCENTS[1], crew);
+      boat.update({ x: 900, z: 100, hx: 0, hz: 1, speed: 1.5, phase: 0.3, working: true, clock: 2 });
+      expect(boat.group.position.x).toBe(900);
+      boat.dispose();
+    }
+  const walks = kit.landings(W.ghats);
+  expect(walks.geometry.getAttribute("position").count).toBeGreaterThan(100);
+  for (const m of Object.values(kit.materials)) expect(m.map ?? null).toBeNull();
+  kit.dispose();
+});
+
+test("the lakebed is built only when diving, from primitives, and surfaces cleanly", async () => {
+  // the dive is a dynamic import, never a static one: it costs nothing until used.
+  const source = readFileSync(join(import.meta.dir, "deck/noka.js"), "utf8");
+  expect(source).not.toMatch(/^import .*underwater/m);
+  expect(source).toMatch(/import\("\.\/underwater\.js"\)/);
+  // a document just big enough for the overlay.
+  const node = () => ({ dataset: {}, textContent: "", innerHTML: "", append() {}, remove() {}, addEventListener() {}, querySelector: () => node() });
+  const before = globalThis.document;
+  globalThis.document = { createElement: () => node() };
+  const U = await import(join(stage, "underwater.js"));
+  const M = await import(join(stage, "noka-model.js"));
+  const kit = M.createNokaKit();
+  const view = node();
+  let surfaced = 0;
+  const dive = U.createUnderwater({ view, seed: 42, depth: 2.6, heading: 0.4, piers: [{ x: 12, z: -6, r: 0.9 }], place: "Hatirjheel Lake", hour: 15, wreck: kit.model("oars", "#4d5a48", {}).geometry, onSurface: () => surfaced++ });
+  const names = dive.sights.map((s) => s.name);
+  for (const want of ["an old rickshaw wheel", "bottles", "a tyre", "drain pipes", "a sunken noka", "a bridge pier's footing"]) expect(names).toContain(want);
+  let rendered = 0;
+  const renderer = { getSize: (v) => v.set(1280, 720), render: () => rendered++ };
+  for (let i = 0; i < 400; i++) dive.render(renderer, 1 / 30);
+  expect(rendered).toBe(400);
+  expect(view.dataset.dive).toBe("touring");
+  // the bell stays in the water: under the surface, over the bed.
+  expect(dive.camera.position.y).toBeLessThan(-0.4);
+  expect(dive.camera.position.y).toBeGreaterThan(-7.5);
+  dive.key("KeyW", true);
+  for (let i = 0; i < 60; i++) dive.render(renderer, 1 / 30);
+  expect(view.dataset.dive).toBe("exploring");
+  dive.key("KeyW", false);
+  const textures = [];
+  dive.scene.traverse((o) => o.material && textures.push(o.material.map ?? null));
+  expect(textures.every((t) => t === null)).toBe(true);
+  dive.dispose();
+  expect(view.dataset.dive).toBeUndefined();
+  kit.dispose();
+  globalThis.document = before;
+});

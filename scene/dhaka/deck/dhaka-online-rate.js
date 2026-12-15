@@ -52,7 +52,8 @@ export function jumped(previous, next, seconds) {
 
 // what a rider shares: the water taxi (transit.js names it "water"), the mrt,
 // a bus, or a hired cng or rickshaw as a passenger.
-const riderKinds = { water: "boat", boat: "boat", metro: "metro", bus: "bus", cng: "cng", rickshaw: "rickshaw" };
+// a noka (noka.js) is rowed or hired at a ghat.
+const riderKinds = { water: "boat", boat: "boat", metro: "metro", bus: "bus", cng: "cng", rickshaw: "rickshaw", noka: "noka" };
 export const riderKind = kind => riderKinds[kind] ?? null;
 // an away shorter than this is still covered by the relay's own excuse for it.
 export const awayExcuseMs = 15_000;
