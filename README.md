@@ -54,7 +54,7 @@ The noka drifts, keeps its momentum and turns by one oar. A pole only grips in s
 | **V** | Dive to the lakebed when the noka is stopped over at least 1.2 m of lake |
 | **Esc** / **B** | Back to the street where you hired the boat |
 
-The dive lowers a glass-bottomed bell onto the lakebed. You see murky green water, shafts of light, caustics on the silt, weeds and small fish, plus whatever sank there: an old rickshaw wheel, bottles, a tyre, drain pipes, a sunken noka and the footings of the bridge piers. The bell tours on its own. **W**/**A**/**S**/**D** steers it, **R**/**F** raises and lowers it, dragging looks around, and **Esc** or **V** surfaces. Online players see you with a noka tag while you're afloat. See [scene/dhaka/noka.md](scene/dhaka/noka.md).
+The dive lowers a glass-bottomed bell onto the lakebed. You see murky green water, shafts of light, caustics on the silt, weeds and small fish, plus whatever sank there: an old rickshaw wheel, bottles, a tyre, drain pipes, a sunken noka and the footings of the bridge piers. The bell tours on its own. **W**/**A**/**S**/**D** steers it, **R**/**F** raises and lowers it, dragging looks around, and **Esc** or **V** surfaces. A swimmer who dives with Space in a deep lake or park pond can press **V** for the same lakebed as a guided dive. Online players see you with a noka tag while you're afloat. See [scene/dhaka/noka.md](scene/dhaka/noka.md).
 
 ## Planned for Dhaka
 

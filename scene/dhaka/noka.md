@@ -33,7 +33,7 @@ Hatirjheel and Gulshan-Badda Lake join where the water taxi passes between them,
 |---|---|
 | `deck/noka-physics.js` | The waters (`createWaters`), the fixed-step boat (`stepNoka`), the majhi's course planner (`planCourse`, A* on a 4 m grid of open water, then string-pulled) and his autopilot (`majhi`). It has no rendering, clock or trigonometry in the step. |
 | `noka.rs` | The Rust twin of the step and the waters, in f64, staged into `logic/src` (dhaka's `gardiner.rs` names it, for tests only). It pins golden runs that `noka.test.mjs` reproduces bit for bit. |
-| `deck/noka-water.js` | `nokaWorld()`, and `waterAt(x, z) → { wet, surface, depth, flow, kind }` in the shape of dhaka/water-physics's shared water API. When that module lands, `waterAt` should come from it. |
+| `deck/noka-water.js` | `nokaWorld()`, the exact waters the noka collides with (and `noka.rs` reads), and the ghats. It re-exports `waterAt` from [water-physics.js](water-physics.md), which gives the current, the depth for the pole, and whether a lake or pond is deep enough to dive. |
 | `deck/noka-rental.js` | The majhi, his bilingual lines and the hire. It uses `haggle.js`'s bargain with a boatman's lines. The hire is paid once, up front, from the shared wallet. |
 | `deck/noka-model.js` | The original procedural noka and its parts: a tarred bottom, oiled planking, an upswept stem and stern, painted bands and diamonds, thwarts and a steering oar. Options are a woven chhoi, sweeping oars, a lagi pole or a shallow engine. It also builds the crew and the bamboo ghat walks. |
 | `deck/noka.js` | Hiring, rowing, riding, cameras, docking and the dive, joined to the street, the DOM and the wallet. `deck/transit.js` creates it. **B** and the Transit button pick the nearest of a taxi jetty, a noka ghat, an MRT station or a bus stop. |
@@ -47,6 +47,8 @@ All values are SI. A loaded noka masses 420 kg. Drag is 40u + 50u|u| along the h
 Eight hull points are checked every step: the stem, the stern, both sides amidships and the four quarters. The boat is blocked on a bank, a street at grade, a pier, or a bridge whose soffit is lower than the boat's height plus 0.15 m. The canopy sets that height: 1.45 m for oars and engine, 1.5 m for the pole and 1.85 m for the chhoi. If the next step would put any point on an obstacle, the boat bounces off with 30 % restitution and loses 15 % of its speed. It tries the turn and the move separately. The boat never leaves open water, and Rust tests drive into every bank at full throttle to check it. The raised decks clear even the chhoi over the middle of their span. Their ends, and the at-grade West and Rampura bridges, stop it.
 
 ## The lakebed
+
+There are two ways down. From a stopped noka over at least 1.2 m of lake, **V** lowers the glass-bottomed bell. A swimmer (see [water-physics.md](water-physics.md)) who holds Space to dive in at least 1.5 m of lake or park pond sees **Explore the lakebed · V**. That takes the same bed as a guided dive behind a mask, and **Esc** or **V** brings them back up beside where they went down.
 
 The bed is 150 m across, with silt in value-noise hummocks 3.4 to 6.5 m down. Caustics are shaded into the silt, the footings and the columns. Other features:
 
@@ -65,7 +67,8 @@ A noka rider shares `{ travel: "noka", x, z }` once a second, as the other rider
 
 ## Known gaps
 
-- `waterAt` is a thin adapter until dhaka/water-physics lands. Swimming and splashes come from that branch, and a dive from swimming will join its own dive when it exists.
+- The noka collides against its own baked waters, the same numbers Rust tests. Depth and current come from the shared water query, whose banks shelve faster. The two agree on every ghat and both treat the clipped boat water's edge as a bank.
+- While the player rows, `water-effects.js` stands down (it runs only when no transit is active), so the hired noka throws no splashes and the swimmers pause. Swimmers keep clear of the moored nokas through `transit.boats`.
 - Depth is a shore-distance profile, not survey data, and lakes have no current.
 - The district draws Banani Lake at −1.22 m. The noka's own surface at −0.12 m is laid over it, as the water taxi's is over Hatirjheel.
 - Moored nokas at a ghat are scenery. The hired boat does not collide with them.
