@@ -57,13 +57,14 @@ export const MODES = {
   ride: { en: "Majhi rows you", bn: "মাঝি বাইবে" },
 };
 // what each boat adds to the hire.
-const EXTRA = { oars: 0, chhoi: 40, pole: 20, motor: 150 };
+const EXTRA = { oars: 0, chhoi: 20, pole: 10, motor: 70 };
 
 // the opening ask and the least the majhi takes. metres: the course, for a ride.
 export function rentQuote({ ghat, variant, mode, metres = 0, seed = 0 }) {
   if (!VARIANTS[variant]) throw Error("no noka " + variant);
   const majhi = majhiFor(ghat);
-  const fair = mode === "self" ? 150 + EXTRA[variant] : 60 + EXTRA[variant] * 0.6 + metres * 0.12;
+  // a new wallet's 500 taka covers any hire with change for the street.
+  const fair = mode === "self" ? 100 + EXTRA[variant] : 40 + EXTRA[variant] * 0.6 + metres * 0.08;
   const p = personalities[majhi.personality];
   const mood = 0.95 + 0.1 * unit(seed, majhi.id);
   return { fair: round10(fair), ask: round10(fair * p.markup * mood), floor: round10(fair * p.floor) };

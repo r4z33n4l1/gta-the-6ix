@@ -120,7 +120,8 @@ async function steer(page, points, { until, slow = false, timeout = 240000 } = {
       await page.waitForTimeout(80);
     }
   } finally {
-    for (const k of [...held]) await page.keyboard.up(k);
+    // a closed page must not hide the error that closed it.
+    for (const k of [...held]) await page.keyboard.up(k).catch(() => {});
   }
 }
 
@@ -156,6 +157,7 @@ async function main() {
   page.setDefaultTimeout(90000);
   const cdp = await context.newCDPSession(page);
   page.on("pageerror", (error) => fail("page error: " + (error.stack || error.message)));
+  page.on("crash", () => fail("the page crashed"));
   page.on("console", (message) => {
     if (message.type() === "error") fail("console error: " + message.text());
   });

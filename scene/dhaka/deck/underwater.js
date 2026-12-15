@@ -98,13 +98,14 @@ varying vec3 vCausticAt;
 uniform float uTime;
 uniform float uCaustic;
 float causticAt(vec2 p, float t) {
-  vec2 q = p * 0.42;
+  // soft dappled cells of focused light that wander with the surface.
+  vec2 q = p * 0.6;
   float c = 0.0;
   for (int i = 0; i < 3; i++) {
-    q += vec2(sin(q.y * 1.7 + t * 0.55), cos(q.x * 1.3 - t * 0.47)) * 0.9;
-    c += 0.36 / (0.12 + abs(sin(q.x + q.y)) * 4.0);
+    q = vec2(q.x + 0.8 * sin(q.y * 1.3 + t * 0.5), q.y + 0.8 * cos(q.x * 1.1 - t * 0.43));
+    c += pow(0.5 + 0.5 * sin(q.x * 2.1) * sin(q.y * 2.1), 5.0);
   }
-  return clamp(pow(c * 0.32, 3.0), 0.0, 2.0);
+  return c * 0.55;
 }`,
         )
         .replace(
@@ -175,7 +176,7 @@ float causticAt(vec2 p, float t) {
   }
 
   // ---------------------------------------------------------- the weeds
-  const blade = keep(new T.PlaneGeometry(0.14, 1, 1, 6));
+  const blade = keep(new T.PlaneGeometry(0.06, 1, 1, 6));
   blade.translate(0, 0.5, 0);
   const weedMaterial = keep(new T.MeshStandardMaterial({ color: "#ffffff", roughness: 0.9, side: T.DoubleSide }));
   weedMaterial.onBeforeCompile = (shader) => {
@@ -191,7 +192,7 @@ transformed.x += sin(uTime * 1.1 + root) * 0.28 * bend;
 transformed.z += cos(uTime * 0.8 + root * 1.3) * 0.18 * bend;`,
       );
   };
-  const WEEDS = 420;
+  const WEEDS = 560;
   const weeds = new T.InstancedMesh(blade, weedMaterial, WEEDS);
   {
     const o = new T.Object3D(),
@@ -201,21 +202,43 @@ transformed.z += cos(uTime * 0.8 + root * 1.3) * 0.18 * bend;`,
     for (let bedIndex = 0; bedIndex < 16 && n < WEEDS; bedIndex++) {
       const cx = (rand() - 0.5) * 100,
         cz = (rand() - 0.5) * 100;
-      for (let k = 0; k < 26 && n < WEEDS; k++, n++) {
-        const x = cx + (rand() - 0.5) * 7,
-          z = cz + (rand() - 0.5) * 7;
+      for (let k = 0; k < 35 && n < WEEDS; k++, n++) {
+        const x = cx + (rand() - 0.5) * 9,
+          z = cz + (rand() - 0.5) * 9;
         o.position.set(x, bedAt(x, z) - 0.05, z);
         o.rotation.set((rand() - 0.5) * 0.3, rand() * Math.PI, (rand() - 0.5) * 0.3);
-        o.scale.set(1, 0.6 + rand() * Math.min(2.4, D * 0.45), 1);
+        o.scale.set(1 + rand(), 0.4 + rand() * Math.min(1.8, D * 0.35), 1);
         o.updateMatrix();
         weeds.setMatrixAt(n, o.matrix);
-        weeds.setColorAt(n, c.set(rand() < 0.5 ? "#4f6b2c" : "#6b7a32").multiplyScalar(0.8 + rand() * 0.4));
+        weeds.setColorAt(n, c.set(rand() < 0.5 ? "#6f9a3a" : "#8fa042").multiplyScalar(0.9 + rand() * 0.5));
       }
     }
     weeds.count = n;
   }
   weeds.frustumCulled = false;
   scene.add(weeds);
+
+  // pebbles, shells and clods of silt scattered over the whole bed.
+  const PEBBLES = 900;
+  const pebbleGeometry = keep(new T.SphereGeometry(1, 5, 3));
+  const pebbles = new T.InstancedMesh(pebbleGeometry, keep(new T.MeshStandardMaterial({ color: "#ffffff", roughness: 1, flatShading: true })), PEBBLES);
+  {
+    const o = new T.Object3D(),
+      c = new T.Color();
+    for (let i = 0; i < PEBBLES; i++) {
+      const x = (rand() - 0.5) * 120,
+        z = (rand() - 0.5) * 120;
+      const r = 0.04 + rand() ** 3 * 0.35;
+      o.position.set(x, bedAt(x, z) - r * 0.3, z);
+      o.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+      o.scale.set(r * (1 + rand()), r * 0.6, r);
+      o.updateMatrix();
+      pebbles.setMatrixAt(i, o.matrix);
+      pebbles.setColorAt(i, c.set(["#4a4232", "#6b604a", "#3a3a2c", "#8a7f66", "#2f3324"][i % 5]));
+    }
+  }
+  pebbles.frustumCulled = false;
+  scene.add(pebbles);
 
   // ------------------------------------------------------- what sank
   const junk = new T.Group();
@@ -409,7 +432,7 @@ transformed.z += cos(uTime * 0.8 + root * 1.3) * 0.18 * bend;`,
   // -------------------------------------------------------- the ride
   // the tour visits each sight in turn; keys take over until they rest.
   const tour = [{ x: 0, z: 0 }, ...sights].map((s) => ({ ...s }));
-  const bell = { x: 0, y: -0.6, z: 0, yaw: heading, pitch: -0.25, vx: 0, vz: 0, vy: 0 };
+  const bell = { x: 0, y: -0.6, z: 0, yaw: heading, pitch: -0.16, vx: 0, vz: 0, vy: 0 };
   const keys = new Set();
   let leg = 1,
     idle = 99,
@@ -543,6 +566,7 @@ transformed.z += cos(uTime * 0.8 + root * 1.3) * 0.18 * bend;`,
       delete view.dataset.dive;
       fish.dispose();
       weeds.dispose();
+      pebbles.dispose();
       sun.dispose();
       for (const d of disposables) d.dispose();
     },
