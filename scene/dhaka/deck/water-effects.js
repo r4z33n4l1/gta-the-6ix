@@ -335,7 +335,7 @@ export function mountWater({ view, scene, signal }) {
         ring(pose.carX + Math.cos(a) * r, next.carSurface, pose.carZ + Math.sin(a) * r, 0.7, 1.2);
         voice.glug(Math.hypot(camera.position.x - pose.carX, camera.position.z - pose.carZ));
       }
-    } else if (next && !pose.walking && next.kind && next.kind !== "flood" && next.depth > 0.05) {
+    } else if (next && !pose.walking && next.kind && next.kind !== "flood" && next.depth > 0.05 && !waterAt(pose.carX, pose.carZ).deck) {
       const target = next.surface - next.depth;
       carY = carY === null ? target : damp(carY, target, 6, dt);
       pose.carY = carY;
@@ -345,7 +345,9 @@ export function mountWater({ view, scene, signal }) {
 
     // the player: wading on the bed, or swimming with the eye at the surface.
     const swimming = Boolean(next?.swimming);
-    if (pose.walking && next && (swimming || (next.kind && next.kind !== "flood" && next.depth > 0.05))) {
+    // a walker on a bridge or a jetty stands on its deck, not on the bed.
+    const wading = next && next.kind && next.kind !== "flood" && next.depth > 0.05 && !waterAt(pose.x, pose.z).deck;
+    if (pose.walking && next && (swimming || wading)) {
       const target = swimming ? next.surface - SWIM_FEET - next.dive * DIVE : next.surface - next.depth;
       roadY = roadY === null ? target : damp(roadY, target, swimming ? 7 : 9, dt);
       pose.roadY = roadY;

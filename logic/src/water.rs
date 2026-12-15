@@ -65,6 +65,12 @@ impl Water {
     }
 }
 
+impl Default for Water {
+    fn default() -> Self {
+        Water::DRY
+    }
+}
+
 // the deepest dive a swimmer can make in this much water, 0 to 1.
 pub fn deepest(depth: f32) -> f32 {
     ((depth - 0.45) / DIVE).clamp(0., 1.)
