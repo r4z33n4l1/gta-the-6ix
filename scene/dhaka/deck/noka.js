@@ -9,6 +9,7 @@ import { journey } from "./drive-controls.js";
 import { WATER, NOKA_DT, VARIANTS, majhi, nokaSpeed, nokaState, planCourse, stepNoka, hullBlocked, HEADROOM } from "./noka-physics.js";
 import { ghats, nearestGhat, nokaWaters, waterAt } from "./noka-water.js";
 import { parseWaterPose } from "./water-physics.js";
+import { canHire, ghatOffered, hireTakesE } from "./noka-keys.js";
 import { MODES, createRental, lines, majhiFor, payRental } from "./noka-rental.js";
 import { ACCENTS, createNokaKit } from "./noka-model.js";
 import { jetties } from "./water-routes.js";
@@ -122,7 +123,7 @@ export function createNoka({ view, world, scene, district, controls }) {
 
   // ------------------------------------------------------------ hiring
   function rentFor(where) {
-    if (!where || phase !== "idle" || world.dataset.flight === "true" || !lastPose || lastPose.room) return;
+    if (!where || phase !== "idle" || world.dataset.flight === "true" || !ghatOffered(lastPose)) return;
     ghat = where;
     phase = "talk";
     seed = Math.floor(performance.now() / 60000);
@@ -495,7 +496,8 @@ export function createNoka({ view, world, scene, district, controls }) {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
       const typing = e.target.closest?.("input,textarea,select,[contenteditable]");
       if (phase === "idle") {
-        if (e.code === "KeyE" && !e.repeat && near && !typing && world.dataset.flight !== "true") {
+        // E is the car's "get out" unless a player on foot stands at a ghat.
+        if (e.code === "KeyE" && !e.repeat && hireTakesE({ phase, pose: lastPose, near, typing, flight: world.dataset.flight === "true" })) {
           e.preventDefault();
           e.stopImmediatePropagation();
           rentFor(near);
@@ -663,7 +665,7 @@ export function createNoka({ view, world, scene, district, controls }) {
     if (phase === "idle" || phase === "talk") {
       const { ghat: g, distance } = nearestGhat(pose.x, pose.z);
       const slow = Math.abs(pose.speed || 0) < 4;
-      near = !busy && slow && !pose.room && distance < GHAT_REACH ? g : null;
+      near = !busy && slow && canHire(pose) && distance < GHAT_REACH ? g : null;
       const deep = phase === "idle" && !busy && swimmerDiving(pose);
       call.hidden = phase !== "idle" || !(near || deep);
       if (phase === "idle" && (near || deep)) {
@@ -731,7 +733,8 @@ export function createNoka({ view, world, scene, district, controls }) {
     // the nearest ghat for the transit button.
     nearest(pose) {
       const { ghat: g, distance } = nearestGhat(pose.x, pose.z);
-      return { kind: "noka", ghat: g, distance, radius: GHAT_REACH, en: g.name, bn: g.bn };
+      // a swimmer, or a car in the lake, is offered no ghat.
+      return { kind: "noka", ghat: g, distance: ghatOffered(pose) ? distance : Infinity, radius: GHAT_REACH, en: g.name, bn: g.bn };
     },
     rent: (g) => rentFor(g ?? near),
     rentAt(id) {

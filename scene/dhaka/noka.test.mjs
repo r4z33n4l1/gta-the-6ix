@@ -264,3 +264,36 @@ test("the lakebed is built only when diving, from primitives, and surfaces clean
   kit.dispose();
   globalThis.document = before;
 });
+
+test("E stays the car's get-out: only a player on foot, dry and outdoors hires a noka", async () => {
+  const K = await import(join(stage, "noka-keys.js"));
+  const g = ghat("gulshan");
+  const at = { x: 21.29, z: -355.7, speed: 0 };
+  // the water check's car, settled in gulshan lake 8 m from the ghat (rust's
+  // water pose: swim, dive, surface, depth, kind, sunk, carSurface, splashes).
+  const sunk = { ...at, walking: false, water: "0,0,-0.12,1.45,0,9,-0.12,1" };
+  const parked = { ...at, walking: false, water: "" };
+  const walker = { ...at, walking: true, water: "" };
+  const swimmer = { ...at, walking: true, water: "1,0,-0.12,2.2,0,0,0,1" };
+  const indoors = { ...walker, room: "lobby" };
+  for (const pose of [sunk, parked, swimmer, indoors]) {
+    expect(K.canHire(pose)).toBe(false);
+    expect(K.hireTakesE({ phase: "idle", pose, near: g })).toBe(false);
+  }
+  expect(K.hireTakesE({ phase: "idle", pose: walker, near: g })).toBe(true);
+  // not while typing, flying, talking, afloat or away from a ghat.
+  expect(K.hireTakesE({ phase: "idle", pose: walker, near: g, typing: true })).toBe(false);
+  expect(K.hireTakesE({ phase: "idle", pose: walker, near: g, flight: true })).toBe(false);
+  for (const phase of ["talk", "row", "ride", "dive"]) expect(K.hireTakesE({ phase, pose: walker, near: g })).toBe(false);
+  expect(K.hireTakesE({ phase: "idle", pose: walker, near: null })).toBe(false);
+  // b and the transit button: a dry car may hire (it is parked at the kerb);
+  // a car in the lake or a swimmer may not.
+  expect(K.ghatOffered(parked)).toBe(true);
+  expect(K.ghatOffered(walker)).toBe(true);
+  expect(K.ghatOffered(sunk)).toBe(false);
+  expect(K.ghatOffered(swimmer)).toBe(false);
+  // noka.js asks the rule before claiming E, and its hire button needs a walker.
+  const source = readFileSync(join(import.meta.dir, "deck/noka.js"), "utf8");
+  expect(source).toMatch(/e\.code === "KeyE" && !e\.repeat && hireTakesE\(/);
+  expect(source).toMatch(/canHire\(pose\) && distance < GHAT_REACH/);
+});
