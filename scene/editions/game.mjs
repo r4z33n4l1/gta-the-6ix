@@ -83,6 +83,14 @@ export async function stageGame(repo, root, city) {
     await copy(source("bridge-tests.rs"), "logic/src/bridge-tests.rs");
   if (await Bun.file(source("gardiner.rs")).exists())
     await copy(source("gardiner.rs"), "logic/src/gardiner.rs");
+  // a city with simulated lakes and rivers ships the same numbers to rust as to
+  // its deck (scene/dhaka/water/areas.mjs), and their tests.
+  if (await Bun.file(source("water-data.rs")).exists())
+    await copy(source("water-data.rs"), "logic/src/water_data.rs");
+  if (await Bun.file(source("water-tests.rs")).exists()) {
+    await copy(source("water-tests.rs"), "logic/tests/water.rs");
+    await copy(source("water/parity.csv"), "logic/tests/water-parity.csv");
+  }
   // dhaka's noka physics, the rust twin of its deck/noka-physics.js, and its waters.
   for (const file of ["noka.rs", "noka_water.rs"])
     if (await Bun.file(source(file)).exists()) await copy(source(file), "logic/src/" + file);

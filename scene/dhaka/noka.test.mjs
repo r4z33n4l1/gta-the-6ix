@@ -24,16 +24,21 @@ test("the baked waters are current with their sources", async () => {
   expect(rs).toBe(readFileSync(join(import.meta.dir, "noka_water.rs"), "utf8"));
 });
 
-test("waterAt has the shared water api's shape", () => {
+test("the noka reads depth and current from the shared water query", () => {
   const g = ghat("plaza");
   const at = W.waterAt(...g.berth);
-  expect(Object.keys(at).sort()).toEqual(["depth", "flow", "kind", "surface", "wet"]);
-  expect(at).toMatchObject({ wet: true, surface: P.WATER, kind: "lake", flow: [0, 0] });
-  expect(at.depth).toBeGreaterThan(0.25);
+  for (const key of ["wet", "surface", "depth", "flow", "kind"]) expect(at).toHaveProperty(key);
+  expect(at).toMatchObject({ wet: true, kind: "lake", flow: [0, 0] });
+  expect(at.depth).toBeGreaterThan(0.3);
   expect(W.waterAt(...g.landing.slice(0, 2)).wet).toBe(false);
+  // every ghat's berth is water to the shared query as well as to the noka.
+  for (const h of W.ghats) expect(W.waterAt(...h.berth).wet).toBe(true);
   const river = W.waterAt(...ghat("sadarghat").berth);
   expect(river.kind).toBe("river");
-  expect(Math.hypot(...river.flow)).toBeCloseTo(0.45, 5);
+  expect(Math.hypot(...river.flow)).toBeGreaterThan(0.05);
+  // the noka's own river line agrees on which way is downstream.
+  const own = waters.flow(...ghat("sadarghat").berth);
+  expect(own[0] * river.flow[0] + own[1] * river.flow[1]).toBeGreaterThan(0);
 });
 
 test("every ghat lies on its lake or river beside a dry landing", () => {

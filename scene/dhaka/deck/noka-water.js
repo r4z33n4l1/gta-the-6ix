@@ -1,13 +1,12 @@
-// the water a noka floats on, and a thin waterAt(x, z) over it with the same
-// signature as dhaka/water-physics's shared water api: { wet, surface, depth,
-// flow: [x, z], kind }. when that module lands, waterAt comes from it and this
-// file keeps only nokaWorld(), the exact numbers the noka's collisions (and
-// noka.rs) are tested against.
+// the water a noka floats on: nokaWorld(), the exact numbers its collisions
+// (and noka.rs) are tested against, and the ghats. depth and current come from
+// dhaka's shared water query (water-physics.js), re-exported here.
 import { water, lines, scenery } from "./water-routes.js";
 import { banani, bridges, walls, piers, flow, ghats } from "./noka-waters.js";
-import { WATER, createWaters } from "./noka-physics.js";
+import { createWaters } from "./noka-physics.js";
+import { waterAt } from "./water-physics.js";
 
-export { ghats };
+export { ghats, waterAt };
 
 // areas in the order noka_water.rs lists them.
 export function nokaWorld() {
@@ -22,14 +21,6 @@ export function nokaWorld() {
 let shared = null;
 export function nokaWaters() {
   return (shared ??= createWaters(nokaWorld()));
-}
-
-// the shared water api's shape over the noka's waters.
-export function waterAt(x, z) {
-  const w = nokaWaters();
-  const k = w.areaAt(x, z);
-  if (k < 0) return { wet: false, surface: WATER, depth: 0, flow: [0, 0], kind: null };
-  return { wet: true, surface: WATER, depth: w.depth(x, z), flow: w.flow(x, z), kind: w.areas[k].kind };
 }
 
 // the ghat nearest a point, with its distance from the berth or the landing.

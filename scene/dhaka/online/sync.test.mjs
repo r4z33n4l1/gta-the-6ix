@@ -39,6 +39,15 @@ test("the wire pose drops private fields, rounds, and passes the relay's checks"
   expect(keepaliveMs).toBeLessThan(25_000 / 2);
 });
 
+test("a swimmer's dive goes on the wire only while on foot, and passes the relay", () => {
+  const swimmer = wirePose(local({ walking: true, carX: -1270, swim: 0.4567, roadY: -1.9 }));
+  expect(swimmer.swim).toBe(0.46);
+  expect(cleanPose(swimmer)).toMatchObject({ swim: 0.46, walking: true });
+  expect(JSON.stringify(quantize(cleanPose(swimmer)))).toBe(JSON.stringify(cleanPose(swimmer)));
+  expect(wirePose(local({ swim: 0.4 })).swim).toBeUndefined();
+  expect(wirePose(local({ walking: true, carX: -1270 })).swim).toBeUndefined();
+});
+
 test("a jump between frames that no vehicle could drive asks for a travel notice", () => {
   const a = { x: 0, z: 0, carX: 0, carZ: 0 };
   expect(jumped(null, a, 0.016)).toBe(false);

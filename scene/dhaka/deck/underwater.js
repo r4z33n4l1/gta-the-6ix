@@ -40,7 +40,7 @@ function noise2(seed) {
 const PATCH = 150; // metres across the modelled bed
 const REACH = 58; // how far from the drop the bell may roam
 
-export function createUnderwater({ view, seed = 1, depth = 3, heading = 0, piers = [], place = "the lake", hour = 15, wreck = null, onSurface }) {
+export function createUnderwater({ view, seed = 1, depth = 3, heading = 0, piers = [], place = "the lake", hour = 15, wreck = null, swim = false, onSurface }) {
   const rand = random(seed);
   const height = noise2(seed + 7);
   const scene = new T.Scene();
@@ -391,10 +391,13 @@ transformed.z += cos(uTime * 0.8 + root * 1.3) * 0.18 * bend;`,
 
   // ------------------------------------------------------- the overlay
   const overlay = document.createElement("div");
-  overlay.className = "dhaka-dive";
+  // from a noka the view is the bell's porthole; a swimmer's guided dive
+  // looks through a mask.
+  overlay.className = "dhaka-dive" + (swim ? " dive-swim" : "");
   overlay.innerHTML = `
     <div class="dive-porthole" aria-hidden="true"></div>
     <section class="dive-hud" aria-label="Lakebed">
+      <p class="dive-what">${swim ? "Guided dive · ডুব" : "Glass-bottomed bell · কাঁচের ঘণ্টা"}</p>
       <p class="dive-where"></p>
       <p class="dive-sight" aria-live="polite"></p>
       <p class="dive-keys">W/A/S/D move · R/F up/down · drag to look · <button type="button" class="dive-up">Surface · Esc <span lang="bn">ভেসে উঠুন</span></button></p>

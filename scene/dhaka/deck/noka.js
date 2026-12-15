@@ -8,6 +8,7 @@
 import { journey } from "./drive-controls.js";
 import { WATER, NOKA_DT, VARIANTS, majhi, nokaSpeed, nokaState, planCourse, stepNoka, hullBlocked, HEADROOM } from "./noka-physics.js";
 import { ghats, nearestGhat, nokaWaters, waterAt } from "./noka-water.js";
+import { parseWaterPose } from "./water-physics.js";
 import { MODES, createRental, lines, majhiFor, payRental } from "./noka-rental.js";
 import { ACCENTS, createNokaKit } from "./noka-model.js";
 import { jetties } from "./water-routes.js";
@@ -103,6 +104,8 @@ export function createNoka({ view, world, scene, district, controls }) {
     nextChat = 0,
     dive = null,
     diving = false,
+    swimDive = false, // the dive began from a swimmer, not a boat
+    swimmer = null, // where the swimmer went down
     bumps = 0,
     lastHour = 15,
     seed = 0;
@@ -315,31 +318,47 @@ export function createNoka({ view, world, scene, district, controls }) {
     }
     return best;
   }
+  // a lake, or a park pond, deep enough to lower the bell into.
+  const diveable = (w) => (w.kind === "lake" || w.kind === "pond") && w.depth >= 1.2;
   function canDive() {
     if (!boat || nokaSpeed(boat) > 1.5) return false;
-    const w = waterAt(boat.x, boat.z);
-    return w.kind === "lake" && w.depth >= 1.2;
+    return diveable(waterAt(boat.x, boat.z));
+  }
+  // a swimmer who has dived (space, water-effects.js) in deep enough water.
+  function swimmerDiving(pose) {
+    const w = parseWaterPose(pose?.water);
+    if (!w?.swimming || w.dive < 0.5) return false;
+    return diveable(waterAt(pose.x, pose.z)) && waterAt(pose.x, pose.z).depth >= 1.5;
   }
 
   // ---------------------------------------------------------------- dive
-  async function startDive() {
-    if (!canDive() || diving) return;
+  async function startDive(fromSwim = false) {
+    if (diving || (fromSwim ? phase !== "idle" || !swimmerDiving(lastPose) : !canDive())) return;
     diving = true;
     try {
       const { createUnderwater } = await import("./underwater.js");
-      if (phase !== "row" && phase !== "ride") return;
-      const near = waters.piers.filter((p) => Math.hypot(p.x - boat.x, p.z - boat.z) < 80).map((p) => ({ x: p.x - boat.x, z: p.z - boat.z, r: p.r }));
+      if (fromSwim ? phase !== "idle" : phase !== "row" && phase !== "ride") return;
+      const at = fromSwim ? { x: lastPose.x, z: lastPose.z, hx: Math.sin(lastPose.heading), hz: -Math.cos(lastPose.heading) } : boat;
+      const near = waters.piers.filter((p) => Math.hypot(p.x - at.x, p.z - at.z) < 80).map((p) => ({ x: p.x - at.x, z: p.z - at.z, r: p.r }));
+      const w = waterAt(at.x, at.z);
+      const k = waters.areaAt(at.x, at.z);
       dive = createUnderwater({
         view,
-        seed: Math.round(boat.x * 7 + boat.z * 13),
-        depth: waterAt(boat.x, boat.z).depth,
-        heading: Math.atan2(boat.hx, boat.hz),
+        seed: Math.round(at.x * 7 + at.z * 13),
+        depth: w.depth,
+        heading: Math.atan2(at.hx, at.hz),
         piers: near,
-        place: waters.areas[waters.areaAt(boat.x, boat.z)].id,
+        place: k >= 0 ? waters.areas[k].id : w.kind === "pond" ? "the park pond" : "the lake",
         hour: lastHour,
         wreck: kit.model("oars", "#4d5a48", {}).geometry,
+        swim: fromSwim,
         onSurface: () => surface(),
       });
+      swimDive = fromSwim;
+      if (fromSwim) {
+        swimmer = { x: at.x, z: at.z };
+        call.hidden = true;
+      }
       phase = "dive";
       world.dataset.noka = "dive";
       hud.hidden = true;
@@ -353,6 +372,16 @@ export function createNoka({ view, world, scene, district, controls }) {
     if (phase !== "dive") return;
     dive?.dispose();
     dive = null;
+    if (swimDive) {
+      // back up beside the swimmer, who has surfaced meanwhile.
+      swimDive = false;
+      swimmer = null;
+      phase = "idle";
+      delete world.dataset.noka;
+      focus();
+      schedule();
+      return;
+    }
     phase = mode === "self" ? "row" : "ride";
     world.dataset.noka = phase;
     hud.hidden = false;
@@ -439,7 +468,7 @@ export function createNoka({ view, world, scene, district, controls }) {
     { signal },
   );
   $(".hail-close").addEventListener("click", () => walkAway(), { signal });
-  call.addEventListener("click", () => rentFor(near), { signal });
+  call.addEventListener("click", () => (call.dataset.kind === "dive" ? startDive(true) : rentFor(near)), { signal });
   hud.addEventListener("click", (e) => act(e.target.closest("[data-noka]")?.dataset.noka), { signal });
   function act(what) {
     if (!what || (phase !== "row" && phase !== "ride")) return;
@@ -467,6 +496,12 @@ export function createNoka({ view, world, scene, district, controls }) {
           e.preventDefault();
           e.stopImmediatePropagation();
           rentFor(near);
+        }
+        // a diving swimmer can go on down to the lakebed.
+        if (e.code === "KeyV" && !e.repeat && !typing && swimmerDiving(lastPose)) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          startDive(true);
         }
         return;
       }
@@ -624,9 +659,11 @@ export function createNoka({ view, world, scene, district, controls }) {
       const { ghat: g, distance } = nearestGhat(pose.x, pose.z);
       const slow = Math.abs(pose.speed || 0) < 4;
       near = !busy && slow && !pose.room && distance < GHAT_REACH ? g : null;
-      call.hidden = phase !== "idle" || !near;
-      if (near && phase === "idle") {
-        const text = `Hire a noka · E <span lang="bn">নৌকা ভাড়া</span>`;
+      const deep = phase === "idle" && !busy && swimmerDiving(pose);
+      call.hidden = phase !== "idle" || !(near || deep);
+      if (phase === "idle" && (near || deep)) {
+        const text = deep ? `Explore the lakebed · V <span lang="bn">তলায় দেখুন</span>` : `Hire a noka · E <span lang="bn">নৌকা ভাড়া</span>`;
+        call.dataset.kind = deep ? "dive" : "hire";
         if (call.innerHTML !== text) call.innerHTML = text;
       }
       if (phase === "talk" && ghat && Math.hypot(pose.x - ghat.landing[0], pose.z - ghat.landing[1]) > GHAT_REACH * 1.6) walkAway();
@@ -670,8 +707,21 @@ export function createNoka({ view, world, scene, district, controls }) {
     },
     // the boat's place, for streaming the regional world and the online marker.
     get rider() {
+      if (phase === "dive" && swimmer) return { ...lastPose, ...swimmer, speed: 0, walking: true, spectating: true };
       if (!boat || phase === "idle" || phase === "talk") return null;
       return { ...lastPose, x: boat.x, z: boat.z, speed: 0, walking: true, spectating: true };
+    },
+    // the hired boat and the moored ones, for swimmers who keep clear of
+    // boats and for the water's wakes (water-effects.js via transit.boats).
+    get boats() {
+      const out = [];
+      if (boat && model) {
+        const wake = Math.min(1, nokaSpeed(boat) / 2.2);
+        out.push({ x: boat.x, z: boat.z, y: WATER, dx: boat.hx, dz: boat.hz, wake, length: 9.2 });
+      }
+      for (const list of moored.values())
+        for (const m of list) out.push({ x: m.group.position.x, z: m.group.position.z, y: WATER, dx: Math.sin(m.group.rotation.y), dz: Math.cos(m.group.rotation.y), wake: 0, length: 9.2 });
+      return out;
     },
     // the nearest ghat for the transit button.
     nearest(pose) {

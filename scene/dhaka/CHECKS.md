@@ -23,6 +23,8 @@ The browser check pins the clock to 15:00 and clear weather, then takes fixed-ca
 
 Each run saves `target/ci/dhaka/summary.json`, `logs/` for each step, `detector/` and `browser/` screenshots with `report.json`, and the build in `target/cache/build/dhaka-drive/target/web-dist`. On GitHub every job hands its part to the `artifact` job, which uploads one `dhaka-<pr or branch>-<attempt>` artifact with the same layout and a merged `summary.json`.
 
+The `water` step runs [`water-check.mjs`](water-check.mjs). It drives a car into the Gulshan lake, gets out, swims and dives, climbs out at the Gulshan Lake jetty and swims up to a daytime swimmer, with a screenshot of each. See [water-physics.md](water-physics.md).
+
 `noka` runs [noka-check.mjs](noka-check.mjs). It hires a noka with the shallow engine at the Police Plaza ghat and checks the wallet pays the agreed hire. It steers with the keys along the game's own course, under the link road or plaza road deck. Then it dives to the lakebed (the dive's module must load only then), surfaces, comes alongside the ghat and steps ashore. Every step is photographed and must render. `--fps 4` also samples frame rates while rowing and underwater at 4× CPU throttle.
 
 While `./play-city dhaka` is serving, run only the browser check with `bun scene/dhaka/check.mjs` (add a URL or `--out <dir>` as needed).

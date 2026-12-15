@@ -458,5 +458,12 @@ export function createAudio(button, signal) {
     get effectsLevel() {
       return settings.enabled && !paused && audio?.state === "running" ? settings.effects : 0;
     },
+    // a city's one-shot effects (dhaka's splashes) play through the master
+    // bus at the effects level. null while sound is off, paused or suspended.
+    voice() {
+      return settings.enabled && !paused && audio?.state === "running" && settings.effects > 0
+        ? { context: audio, output: master, level: settings.effects }
+        : null;
+    },
   };
 }

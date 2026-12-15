@@ -21,6 +21,9 @@ import { cleanPose } from "./districts.js";
 export const maxSpeed = {
   sedan: 95, trail: 90, cng: 32, rickshaw: 14, foot: 14,
   boat: 25, metro: 45, bus: 30,
+  // a swimmer manages 1.25 m/s; a river adds its current, and stepping out of
+  // a car into the water is covered by the step slack.
+  swim: 6,
   // a passenger in a hired cng or rickshaw (hail.js) can fast-forward the
   // autopilot ×4: 4 × 11 m/s and 4 × 4.6 m/s, with the same headroom.
   "cng-ride": 55, "rickshaw-ride": 24,
@@ -47,6 +50,7 @@ export const strikeWindowMs = 60_000;
 export function kindOf(pose) {
   if (pose.k) return pose.k;
   if (pose.travel) return riders[pose.travel] ?? pose.travel;
+  if (pose.walking && pose.swim !== undefined) return "swim";
   return pose.walking ? "foot" : (maxSpeed[pose.vehicle] ? pose.vehicle : "sedan");
 }
 

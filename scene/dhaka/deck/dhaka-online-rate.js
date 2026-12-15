@@ -37,6 +37,8 @@ export function wirePose(local) {
     speed: round(speed, 0.01), steering: round(steering, 0.001), slip: round(slip, 0.01),
     impact: round(impact, 0.01), rpm: round(rpm, 10), gear: gear | 0, throttle: round(throttle, 0.01),
     brake: round(brake, 0.01), roadY: round(roadY, 0.01), roadPitch: round(roadPitch, 0.001),
+    // a swimmer's dive (0 at the surface to 1); absent on land.
+    ...(walking && Number.isFinite(local.swim) ? { swim: round(local.swim, 0.01) } : {}),
   };
 }
 

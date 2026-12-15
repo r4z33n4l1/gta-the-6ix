@@ -91,3 +91,9 @@
     bottom: 210px;
   }
 }
+.road-view .dhaka-dive.dive-swim .dive-porthole {
+  background: radial-gradient(ellipse 80% 62% at 50% 50%, transparent 70%, #0b1208aa 88%, #070b05 100%);
+}
+.road-view .dhaka-dive .dive-what {
+  font-weight: 650;
+}

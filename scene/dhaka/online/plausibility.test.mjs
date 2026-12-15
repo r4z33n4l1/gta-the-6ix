@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import {
-  checkMove, freshGuard, kindOf, maxSpeed, noteAway, noteTravel, slackMeters, strike, strikeLimit, travelsPerMinute,
+  checkMove, freshGuard, judge, kindOf, maxSpeed, noteAway, noteTravel, slackMeters, strike, strikeLimit, travelsPerMinute,
 } from "./plausibility.js";
 
 const pose = (x, z = 0, extra = {}) => ({ x, z, carX: x, carZ: z, walking: false, speed: 10, vehicle: "sedan", ...extra });
@@ -131,4 +131,40 @@ test("a noka rider is checked at a noka's pace once aboard", () => {
   // 120 m in a second is no noka.
   expect(checkMove(g, { travel: "noka", x: 925, z: -42, heading: 0 }, 3000)).toEqual({ ok: false, reason: "teleport" });
   expect(noteTravel(freshGuard(), "noka", 0)).toBe(true);
+});
+
+// a swimmer as the client sends one (dhaka-online-rate.js wirePose).
+const wire = (x, extra = {}) => ({
+  x, z: -330, heading: 0.4, carX: 6.5, carZ: -343.3, carHeading: 0.87, walking: true, speed: 1.1, steering: 0,
+  slip: 0, impact: 0, rpm: 0, gear: 1, throttle: 0, brake: 0, roadY: -1.48, roadPitch: 0,
+  vehicle: "sedan", track: false, paint: "#158577", swim: 0, ...extra,
+});
+
+test("the relay accepts swimmers at swimming pace and refuses one moving like a car", () => {
+  expect(kindOf(wire(0))).toBe("swim");
+  expect(maxSpeed.swim).toBeLessThan(maxSpeed.foot);
+  const g = freshGuard();
+  expect(judge(g, { type: "pose", pose: wire(20) }, 0).pose.swim).toBe(0);
+  // 1.2 m/s for ten seconds, diving half way down.
+  expect(judge(g, { type: "pose", pose: wire(32, { swim: 0.5 }) }, 10_000).pose).toMatchObject({ swim: 0.5, x: 32 });
+  // 150 m more in one second is no swimmer's stroke (a walker's 14 m/s
+  // from the older references would still not reach it).
+  expect(judge(g, { type: "pose", pose: wire(182) }, 11_000)).toEqual({ reject: true });
+  // the reference did not move: a swimmer carrying on is fine.
+  expect(judge(g, { type: "pose", pose: wire(33) }, 12_000).pose.x).toBe(33);
+});
+
+test("a swim field is only accepted on foot and within a dive", () => {
+  const g = freshGuard();
+  for (const bad of [
+    wire(0, { walking: false, carX: 0, carZ: -330 }),
+    wire(0, { swim: -0.1 }),
+    wire(0, { swim: 1.5 }),
+    wire(0, { swim: "deep" }),
+  ])
+    expect(judge(g, { type: "pose", pose: bad }, 0)).toEqual({ reject: true });
+  const walker = wire(0);
+  delete walker.swim;
+  expect(judge(g, { type: "pose", pose: walker }, 0).pose.swim).toBeUndefined();
+  expect(kindOf(walker)).toBe("foot");
 });

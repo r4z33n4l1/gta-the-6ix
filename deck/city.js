@@ -156,6 +156,7 @@ function mount(world) {
   const gear = tach.querySelector("b");
   let pose,
     lastPose,
+    lastHour = 15,
     lastTime,
     ready = false,
     driveMode = "chase";
@@ -234,6 +235,10 @@ function mount(world) {
       return;
     }
     const replay = races.replay.frame(now);
+    // a city's water (dhaka's water-effects.js): sets the car's and the
+    // swimmer's height on the pose before anything reads it, draws splashes
+    // and swimmers, and says whether it is still animating.
+    const wet = flight || transit.active || replay ? false : gameplay?.water?.(pose, dt, { camera, transit, sound, hour: lastHour, sky: conditions.kind });
     // a rider on a boat, the metro or a bus is shown where they are, without a car.
     // a passenger in a hired rickshaw or cng shares a rider marker, like transit.
     const passenger = !flight && !transit.active && gameplay?.riding;
@@ -247,6 +252,7 @@ function mount(world) {
     if (flight && !airRig) airRig = createAircraft(scene, camera);
     rig = flight ? airRig : roadRig;
     const hour = replay?.hour ?? clock.update(now);
+    lastHour = hour;
     if (places?.update(driver, dt, hour, flight || transit.active || replay, renderer)) {
       schedule();
       return;
@@ -351,6 +357,7 @@ function mount(world) {
       peopleMoving ||
       animals?.length ||
       animating ||
+      wet ||
       racing ||
       playing ||
       flying ||
@@ -437,9 +444,11 @@ function mount(world) {
     const damage = Number(readout.text("damage")) || 0;
     const room = readout.text("room") || "";
     const ticks = Number(readout.text("ticks")) || 0;
+    const water = readout.text("water") || "";
     if (
       !raw ||
       (raw === lastPose &&
+        water === pose?.water &&
         parked === nextParked &&
         nextBroken === broken &&
         damage === pose?.damage &&
@@ -501,6 +510,7 @@ function mount(world) {
     pose = {
       room,
       damage,
+      water,
       ...garage?.selection,
       carriageway,
       roadY,
