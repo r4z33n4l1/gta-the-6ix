@@ -90,8 +90,9 @@ export function price({ driver, metres, rain = false, flood = false, hour = 15, 
 }
 
 // one bargain. each call returns the driver's reply line; state says where it
-// stands: "open", "deal" (price agreed) or "gone" (they rode off).
-export function createHaggle({ driver, ask, floor, seed = 0 }) {
+// stands: "open", "deal" (price agreed) or "gone" (they rode off). say holds
+// the lines to bargain with: the street's by default, a majhi's at a ghat.
+export function createHaggle({ driver, ask, floor, seed = 0, say = lines }) {
   const p = personalities[driver.personality];
   const pick = (list, salt) => list[Math.floor(unit(seed * 31 + driver.id, salt) * list.length)];
   const talk = {
@@ -101,7 +102,7 @@ export function createHaggle({ driver, ask, floor, seed = 0 }) {
     price: null,
     round: 0,
     offered: null,
-    line: pick(lines.ask, 1)(ask),
+    line: pick(say.ask, 1)(ask),
     offer,
     less: () => offer(round10(Math.min(talk.offered ?? Infinity, talk.ask) * 0.8)),
     split: () => offer(round10((talk.ask + (talk.offered ?? round10(talk.ask * 0.7))) / 2)),
@@ -109,13 +110,13 @@ export function createHaggle({ driver, ask, floor, seed = 0 }) {
     walk() {
       if (talk.state !== "open") return talk.line;
       talk.state = "gone";
-      return (talk.line = lines.walk);
+      return (talk.line = say.walk);
     },
   };
   function settle(amount) {
     talk.state = "deal";
     talk.price = amount;
-    return (talk.line = lines.deal(amount));
+    return (talk.line = say.deal(amount));
   }
   function offer(amount) {
     if (talk.state !== "open") return talk.line;
@@ -125,18 +126,18 @@ export function createHaggle({ driver, ask, floor, seed = 0 }) {
     if (amount >= talk.ask) return settle(talk.ask);
     if (amount < talk.floor * p.insult) {
       talk.state = "gone";
-      return (talk.line = lines.leave);
+      return (talk.line = say.leave);
     }
     talk.round++;
     if (talk.round > p.rounds) {
       if (amount >= talk.floor) return settle(amount);
       talk.state = "gone";
-      return (talk.line = lines.leave);
+      return (talk.line = say.leave);
     }
     const next = Math.max(talk.floor, round10(talk.ask - (talk.ask - amount) * p.give));
     if (next - amount <= 10) return settle(next);
     talk.ask = next;
-    return (talk.line = talk.round === p.rounds ? lines.last(next) : pick(lines.counter, talk.round + 1)(next));
+    return (talk.line = talk.round === p.rounds ? say.last(next) : pick(say.counter, talk.round + 1)(next));
   }
   return talk;
 }
