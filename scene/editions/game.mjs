@@ -91,6 +91,9 @@ export async function stageGame(repo, root, city) {
     await copy(source("water-tests.rs"), "logic/tests/water.rs");
     await copy(source("water/parity.csv"), "logic/tests/water-parity.csv");
   }
+  // dhaka's noka physics, the rust twin of its deck/noka-physics.js, and its waters.
+  for (const file of ["noka.rs", "noka_water.rs"])
+    if (await Bun.file(source(file)).exists()) await copy(source(file), "logic/src/" + file);
   const extras = await readdir(source("deck")).catch((error) => {
     if (error.code === "ENOENT") return [];
     throw error;

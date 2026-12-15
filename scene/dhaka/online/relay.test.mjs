@@ -207,6 +207,23 @@ run("a cng, a cycle rickshaw and a boat rider each reach a nearby peer", async (
     ["carHeading", "carX", "carZ", "heading", "speed", "travel", "walking", "x", "z"]);
 }, 20_000);
 
+run("a noka rider rowing on hatirjheel reaches a nearby peer, and a noka cannot outrun its limit", async () => {
+  const a = await join_(cookieOf(await issue("Noka Rower")));
+  const b = await join_(cookieOf(await issue("Ghat Friend")));
+  const idA = a.welcome.me;
+  for (const client of [a, b]) client.send({ type: "view", limit: 31 });
+  b.send({ type: "pose", pose: pose(930, 110) });
+  // boarding at the police plaza ghat says so first, then rows out.
+  a.send({ type: "pose", pose: pose(884.7, 115.8, { walking: true, speed: 0 }) });
+  a.send({ type: "travel", reason: "noka" });
+  a.send({ type: "pose", pose: { travel: "noka", x: 925.7, z: 93.2, heading: 0 } });
+  const rowing = await b.next("frame", m => m.poses.some(p => p.id === idA && p.pose.travel === "noka"));
+  expect(rowing.poses.find(p => p.id === idA).pose).toMatchObject({ travel: "noka", x: 925.7, z: 93.2, speed: 0 });
+  await new Promise(r => setTimeout(r, 1100));
+  a.send({ type: "pose", pose: { travel: "noka", x: 925.7, z: 91.2, heading: 0 } });
+  await b.next("frame", m => m.poses.some(p => p.id === idA && p.pose.z === 91.2));
+}, 20_000);
+
 run("a swimmer in the gulshan lake reaches a nearby peer, and a swim at car speed does not", async () => {
   const a = await join_(cookieOf(await issue("Lake Swimmer")));
   const b = await join_(cookieOf(await issue("Bank Watcher")));

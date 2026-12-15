@@ -198,6 +198,12 @@ impl Driver {
     }
 }
 
+// the noka's rowing physics and waters: the rust twin of deck/noka-physics.js,
+// whose tests pin its rules and its golden runs bit for bit.
+#[cfg(test)]
+#[path = "noka.rs"]
+mod noka;
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -38,6 +38,8 @@ const travels = {
   // a passenger in a hired cng or pedal rickshaw (dhaka/gameplay's hail.js).
   cng: ["in a CNG", "সিএনজিতে", "🛺"],
   rickshaw: ["on a rickshaw", "রিকশায়", "🛺"],
+  // rowing or riding a noka from a ghat (noka.js).
+  noka: ["on a noka", "নৌকায়", "🛶"],
 };
 
 // ---- interface ------------------------------------------------------------

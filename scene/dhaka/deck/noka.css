@@ -1,0 +1,262 @@
+/* the noka: hiring at a ghat, the boat's own bar and the dive's porthole. */
+/* the dialog, the bar and the bubble take gameplay.css's .dhaka-hail look under their own names. */
+/* riding as a passenger (hail.js): the call prompt, the driver's dialog, the
+   ride bar and the driver's chat bubble. */
+.road-view .dhaka-noka {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-family: var(--dhaka-font, system-ui, sans-serif);
+  color: var(--dhaka-cream, #f7eed8);
+  z-index: 4;
+}
+.road-view .dhaka-noka [hidden] {
+  display: none !important;
+}
+.road-view .dhaka-noka [lang="bn"] {
+  font-family: "Dhaka Bangla", var(--dhaka-font, sans-serif);
+}
+.road-view .dhaka-noka button {
+  pointer-events: auto;
+}
+.road-view .dhaka-noka .noka-call {
+  position: absolute;
+  left: 50%;
+  bottom: 120px;
+  transform: translateX(-50%);
+  background: var(--dhaka-marigold, #f4a923) !important;
+  color: #1c1304 !important;
+  font-weight: 650;
+}
+.road-view .dhaka-noka .noka-talk {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(420px, calc(100% - 32px));
+  max-height: calc(100% - 140px);
+  overflow: auto;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: var(--glass, #072a30f0);
+  box-shadow: var(--rim, none);
+  pointer-events: auto;
+  font-size: 14px;
+}
+.road-view .dhaka-noka .noka-talk header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.road-view .dhaka-noka .noka-talk header button {
+  width: 36px;
+  height: 36px;
+  padding: 0 !important;
+  background: #ffffff1c;
+}
+.road-view .dhaka-noka q {
+  display: block;
+  quotes: none;
+  font-size: 15px;
+}
+.road-view .dhaka-noka q[lang="bn"] {
+  color: var(--dhaka-muted, #c9d6cf);
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+.road-view .dhaka-noka .noka-places {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.road-view .dhaka-noka .noka-places button {
+  width: 100%;
+  justify-content: flex-start !important;
+  gap: 6px;
+  background: #ffffff14;
+  height: 38px;
+}
+.road-view .dhaka-noka .noka-places small {
+  margin-left: auto;
+  color: var(--dhaka-muted, #c9d6cf);
+}
+.road-view .dhaka-noka .noka-price b {
+  font-size: 26px;
+  color: var(--dhaka-marigold, #f4a923);
+}
+.road-view .dhaka-noka .noka-actions,
+.road-view .dhaka-noka .noka-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.road-view .dhaka-noka .noka-actions button,
+.road-view .dhaka-noka .noka-controls button,
+.road-view .dhaka-noka .noka-offer button {
+  background: #ffffff1c;
+  height: 38px;
+}
+.road-view .dhaka-noka button.go {
+  background: var(--dhaka-marigold, #f4a923) !important;
+  color: #1c1304 !important;
+  font-weight: 650;
+}
+.road-view .dhaka-noka .noka-offer {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-top: 8px;
+}
+.road-view .dhaka-noka .noka-offer input {
+  width: 90px;
+  font: inherit;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid #f7eed844;
+  background: #0003;
+  color: inherit;
+}
+.road-view .dhaka-noka .noka-wallet {
+  font-size: 12px;
+  color: var(--dhaka-muted, #c9d6cf);
+}
+.road-view .dhaka-noka .noka-ride {
+  position: absolute;
+  left: 50%;
+  bottom: 150px;
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 32px));
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: var(--glass, #072a30e0);
+  box-shadow: var(--rim, none);
+  pointer-events: auto;
+  font-size: 13.5px;
+  text-align: center;
+}
+.road-view .dhaka-noka .noka-ride p {
+  margin: 0;
+}
+.road-view .dhaka-noka .noka-controls {
+  justify-content: center;
+}
+.road-view .dhaka-noka .noka-bubble {
+  position: absolute;
+  left: 50%;
+  top: 130px;
+  transform: translateX(-50%);
+  max-width: min(460px, calc(100% - 32px));
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 14px 14px 14px 2px;
+  background: #f7eed8;
+  color: #1c1304;
+}
+.road-view .dhaka-noka .noka-bubble q[lang="bn"] {
+  color: #5a4a2a;
+}
+.road-view .dhaka-noka .noka-call {
+  bottom: 170px;
+  background: #f4a923 !important;
+}
+.road-view .dhaka-noka .noka-variants {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 8px 0;
+}
+.road-view .dhaka-noka .noka-variants button {
+  height: 40px;
+  background: #ffffff14;
+  justify-content: flex-start !important;
+}
+.road-view .dhaka-noka .noka-variants button[aria-checked="true"] {
+  background: #f4a92333 !important;
+  box-shadow: 0 0 0 2px #f4a923 inset;
+}
+.road-view .dhaka-noka .noka-hud {
+  bottom: 120px;
+}
+.road-view .dhaka-noka .noka-hud p {
+  margin: 0 0 4px;
+}
+.road-view .dhaka-noka .noka-hint {
+  font-size: 12.5px;
+  color: var(--dhaka-muted, #c9d6cf);
+  min-height: 1em;
+}
+.road-view .dhaka-noka .noka-hud button:disabled {
+  opacity: 0.45;
+}
+.road-view .dhaka-noka .noka-bubble {
+  top: 90px;
+}
+/* the dive: a brass-ringed porthole over the canvas and a small status card. */
+.road-view .dhaka-dive {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 4;
+}
+.road-view .dhaka-dive .dive-porthole {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 62% 70% at 50% 48%, transparent 76%, #0b1208cc 86%, #070b05 100%);
+}
+.road-view .dhaka-dive .dive-hud {
+  position: absolute;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  width: min(520px, calc(100% - 32px));
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: #0d1a10d9;
+  color: #e9f0dc;
+  text-align: center;
+  font-size: 13.5px;
+  pointer-events: auto;
+}
+.road-view .dhaka-dive .dive-hud p {
+  margin: 2px 0;
+}
+.road-view .dhaka-dive .dive-sight {
+  color: #f4d28a;
+  min-height: 1em;
+}
+.road-view .dhaka-dive .dive-keys {
+  font-size: 12px;
+  color: #b9c7ae;
+}
+.road-view .dhaka-dive .dive-up {
+  margin-left: 6px;
+  height: 32px;
+  background: #f4a923 !important;
+  color: #1c1304 !important;
+  font-weight: 650;
+}
+.road-view .dhaka-dive [lang="bn"] {
+  font-family: "Dhaka Bangla", var(--dhaka-font, sans-serif);
+}
+@media (max-width: 640px) {
+  .road-view .dhaka-noka .noka-controls button {
+    font-size: 12px !important;
+    padding: 0 10px !important;
+  }
+  .road-view .dhaka-noka .noka-hud {
+    bottom: 170px;
+  }
+  .road-view .dhaka-noka .noka-call {
+    bottom: 210px;
+  }
+}
+.road-view .dhaka-dive.dive-swim .dive-porthole {
+  background: radial-gradient(ellipse 80% 62% at 50% 50%, transparent 70%, #0b1208aa 88%, #070b05 100%);
+}
+.road-view .dhaka-dive .dive-what {
+  font-weight: 650;
+}

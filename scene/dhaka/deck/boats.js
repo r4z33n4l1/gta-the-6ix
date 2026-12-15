@@ -5,7 +5,7 @@ import { KINDS, WATER } from "./water-service.js";
 // nothing here is copied art, a livery, a logo or a texture. each model's local
 // frame has +z toward the bow, +x to port, y up from the waterline.
 
-const tone = {
+export const tone = {
   white: "#f1efe9",
   cream: "#e3dccb",
   grey: "#8d9399",
@@ -24,7 +24,7 @@ const tone = {
   yellow: "#f2c230",
 };
 
-function at(x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
+export function at(x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
   const m = new T.Matrix4().makeTranslation(x, y, z);
   if (ry) m.multiply(new T.Matrix4().makeRotationY(ry));
   if (rx) m.multiply(new T.Matrix4().makeRotationX(rx));
@@ -33,7 +33,7 @@ function at(x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
 }
 
 // a bucket of flat-coloured, non-indexed parts merged into one geometry.
-class Parts {
+export class Parts {
   constructor() {
     this.list = [];
   }
@@ -87,7 +87,7 @@ const smooth = (a, b, x) => {
 
 // a hull lofted through stations from transom (t = 0) to stem (t = 1). each
 // station is a half section from the sheer down to the keel, coloured by band.
-function hull(parts, o) {
+export function hull(parts, o) {
   const { length, beam, draft, sheer = 0.35, stern = 0, entry = 0.62, transom = 0.9, well = 0, bands } = o;
   const stations = 18;
   const rows = bands.length + 1;
@@ -132,7 +132,7 @@ function hull(parts, o) {
 }
 
 // a convex quad as two triangles, facing by winding.
-function face(q) {
+export function face(q) {
   const g = new T.BufferGeometry();
   const [a, b, c, d] = q;
   g.setAttribute("position", new T.Float32BufferAttribute([...a, ...c, ...b, ...a, ...d, ...c], 3));

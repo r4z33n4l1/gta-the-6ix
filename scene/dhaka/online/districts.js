@@ -86,8 +86,9 @@ export function coverage(pose) {
 // dhaka/gameplay adds. a peer without a model for a kind draws the sedan.
 export const models = new Set(["sedan", "trail", "cng", "rickshaw"]);
 // riding a water taxi, the mrt, a bus or a hired cng or rickshaw as a
-// passenger: a marker where the rider is, no car.
-export const travels = new Set(["boat", "metro", "bus", "cng", "rickshaw"]);
+// passenger, or a noka rowed or hired at a ghat: a marker where the rider is,
+// no car.
+export const travels = new Set(["boat", "metro", "bus", "cng", "rickshaw", "noka"]);
 // how a player on foot can move besides walking: swimming in a lake or river
 // (deck/water-physics.js). a swimmer's pose carries swim, their dive.
 export const strokes = new Set(["swim"]);

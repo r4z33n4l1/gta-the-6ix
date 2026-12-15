@@ -70,6 +70,8 @@ export const place = {
     { id: "mrt", x: 3263.6, z: 2462.3, heading: 1.876, station: "metro:Karwan Bazar" },
     { id: "bus", x: -27.9, z: 27.8, heading: -1.515, station: "bus:Dhaka Chaka" },
     { id: "boat", x: 884.7, z: 115.8, heading: -0.192, station: "water:police-plaza" },
+    // the police plaza ghat's majhi, to hire a noka (noka.js).
+    { id: "noka", x: 884.7, z: 115.8, heading: -0.192, station: "noka:plaza" },
     { id: "expressway", x: -1122.65, z: 1662.35, heading: 1.3765 },
     // the street approach to each raised hatirjheel road deck.
     { id: "modhubag-bridge", x: 2254.2, z: 672.6, heading: -2.6332 },

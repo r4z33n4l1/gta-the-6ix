@@ -11,6 +11,9 @@ test("each vehicle kind has its own top speed, and travel kinds their own", () =
   expect(kindOf(pose(0, 0, { vehicle: "rickshaw" }))).toBe("rickshaw");
   expect(kindOf(pose(0, 0, { walking: true, carX: 10 }))).toBe("foot");
   expect(kindOf({ travel: "boat", x: 0, z: 0 })).toBe("boat");
+  expect(kindOf({ travel: "noka", x: 0, z: 0 })).toBe("noka");
+  expect(maxSpeed.noka).toBeGreaterThan(8 * 2.2);
+  expect(maxSpeed.noka).toBeLessThan(maxSpeed.boat);
   expect(maxSpeed.rickshaw).toBeLessThan(maxSpeed.cng);
   expect(maxSpeed.cng).toBeLessThan(maxSpeed.trail);
   expect(maxSpeed.sedan).toBeLessThanOrEqual(100);
@@ -116,6 +119,18 @@ test("the guard's reference stays small enough for a socket attachment", () => {
     updated: 1_700_000_000_000, limit: 31, frames: true, guard: full,
   };
   expect(JSON.stringify(driver).length).toBeLessThan(1800);
+});
+
+test("a noka rider is checked at a noka's pace once aboard", () => {
+  const g = freshGuard();
+  expect(checkMove(g, pose(900, 110, { walking: true, speed: 0 }), 0).ok).toBe(true);
+  // boarding at the ghat: the berth is a few metres from the landing.
+  expect(checkMove(g, { travel: "noka", x: 925, z: 93, heading: 0 }, 1000).ok).toBe(true);
+  // rowing, or a majhi's ride fast-forwarded: 15 m in a second.
+  expect(checkMove(g, { travel: "noka", x: 925, z: 78, heading: 0 }, 2000).ok).toBe(true);
+  // 120 m in a second is no noka.
+  expect(checkMove(g, { travel: "noka", x: 925, z: -42, heading: 0 }, 3000)).toEqual({ ok: false, reason: "teleport" });
+  expect(noteTravel(freshGuard(), "noka", 0)).toBe(true);
 });
 
 // a swimmer as the client sends one (dhaka-online-rate.js wirePose).
