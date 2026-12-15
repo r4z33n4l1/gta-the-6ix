@@ -69,6 +69,8 @@ fn publish_position(w: &mut World, ticks: u64) {
     w.publish("room", d.visit.room.as_str());
     w.publish("parked", d.parked_pose());
     w.publish("broken", d.broken.as_str());
+    // lakes, rivers and floods: swimming, diving and a car in the water (water.rs).
+    w.publish("water", d.water_pose());
     if w.published("pose")
         .is_some_and(|old| old.as_str() == Some(pose.as_str()))
     {

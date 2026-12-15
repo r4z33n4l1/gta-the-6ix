@@ -4,7 +4,7 @@
 //
 // with no flags every step runs, in order, and stops at the first failure.
 // --steps runs a subset, in the same order: launcher, detector, geometry, build,
-// stage, unit, rust, contract, contract-web, arrivals, browser, transit, bridges, gameplay. geometry stages
+// stage, unit, rust, contract, contract-web, arrivals, browser, transit, bridges, gameplay, water. geometry stages
 // the blender meshes on their own; stage stages the game without the wasm build,
 // for the rust and contract checks. --reuse-geometry keeps staged meshes that are
 // already in the build folder instead of rebuilding them. --part names this
@@ -18,7 +18,7 @@ import { join, resolve } from "node:path";
 
 export const EXACT_PIN = "e1d19108811792027266e7184f8c1d5321cf5aea";
 const PORT = 8815;
-const STEPS = ["launcher", "detector", "geometry", "build", "stage", "unit", "rust", "contract", "contract-web", "arrivals", "browser", "transit", "bridges", "gameplay"];
+const STEPS = ["launcher", "detector", "geometry", "build", "stage", "unit", "rust", "contract", "contract-web", "arrivals", "browser", "transit", "bridges", "gameplay", "water"];
 const repo = resolve(import.meta.dir, "../..");
 process.chdir(repo);
 const argv = process.argv.slice(2);
@@ -174,7 +174,7 @@ try {
   if (wants("contract-web")) await run("contract-web", ["bun", "exact.mjs", "test", "web"], { cwd: dir });
   if (wants("arrivals")) await run("arrivals", ["bun", "scene/editions/pins.mjs", site]);
 
-  if (wants("browser", "transit", "bridges", "gameplay")) {
+  if (wants("browser", "transit", "bridges", "gameplay", "water")) {
     console.log(`\n=== serve ${site} on ${PORT}`);
     server = Bun.spawn([process.execPath, join(exact, "host/web/serve.mjs"), site, "--port", String(PORT), "--loopback"], {
       cwd: existsSync(dir) ? dir : repo,
@@ -202,6 +202,9 @@ try {
     // the chase camera keeps its distance among the street furniture (rides with the gameplay step).
     if (wants("gameplay"))
       await run("camera", ["bun", "scene/dhaka/camera-check.mjs", url, "--out", join(artifacts, "camera")]);
+    // a car into the gulshan lake, a swim to the jetty and the daytime swimmers.
+    if (wants("water"))
+      await run("water", ["bun", "scene/dhaka/water-check.mjs", url, "--out", join(artifacts, "water")]);
   }
   summary.ok = true;
 } catch (error) {

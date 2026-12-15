@@ -322,7 +322,8 @@ export function createPedestrians(scene, district, renderer, activity, footways,
   return createPeople(scene, renderer, footTraffic(footways, activity, surfaceHeight(scene), clearance));
 }
 
-export function createPeople(scene, renderer, simulate) {
+// size: instances per part. a few swimmers or peers need far fewer than a crowd.
+export function createPeople(scene, renderer, simulate, size = capacity) {
   const group = new T.Object3D();
   group.name = "pedestrians";
   const fabric = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, envMapIntensity: 0.38 });
@@ -336,7 +337,7 @@ export function createPeople(scene, renderer, simulate) {
     group.add(mesh);
     batches[name] = mesh;
   }
-  for (const [name, shape] of Object.entries(wardrobe())) batch(name, shape, fabric, capacity * 2);
+  for (const [name, shape] of Object.entries(wardrobe())) batch(name, shape, fabric, size * 2);
   const map = canvasMap(64, 64, (ctx) => {
     const falloff = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
     falloff.addColorStop(0, "#000b");
@@ -346,7 +347,7 @@ export function createPeople(scene, renderer, simulate) {
     ctx.fillRect(0, 0, 64, 64);
   });
   const shade = new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false });
-  batch("shadow", new T.PlaneGeometry(1.05, 1.14).rotateX(-Math.PI / 2), shade, capacity);
+  batch("shadow", new T.PlaneGeometry(1.05, 1.14).rotateX(-Math.PI / 2), shade, size);
   scene.add(group);
   const root = new T.Object3D();
   // the last part's local matrix: a "YXZ" rotation and a position, written
@@ -481,8 +482,57 @@ export function createPeople(scene, renderer, simulate) {
         meshes[i].instanceMatrix.array[j * 16 + 13] += floor - low;
   }
 
+  // a swimmer in the water: p.y is the surface. p.swim holds the stroke's
+  // phase (radians), motion from 0 (treading water upright, sculling) to 1
+  // (a front crawl, flat out with a flutter kick) and dive (0 to 1 under).
+  function drawSwim(p, c) {
+    const { stroke = 0, motion = 0, dive = 0 } = p.swim;
+    const prone = fade(motion);
+    const tilt = 0.28 + 1.12 * prone;
+    const hips = 0.924;
+    const sink = 0.44 - 0.28 * prone + 1.5 * dive + 0.025 * Math.sin(seconds * 1.7 + c.look);
+    const ct = Math.cos(tilt),
+      st = Math.sin(tilt);
+    root.position.set(
+      p.x - Math.sin(p.yaw) * hips * st * p.scale,
+      p.y - sink - hips * ct * p.scale,
+      p.z - Math.cos(p.yaw) * hips * st * p.scale,
+    );
+    root.rotation.set(tilt, p.yaw, 0, "YXZ");
+    root.scale.set(p.scale * c.width, p.scale, p.scale);
+    root.updateMatrix();
+    const roll = 0.32 * Math.sin(stroke) * prone;
+    part("hips", c.pants, 0, hips, 0, 0, 0, roll);
+    part("coat", c.coat, 0, hips, 0, 0, 0, roll);
+    // the chin lifts to keep the face out of the water and looking ahead.
+    const head = [0, hips + 0.568, 0.02, -0.78 * prone * (1 - 0.5 * dive), 0.3 * Math.sin(c.look + seconds * 0.6) * (1 - prone)];
+    part("face", c.skin, ...head);
+    part(c.long ? "long" : "crop", c.hair, ...head);
+    for (const side of [-1, 1]) {
+      const phase = stroke + (side > 0 ? 0 : Math.PI);
+      // a flutter kick from the hips, or a slow scissor treading water.
+      const kick = prone ? 0.3 * Math.sin(2 * phase) : 0.42 * Math.sin(phase);
+      const upper = -0.08 * (1 - prone) + kick;
+      const bend = (prone ? 0.18 : 0.55) * (1 + Math.sin(phase + 0.9)) * 0.5;
+      part("thigh", c.pants, side * 0.091, hips, 0, upper, 0, side * 0.06 * (1 - prone));
+      link("calf", c.pants, 0.424, upper + bend);
+      link("shoe", c.skin, 0.424, upper + bend + 0.9 * prone);
+      // a crawl turns each arm right round: overhead, a pull under the chest,
+      // out at the hip and back over the water. upright, the hands scull.
+      const crawl = Math.PI + phase;
+      const scull = -1.25 + 0.3 * Math.sin(2 * phase);
+      const arm = prone * crawl + (1 - prone) * scull;
+      const elbow = arm - 0.2 - 0.55 * prone * Math.max(0, Math.sin(phase));
+      const splay = side * (0.12 + 0.55 * (1 - prone) + 0.1 * prone * Math.max(0, -Math.cos(phase)));
+      part("sleeve", c.coat, side * 0.196, hips + 0.441, 0.017, arm, 0, splay);
+      link("forearm", c.skin, 0.29, elbow, splay * 0.5);
+      link("hand", c.skin, 0.258, elbow);
+    }
+  }
+
   function draw(p) {
     const c = (p.clothes ??= style(p.style));
+    if (p.swim) return drawSwim(p, c);
     if (p.fall) return drawFall(p, c);
     const a = p.gait,
       motion = fade(p.walking),
@@ -527,7 +577,7 @@ export function createPeople(scene, renderer, simulate) {
     }
   }
   const meshes = Object.values(batches);
-  const limit = renderer.domElement.clientWidth < 650 ? 64 : capacity;
+  const limit = Math.min(size, renderer.domElement.clientWidth < 650 ? 64 : capacity);
   const recovering = (p) => (p.fall || p.returnTo ? 1 : 0);
   let people = [];
   function update(pose, dt, flight, hour, closedRoad) {

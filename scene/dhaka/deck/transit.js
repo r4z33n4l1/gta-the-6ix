@@ -442,6 +442,14 @@ export function cityTransit(view, scene, renderer, cars, district, assets, contr
     get active() {
       return !!mode || rides.active;
     },
+    // the boats drawn near the eye, for the water's wakes and the swimmers
+    // who keep clear of them (water-effects.js): position, heading, surface,
+    // wake and hull length.
+    get boats() {
+      const out = [];
+      for (const boat of meshes.keys()) out.push({ ...boatPose(boat), length: boat.line.class.length });
+      return out;
+    },
     // the boat's position while riding, for streaming the regional world.
     get rider() {
       if (rides.active) return rides.rider;
