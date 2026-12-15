@@ -1,4 +1,5 @@
 // write the same positions used by the streets and the minimap into the exact simulation.
+import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 
 const district = JSON.parse(await readFile(new URL("../deck/district.json", import.meta.url), "utf8"));
@@ -12,7 +13,11 @@ function tuple(values, size) {
 }
 
 if (bounds[0] >= bounds[2] || bounds[1] >= bounds[3]) throw new Error("Invalid district bounds");
-const faces = [...buildings, ...(district.water ?? [])].map((points) => {
+// a city that simulates its water (dhaka's deck/water-areas.js and
+// logic/src/water.rs) lets the car and the player into its lakes; elsewhere
+// the water is a wall, as it always was.
+const swims = existsSync(new URL("../deck/water-areas.js", import.meta.url));
+const faces = [...buildings, ...(swims ? [] : (district.water ?? []))].map((points) => {
   if (points.length < 3) throw new Error("Missing building vertices");
   return "&[" + points.map((p) => tuple(p, 2)).join(", ") + "]";
 });

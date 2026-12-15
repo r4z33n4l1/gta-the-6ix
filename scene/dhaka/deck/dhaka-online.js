@@ -7,6 +7,7 @@
 import * as T from "./three.js";
 import { createVehicle } from "./vehicle.js";
 import { createPeople } from "./pedestrians.js";
+import { DIVE, SWIM_FEET } from "./water-physics.js";
 import { surfaceHeight } from "./spatial.js";
 import { canvasMap } from "./surfaces.js";
 import { trafficPaint } from "./traffic.js";
@@ -784,6 +785,14 @@ function session({ scene, camera, renderer, cars, gt, view, signal, schedule, su
         p.gait += dt * speed * 4;
         Object.assign(p, { x: pose.x, y, z: pose.z, yaw: Math.PI - pose.heading,
           walking: Math.min(1, speed / 1.6), moving: speed > 0.1 });
+        // a swimming peer: the pose's roadY is their feet, below the surface.
+        if (Number.isFinite(pose.swim)) {
+          const swim = (p.swim ??= { stroke: 0, motion: 0, dive: 0 });
+          swim.dive = pose.swim;
+          swim.motion += ((speed > 0.25 ? 1 : 0) - swim.motion) * Math.min(1, dt * 2.5);
+          swim.stroke += dt * (1.3 + 1.7 * swim.motion);
+          p.y = (pose.roadY || 0) + SWIM_FEET + pose.swim * DIVE;
+        } else p.swim = null;
         walkers.push(p);
       }
       // a rider's tag floats higher, above the boat's canopy or the bus roof.
@@ -835,7 +844,8 @@ function session({ scene, camera, renderer, cars, gt, view, signal, schedule, su
       const { pose } = peer;
       peer.vehicle.update({
         ...pose, vehicle: models.has(pose.vehicle) ? pose.vehicle : "sedan", paint: pose.paint ?? peer.color,
-        slip: 0, roadY: pose.roadY || undefined,
+        // a swimmer's roadY is under the water: their car stays on the ground.
+        slip: 0, roadY: Number.isFinite(pose.swim) ? undefined : pose.roadY || undefined,
       }, dt, true, peer.carDist);
     }
     if (visible.length > detailLimit) distant ??= distantCars(scene, cars, ground);

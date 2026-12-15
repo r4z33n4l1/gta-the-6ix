@@ -12,6 +12,8 @@ pub(super) mod hazards;
 mod places;
 #[path = "powertrain.rs"]
 mod powertrain;
+#[path = "water.rs"]
+pub(super) mod water;
 
 const CAR_RADIUS: f32 = 0.98;
 const AXLE: f32 = 1.26;
@@ -80,6 +82,20 @@ pub(super) struct Driver {
     pub broken: String,
     pub visit: places::Visit,
     pub hazards: hazards::Hazards,
+    // lakes, rivers and ponds (water.rs). empty outside dhaka.
+    #[data(skip)]
+    lakes: water::Lakes,
+    // on foot in deep water: swimming, and how far under (0 to 1 of DIVE).
+    pub swimming: bool,
+    pub dive: f32,
+    // seconds since the car went into the water (0 while it is dry). it
+    // floats, settles and stays stalled until a restart.
+    pub sunk: f32,
+    // entries into the water so far (the car, or the player starting to swim).
+    pub splashes: u32,
+    // the water under the player (or the car) this tick.
+    #[data(skip)]
+    water: water::Water,
     // standing water under the car this tick, scaled by how well it wades.
     wading: f32,
     motor: powertrain::Powertrain,
@@ -114,6 +130,12 @@ impl Default for Driver {
             broken: String::new(),
             visit: places::Visit::default(),
             hazards: hazards::Hazards::default(),
+            lakes: water::Lakes::default(),
+            swimming: false,
+            dive: 0.,
+            sunk: 0.,
+            splashes: 0,
+            water: water::Water::DRY,
             wading: 0.,
             motor: powertrain::Powertrain::default(),
             knocked_down: vec![0; PROPS.len()],
@@ -275,8 +297,11 @@ impl Driver {
             && self.handbrake == 0.
             && self.reverse_delay == 0.
             && self.shift == 0.
-            && (!brake || self.walking)
+            && (!brake || (self.walking && !self.swimming))
             && !self.parked.iter().any(Parked::moving)
+            && (self.sunk == 0. || self.sunk >= water::SETTLE)
+            && !(self.swimming && (self.dive > 0. || self.water.flow != [0., 0.]))
+            && self.water_settled()
         {
             return false;
         }
@@ -288,15 +313,24 @@ impl Driver {
         let street = !self.walking && self.highway == 0 && self.visit.room.is_empty();
         let paved = !street || on_road(self.position);
         self.impact = (self.impact - 3. * dt).max(0.);
+        if self.sunk > 0. {
+            self.sunk = (self.sunk + dt).min(water::SETTLE);
+        }
+        self.water = self.water_here(self.position);
         if self.walking {
-            self.heading += axis.x * 2.4 * dt;
-            let target = if axis.y > 0. { 3.2 } else { 2. } * axis.y;
-            let facing = self.forward();
-            self.velocity = facing * approach(self.velocity.dot(facing), target, 14. * dt);
+            self.wade_or_swim(axis, brake, dt);
+        } else if self.sunk > 0. {
+            self.drift_in_water(dt);
         } else {
-            // water drags at the wheels and takes some of the grip away.
+            // water drags at the wheels and takes some of the grip away: street
+            // floodwater, or the shallows at a lake's edge.
+            let shallows = if self.water.open(0.) {
+                self.water.depth
+            } else {
+                0.
+            };
             self.wading = if street {
-                self.hazards.depth(self.position) * self.motor.tune().wade
+                self.hazards.depth(self.position).max(shallows) * self.motor.tune().wade
             } else {
                 0.
             };
@@ -308,9 +342,12 @@ impl Driver {
         self.position += self.velocity * dt;
         if !self.on_highway(previous.0, dt) {
             self.resolve_contacts(previous);
-            if street && paved {
+            if street && paved && self.sunk == 0. {
                 self.cross_curb(previous.0);
             }
+        }
+        if !self.walking {
+            self.enter_water(previous.0);
         }
         if self.velocity.length_squared() < 0.000001 {
             self.velocity = Vec2::ZERO;
@@ -320,9 +357,147 @@ impl Driver {
             self.car_heading = self.heading;
             let lateral = self.velocity.dot(right(self.forward())).abs();
             self.slip = ((lateral - 0.6) / 4.5).clamp(0., 1.);
-            self.update_rpm(dt);
+            if self.sunk > 0. {
+                self.rpm = 0.;
+            } else {
+                self.update_rpm(dt);
+            }
         }
         true
+    }
+
+    // the water under a point, unless the player is up on the expressway or
+    // inside a building.
+    fn water_here(&self, p: Vec2) -> water::Water {
+        if self.highway != 0 || !self.visit.room.is_empty() {
+            return water::Water::DRY;
+        }
+        self.lakes.at(p.x, p.y, self.hazards.depth(p))
+    }
+
+    // whether a player standing still is already swimming, or standing, as
+    // the water under them says: stepping out of a car into a lake, or a
+    // restart onto a jetty, must still start (or stop) the swim.
+    fn water_settled(&self) -> bool {
+        if !self.walking || self.lakes.is_empty() {
+            return true;
+        }
+        let w = self.water_here(self.position);
+        if self.swimming {
+            w.wet && w.depth >= water::UNSWIM && w.deck != water::JETTY
+        } else {
+            !w.open(water::SWIM)
+        }
+    }
+
+    // on foot: walk, wade slower through the shallows, or swim. a swimmer
+    // holds the brake to dive and comes out where the water is shallow again,
+    // at a bank or onto a jetty. a footbridge or road deck carries a walker
+    // over the water, while a swimmer passes underneath.
+    fn wade_or_swim(&mut self, axis: Vec2, brake: bool, dt: f32) {
+        let w = self.water;
+        if self.swimming {
+            if !w.wet || w.depth < water::UNSWIM || w.deck == water::JETTY {
+                self.swimming = false;
+                self.dive = 0.;
+            }
+        } else if w.open(water::SWIM) {
+            self.swimming = true;
+            self.splashes += 1;
+        }
+        if self.swimming {
+            self.heading += axis.x * 1.7 * dt;
+            let facing = self.forward();
+            let target = if axis.y > 0. { 1.25 } else { 0.5 } * axis.y;
+            let drift = Vec2::from_array(w.flow);
+            let along = (self.velocity - drift).dot(facing);
+            self.velocity = facing * approach(along, target, 2.5 * dt) + drift;
+            let floor = water::deepest(w.depth);
+            let goal = if brake { floor } else { 0. };
+            let rate = if goal > self.dive { 0.9 } else { 0.7 };
+            self.dive = approach(self.dive, goal, rate * dt).min(floor);
+            return;
+        }
+        self.heading += axis.x * 2.4 * dt;
+        let facing = self.forward();
+        // the shallows slow a walker to half pace by the time they swim.
+        let wade = if w.open(water::WADE) {
+            1. - 0.5 * (w.depth / water::SWIM).min(1.)
+        } else {
+            1.
+        };
+        let target = if axis.y > 0. { 3.2 } else { 2. } * axis.y * wade;
+        self.velocity = facing * approach(self.velocity.dot(facing), target, 14. * dt);
+    }
+
+    // a car in the water: the engine has stalled, the water takes the speed
+    // off quickly and a river carries it gently downstream.
+    fn drift_in_water(&mut self, dt: f32) {
+        let drift = Vec2::from_array(self.water.flow) * 0.6;
+        let relative = self.velocity - drift;
+        let speed = relative.length();
+        let slowed = (speed - (0.6 + 1.6 * speed) * dt).max(0.);
+        self.velocity = drift + relative.normalize_or_zero() * slowed;
+        self.yaw_rate *= 1. - (2. * dt).min(1.);
+        self.heading += self.yaw_rate * dt;
+        self.steering = approach(self.steering, 0., 4. * dt);
+        self.throttle = 0.;
+        self.brake = 0.;
+        self.handbrake = 0.;
+        self.front_load = 0.;
+        self.gear = 1;
+        self.shift = 0.;
+        self.reverse_delay = 0.;
+    }
+
+    // a car that runs into deep enough open water goes in with a splash that
+    // takes most of its speed. once in, it cannot climb back onto the bank.
+    fn enter_water(&mut self, previous: Vec2) {
+        let here = self.water_here(self.position);
+        if self.sunk > 0. {
+            if here.open(water::CAR_FLOAT * 0.6) {
+                self.water = here;
+            } else {
+                self.position = previous;
+                self.velocity = Vec2::ZERO;
+            }
+            return;
+        }
+        if here.open(water::CAR_FLOAT) {
+            self.water = here;
+            self.sunk = 0.001;
+            self.splashes += 1;
+            self.velocity *= 0.45;
+            self.yaw_rate *= 0.5;
+            self.impact = self.impact.max(0.35);
+            self.throttle = 0.;
+            self.rpm = 0.;
+        }
+    }
+
+    // published as "water" for the deck: swim, dive, surface, depth, kind,
+    // seconds in the water, the car's surface and the entries so far. empty
+    // while everything is dry, so a city without water publishes nothing.
+    pub fn water_pose(&self) -> String {
+        if !self.swimming && self.sunk == 0. && !self.water.wet {
+            return String::new();
+        }
+        let car = if self.sunk > 0. {
+            self.water_here(self.car).surface
+        } else {
+            self.water.surface
+        };
+        format!(
+            "{},{:.2},{:.3},{:.2},{},{:.2},{:.3},{}",
+            u8::from(self.swimming),
+            self.dive,
+            self.water.surface,
+            self.water.depth,
+            self.water.kind,
+            self.sunk,
+            car,
+            self.splashes
+        )
     }
 
     fn cross_curb(&mut self, previous: Vec2) {
@@ -505,7 +680,8 @@ impl Driver {
 
     fn change_mode(&mut self) -> bool {
         if self.walking {
-            if self.position.distance_squared(self.car) > 3.5 * 3.5 {
+            // a car in the lake stays there until a restart.
+            if self.sunk > 0. || self.position.distance_squared(self.car) > 3.5 * 3.5 {
                 return false;
             }
             self.position = self.car;
@@ -1361,5 +1537,193 @@ mod tests {
         assert!(d.step(Vec2::new(0., 1.), false, false, 1. / 60.));
         assert!(d.position.distance(ahead) < 0.2);
         assert!(d.walking);
+    }
+
+    // a lake from 4 to 30 m straight ahead of the spawn, 24 m wide, with the
+    // given decks. the tests run in every city, so they bring their own water.
+    fn lake(decks: &[[f32; 2]; 2], half: f32, kind: u8) -> water::Lakes {
+        let f = forward(HEADING);
+        let r = right(f);
+        let at = |a: f32, b: f32| (START + f * a + r * b).to_array();
+        let ring: &'static [[f32; 2]] =
+            Box::leak(vec![at(4., -12.), at(4., 12.), at(30., 12.), at(30., -12.)].into_boxed_slice());
+        let [x0, z0, x1, z1] = ring.iter().fold(
+            [f32::MAX, f32::MAX, f32::MIN, f32::MIN],
+            |[a, b, c, d], &[x, z]| [a.min(x), b.min(z), c.max(x), d.max(z)],
+        );
+        let rings: &'static [&'static [[f32; 2]]] = Box::leak(vec![ring].into_boxed_slice());
+        let areas: &'static [water::Area] = Box::leak(
+            vec![(water::LAKE, -0.85, 3., [0., 0.], [x0, z0, x1, z1], rings)].into_boxed_slice(),
+        );
+        let deck: Vec<[f32; 6]> = if half > 0. {
+            let [a, b] = decks.map(|[u, v]| at(u, v));
+            vec![[a[0], a[1], b[0], b[1], half, kind as f32]]
+        } else {
+            vec![]
+        };
+        water::Lakes {
+            areas,
+            decks: Box::leak(deck.into_boxed_slice()),
+        }
+    }
+
+    fn open_lake() -> water::Lakes {
+        lake(&[[0., 0.]; 2], 0., 0)
+    }
+
+    #[test]
+    fn a_car_driven_into_a_lake_splashes_slows_floats_and_settles_stalled() {
+        let mut d = Driver {
+            lakes: open_lake(),
+            ..Driver::default()
+        };
+        let dt = 1. / 60.;
+        let mut entry = None;
+        for _ in 0..240 {
+            let before = d.velocity.length();
+            d.step(Vec2::Y, false, false, dt);
+            if d.sunk > 0. {
+                entry = Some((before, d.velocity.length()));
+                break;
+            }
+        }
+        let (before, after) = entry.expect("the car never reached the water");
+        assert!(before > 3., "{before}");
+        assert!(after < before * 0.5, "the splash takes most of the speed");
+        assert_eq!(d.splashes, 1);
+        assert!(d.water.open(water::CAR_FLOAT));
+        let went_in = d.position;
+        // the throttle does nothing now: the car coasts to a stop in a few metres.
+        for _ in 0..240 {
+            d.step(Vec2::Y, false, false, dt);
+        }
+        assert!(d.velocity.length() < 0.05, "{}", d.velocity.length());
+        assert!(d.position.distance(went_in) < 6.);
+        assert_eq!(d.rpm, 0.);
+        assert!(!d.water_pose().is_empty());
+        // it floats a little while, then settles lower, and stays.
+        assert!(water::car_sink(d.sunk) < water::car_sink(water::SETTLE));
+        for _ in 0..600 {
+            d.step(Vec2::ZERO, false, false, dt);
+        }
+        assert_eq!(d.sunk, water::SETTLE);
+        assert!(!d.step(Vec2::ZERO, false, false, dt), "a settled car is at rest");
+        // the player gets out and swims; the car cannot be driven off again.
+        assert!(d.step(Vec2::ZERO, false, true, dt));
+        assert!(d.walking);
+        // standing still in deep water starts the swim on the next tick.
+        for _ in 0..120 {
+            d.step(if d.water.depth < water::SWIM { Vec2::Y } else { Vec2::ZERO }, false, false, dt);
+            if d.swimming {
+                break;
+            }
+        }
+        assert!(d.swimming, "{:?}", d.water);
+        assert_eq!(d.splashes, 2);
+        assert!(!d.change_mode());
+        assert!(d.walking);
+        // a restart starts afresh with a dry car.
+        let fresh = Driver::at_grid("");
+        assert_eq!((fresh.sunk, fresh.swimming, fresh.walking), (0., false, false));
+    }
+
+    #[test]
+    fn a_swimmer_crosses_the_lake_and_climbs_out_at_the_bank() {
+        let mut d = Driver {
+            lakes: open_lake(),
+            walking: true,
+            position: START + forward(HEADING) * 17.,
+            heading: HEADING + std::f32::consts::PI,
+            ..Driver::default()
+        };
+        let dt = 1. / 60.;
+        d.step(Vec2::ZERO, false, false, dt);
+        assert!(d.swimming && d.splashes == 1);
+        let mut out = None;
+        for i in 0..1800 {
+            d.step(Vec2::Y, false, false, dt);
+            if d.swimming {
+                // a swimmer is slower than a walker.
+                assert!(d.velocity.length() <= 1.26);
+            } else if out.is_none() {
+                out = Some(i);
+            }
+            if out.is_some_and(|o| i > o + 150) {
+                break;
+            }
+        }
+        let out = out.expect("the swimmer never climbed out");
+        assert!(out > 300, "swam for {out} ticks");
+        assert!(!d.swimming && d.walking);
+        // by now they have waded up the bank onto dry land.
+        assert!(!d.water.wet, "{:?}", d.water);
+        assert!(d.position.distance(START) < 6., "{}", d.position.distance(START));
+    }
+
+    #[test]
+    fn a_swimmer_dives_while_holding_the_brake_and_comes_back_up() {
+        let mut d = Driver {
+            lakes: open_lake(),
+            walking: true,
+            position: START + forward(HEADING) * 17.,
+            ..Driver::default()
+        };
+        let dt = 1. / 60.;
+        for _ in 0..180 {
+            assert!(d.step(Vec2::ZERO, true, false, dt));
+        }
+        assert!(d.swimming);
+        let floor = water::deepest(d.water.depth);
+        assert!(d.dive > 0.9 * floor && d.dive <= floor, "{} of {floor}", d.dive);
+        for _ in 0..240 {
+            d.step(Vec2::ZERO, false, false, dt);
+        }
+        assert_eq!(d.dive, 0.);
+        assert!(!d.step(Vec2::ZERO, false, false, dt), "a floating swimmer rests");
+    }
+
+    #[test]
+    fn a_swimmer_climbs_onto_a_jetty_and_walkers_cross_on_a_bridge() {
+        let dt = 1. / 60.;
+        let mut d = Driver {
+            lakes: lake(&[[10., 0.], [14., 0.]], 2.2, water::JETTY),
+            walking: true,
+            position: START + forward(HEADING) * 22.,
+            heading: HEADING + std::f32::consts::PI,
+            ..Driver::default()
+        };
+        d.step(Vec2::ZERO, false, false, dt);
+        assert!(d.swimming);
+        for _ in 0..900 {
+            d.step(Vec2::Y, false, false, dt);
+            if !d.swimming {
+                break;
+            }
+        }
+        assert!(!d.swimming);
+        assert!(d.water.wet && d.water.deck == water::JETTY, "{:?}", d.water);
+        // a road bridge over the whole lake: the car stays dry on it, a
+        // walker stays on foot.
+        let bridge = lake(&[[0., 0.], [34., 0.]], 4., water::BRIDGE);
+        let mut car = Driver {
+            lakes: bridge,
+            ..Driver::default()
+        };
+        for _ in 0..180 {
+            car.step(Vec2::Y, false, false, dt);
+        }
+        assert!(car.position.distance(START) > 8.);
+        assert_eq!(car.sunk, 0.);
+        let mut walker = Driver {
+            lakes: bridge,
+            walking: true,
+            position: START + forward(HEADING) * 3.,
+            ..Driver::default()
+        };
+        for _ in 0..300 {
+            walker.step(Vec2::Y, false, false, dt);
+        }
+        assert!(walker.position.distance(START) > 10.);
+        assert!(!walker.swimming);
     }
 }

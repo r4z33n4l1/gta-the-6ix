@@ -88,6 +88,9 @@ export const models = new Set(["sedan", "trail", "cng", "rickshaw"]);
 // riding a water taxi, the mrt, a bus or a hired cng or rickshaw as a
 // passenger: a marker where the rider is, no car.
 export const travels = new Set(["boat", "metro", "bus", "cng", "rickshaw"]);
+// how a player on foot can move besides walking: swimming in a lake or river
+// (deck/water-physics.js). a swimmer's pose carries swim, their dive.
+export const strokes = new Set(["swim"]);
 const isPaint = hex => finishes.some(([, color]) => color === hex);
 export const inAtlas = (x, z) => x >= atlas.x0 && x <= atlas.x1 && z >= atlas.z0 && z <= atlas.z1;
 
@@ -100,6 +103,7 @@ export function quantize(pose) {
   for (const k of ["x", "z", "carX", "carZ", "roadY"]) out[k] = round(pose[k], 0.01);
   for (const k of ["heading", "carHeading", "steering", "roadPitch"]) out[k] = round(pose[k], 0.001);
   for (const k of ["speed", "slip", "impact", "throttle", "brake"]) out[k] = round(pose[k], 0.01);
+  if (pose.swim !== undefined) out.swim = round(pose.swim, 0.01);
   out.rpm = round(pose.rpm, 10);
   // float noise (0.1 + 0.2) must not change the bytes.
   for (const k in out) if (typeof out[k] === "number") out[k] = Number(out[k].toFixed(3));
@@ -119,7 +123,7 @@ export function cleanPose(value) {
   if (value.travel !== undefined) return cleanTravel(value);
   const {
     x, z, heading, carX, carZ, carHeading, walking, speed, steering, slip,
-    impact, rpm, gear, throttle, brake, roadY = 0, roadPitch = 0, vehicle, track, paint,
+    impact, rpm, gear, throttle, brake, roadY = 0, roadPitch = 0, vehicle, track, paint, swim,
   } = value;
   if (![x, z, heading, carX, carZ, carHeading, speed, steering, slip, impact,
     rpm, gear, throttle, brake, roadY, roadPitch].every(Number.isFinite)) return;
@@ -133,8 +137,11 @@ export function cleanPose(value) {
       rpm < 0 || rpm > 12_000 || !Number.isInteger(gear) || gear < -1 || gear > 10 ||
       Math.abs(roadY) > 60 || Math.abs(roadPitch) > 0.5) return;
   if (!models.has(vehicle) || track !== false || !isPaint(paint)) return;
+  // a swimmer: on foot, with the dive from 0 (at the surface) to 1.
+  if (swim !== undefined && (!walking || !strokes.has("swim") || !Number.isFinite(swim) || swim < 0 || swim > 1)) return;
   return {
     x, z, heading, carX, carZ, carHeading, walking, speed, steering, slip,
     impact, rpm, gear, throttle, brake, roadY, roadPitch, vehicle, track, paint,
+    ...(swim === undefined ? {} : { swim }),
   };
 }

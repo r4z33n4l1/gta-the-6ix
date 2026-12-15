@@ -13,6 +13,7 @@ import { chooseOffer, clock, createTrip, modeFor, modes, roadIndex } from "./far
 import { checkpoint, closures, createCheckpoint, floodClock, openRoads, plan } from "./dhaka-hazards.js";
 import { bangla, createWallet, takaBn, taka } from "./wallet.js";
 import { createHail } from "./hail.js";
+import { mountWater } from "./water-effects.js";
 
 const TICKS = 60;
 const hypot = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -26,6 +27,8 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
   view.append(css);
 
   const wallet = createWallet();
+  // lakes, swimming, splashes and swimmers (water-effects.js).
+  const water = mountWater({ view, scene, signal });
   const directions = races.directions;
   const lengths = new Map();
   const route = (a, b) => {
@@ -446,6 +449,7 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
     if (hazard.zones !== sent) {
       sent = hazard.zones;
       setHazards(sent);
+      water.floods(sent);
     }
     const activeKey = hazard.active.map((c) => c.id).join();
     if (activeKey !== lastActive) {
@@ -520,7 +524,10 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
   return {
     update,
     wallet,
-    camera: (cam, dt) => hail.camera(cam, dt),
+    camera: (cam, dt) => hail.camera(cam, dt) || water.camera(cam, dt),
+    // city.js asks before the camera rig reads the pose (see water-effects.js).
+    water: (pose, dt, context) => water.frame(pose, dt, context),
+    waters: water,
     get riding() {
       return hail.riding;
     },
@@ -529,6 +536,7 @@ export function mountGameplay({ view, scene, district, races, signal, schedule, 
     },
     dispose() {
       hail.dispose();
+      water.dispose();
       scene.remove(group);
       hud.remove();
       css.remove();

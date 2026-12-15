@@ -207,6 +207,26 @@ run("a cng, a cycle rickshaw and a boat rider each reach a nearby peer", async (
     ["carHeading", "carX", "carZ", "heading", "speed", "travel", "walking", "x", "z"]);
 }, 20_000);
 
+run("a swimmer in the gulshan lake reaches a nearby peer, and a swim at car speed does not", async () => {
+  const a = await join_(cookieOf(await issue("Lake Swimmer")));
+  const b = await join_(cookieOf(await issue("Bank Watcher")));
+  const idA = a.welcome.me;
+  for (const client of [a, b]) client.send({ type: "view", limit: 31 });
+  b.send({ type: "pose", pose: pose(40, -340) });
+  // out of the car (parked at the kerb) and into the water.
+  const swimmer = (x, extra = {}) => pose(x, -330, { walking: true, carX: 6.5, carZ: -343.3, speed: 1.1, rpm: 0, gear: 1, throttle: 0, roadY: -1.48, swim: 0, ...extra });
+  a.send({ type: "pose", pose: swimmer(20) });
+  const frame = await b.next("frame", m => m.poses.some(p => p.id === idA && p.pose.swim !== undefined));
+  expect(frame.poses.find(p => p.id === idA).pose).toMatchObject({ walking: true, swim: 0, roadY: -1.48 });
+  a.send({ type: "pose", pose: swimmer(20.5, { swim: 0.6 }) });
+  await b.next("frame", m => m.poses.some(p => p.id === idA && p.pose.swim === 0.6));
+  // a swim value on a driven car, or out of range, is a modified client.
+  a.send({ type: "pose", pose: pose(21, -330, { swim: 0.2 }) });
+  a.send({ type: "pose", pose: swimmer(21, { swim: 3 }) });
+  a.send({ type: "pose", pose: swimmer(21.5, { swim: 0.1 }) });
+  await b.next("frame", m => m.poses.some(p => p.id === idA && p.pose.swim === 0.1 && p.pose.x === 21.5));
+}, 20_000);
+
 run("a teleport is dropped unless the client reports a travel, and repeat offenders are cut off", async () => {
   const a = await join_(cookieOf(await issue("Tele Porter")), { ignoreClosed: true });
   const b = await join_(cookieOf(await issue("Witness One")));
