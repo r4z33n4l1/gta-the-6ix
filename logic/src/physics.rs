@@ -83,6 +83,7 @@ pub(super) struct Driver {
     pub visit: places::Visit,
     pub hazards: hazards::Hazards,
     // lakes, rivers and ponds (water.rs). empty outside dhaka.
+    #[data(skip)]
     lakes: water::Lakes,
     // on foot in deep water: swimming, and how far under (0 to 1 of DIVE).
     pub swimming: bool,
@@ -93,6 +94,7 @@ pub(super) struct Driver {
     // entries into the water so far (the car, or the player starting to swim).
     pub splashes: u32,
     // the water under the player (or the car) this tick.
+    #[data(skip)]
     water: water::Water,
     // standing water under the car this tick, scaled by how well it wades.
     wading: f32,
