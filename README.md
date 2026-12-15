@@ -38,6 +38,24 @@ The ride drives itself along real streets. It keeps left, slows for corners, wai
 
 On arrival you pay and step off on foot. Your own car stays where you left it. Online players see you with a rider tag.
 
+### Nokas and the lakebed
+
+Walk or drive up to a ghat and press **E**, **B** or the **Transit** button when it reads **Noka**. Ghats are at Police Plaza, FDC and Rampura on Hatirjheel, at Gulshan Lake and Banani Lake, and at Sadarghat on the Buriganga. The majhi offers four boats: plain **Oars**, a **Chhoi** canopy, a **Lagi** pole and a **Shallow engine**. You can **Row it yourself** for an hour's hire, or let the **Majhi row you** to another ghat. You haggle the same way as with a rickshaw, and the agreed hire comes out of the wallet straight away. `?start=noka` opens the Police Plaza ghat.
+
+The noka drifts, keeps its momentum and turns by one oar. A pole only grips in shallow water, and wind and the Buriganga's current push it sideways. Banks, piers, streets built over the water and low bridge ends stop it. It fits under the raised Hatirjheel road decks.
+
+| Key | Action |
+| --- | --- |
+| **W** / **S** | Row ahead or back water (or open and reverse the engine) |
+| **A** / **D** | Pull one oar to turn, or back one oar to spin in place |
+| **C** | Stern, bow, high or orbit view (seat, follow or orbit as a passenger). Drag or scroll to look |
+| **F** | Passenger speed ×1, ×4 or ×8 |
+| **Enter** / **G** | Get off when alongside any ghat or water taxi jetty |
+| **V** | Dive to the lakebed when the noka is stopped over at least 1.2 m of lake |
+| **Esc** / **B** | Back to the street where you hired the boat |
+
+The dive lowers a glass-bottomed bell onto the lakebed. You see murky green water, shafts of light, caustics on the silt, weeds and small fish, plus whatever sank there: an old rickshaw wheel, bottles, a tyre, drain pipes, a sunken noka and the footings of the bridge piers. The bell tours on its own. **W**/**A**/**S**/**D** steers it, **R**/**F** raises and lowers it, dragging looks around, and **Esc** or **V** surfaces. Online players see you with a noka tag while you're afloat. See [scene/dhaka/noka.md](scene/dhaka/noka.md).
+
 ## Planned for Dhaka
 
 These are planned and not yet playable.

@@ -22,6 +22,7 @@ Destinations include Gulshan 1 and 2 Circles, Banani Road 11, Police Plaza Conco
 - Water areas are the mapped `natural=water` or `waterway=riverbank` polygons that the routes cross (Hatirjheel Lake, Gulshan-Badda Lake and the Buriganga), clipped to 300 m around the routes. Every route sample must fall inside them, except within 70 m of a berth.
 - Each jetty's landing is the kerb of the nearest dry surface street in `world.json.gz`, faced along the street with the jetty on the left, as Dhaka drives.
 - The boats, pontoons and gangways are original models in [boats.js](../deck/boats.js), built from primitives. No vessel livery, logo or photograph is used.
+- The noka's waters ([noka-waters.js](../deck/noka-waters.js), baked by [water/noka.mjs](../water/noka.mjs)) add Banani Lake's outline and the streets that cross the lakes at grade. Both are taken from the district's OpenStreetMap water and roads (© OpenStreetMap contributors, ODbL 1.0). The ghats are placed by the game beside the mapped terminals or a lakeside street. The nokas, the ghat walks and the lakebed are original procedural models with no textures.
 
 ```sh
 uv run scene/dhaka/water/collect.py "$cache/bangladesh.osm.pbf" "$cache"  # deck/water-routes.js, about 40 seconds

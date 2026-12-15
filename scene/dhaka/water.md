@@ -43,6 +43,10 @@ Each jetty has three points. `x, z` is the mapped terminal. `berth` is where the
 - Boats bob, roll and pitch with their own clock, squat a little at speed, and trail a Kelvin wake whose length follows their speed.
 - The water surface is drawn at y = −0.12 over the mapped water areas, 0.1 m above the regional terrain.
 
+## Nokas
+
+Ghats beside the Police Plaza, FDC, Rampura, Gulshan Lake and Sadarghat jetties, and one on Banani Lake, hire out nokas to row or to ride. See [noka.md](noka.md). A noka can come alongside any water taxi jetty too. The water taxis still run as above, and their fairways stay clear of the noka's bridge piers.
+
 ## Known gaps
 
 - **Road bridges.** Every road bridge the water taxi crosses has a deck that humps to 4.6 m over the lake (`RAISED_ROADS` in `deck/landmarks.js`), with a 0.9 m deep deck. These are Modhubag and the Gulshan link bridge on the FDC – Police Plaza leg, and the Hatir Jheel Link Road and Police Plaza bridges on the Police Plaza – Gulshan Lake leg. The taxi passes under them at the surface, and the status reads "Under …" while it does. The player drives over the hump on raised carriageways in `scene/dhaka/gardiner.rs`, one per direction (one for the one-way link road), which follow the same profile. Street traffic rides it too (`roadDeckAt`, `place.roadDeck` in `deck/traffic.js`). The district bake leaves the street under each deck out and keeps the lake open beneath, so the deck is the only road there. The hump is the gentlest that clears the taxi: about 7 % on the two long bridges and 14–17 % on the two short ones. The west and Rampura bridges are at grade, and no taxi passes under them. Footbridges hump high enough that the taxi clears them with no dip.
