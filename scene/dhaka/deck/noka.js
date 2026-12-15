@@ -55,18 +55,18 @@ export function createNoka({ view, world, scene, district, controls }) {
 
   // ------------------------------------------------------------------ dom
   const ui = document.createElement("div");
-  ui.className = "dhaka-hail dhaka-noka";
+  ui.className = "dhaka-noka";
   ui.innerHTML = `
-    <button type="button" class="hail-call noka-call" hidden></button>
-    <section class="hail-talk noka-talk" role="dialog" aria-label="Hire a noka" hidden>
-      <header><strong class="noka-majhi"></strong><button type="button" class="hail-close" aria-label="Walk away">×</button></header>
-      <p class="hail-line"></p>
-      <div class="hail-body"></div>
+    <button type="button" class="noka-call" hidden></button>
+    <section class="noka-talk" role="dialog" aria-label="Hire a noka" hidden>
+      <header><strong class="noka-majhi"></strong><button type="button" class="noka-close" aria-label="Walk away">×</button></header>
+      <p class="noka-line"></p>
+      <div class="noka-body"></div>
     </section>
-    <section class="hail-ride noka-hud" aria-label="Noka" hidden>
+    <section class="noka-ride noka-hud" aria-label="Noka" hidden>
       <p class="noka-status" aria-live="polite"></p>
       <p class="noka-hint"></p>
-      <div class="hail-controls">
+      <div class="noka-controls">
         <button type="button" data-noka="view"></button>
         <button type="button" data-noka="speed" hidden></button>
         <button type="button" data-noka="dive">Dive · V <span lang="bn">ডুব</span></button>
@@ -74,7 +74,7 @@ export function createNoka({ view, world, scene, district, controls }) {
         <button type="button" data-noka="street">Street · Esc</button>
       </div>
     </section>
-    <p class="hail-bubble noka-bubble" hidden></p>`;
+    <p class="noka-bubble" hidden></p>`;
   view.append(ui);
   const $ = (s) => ui.querySelector(s);
   const call = $(".noka-call"),
@@ -139,14 +139,14 @@ export function createNoka({ view, world, scene, district, controls }) {
   // step one: which boat, and who rows.
   function choose() {
     $(".noka-majhi").innerHTML = majhiName();
-    $(".hail-line").innerHTML = say(lines.hail) + say(lines.offer);
+    $(".noka-line").innerHTML = say(lines.hail) + say(lines.offer);
     talkBox.dataset.step = "choose";
-    $(".hail-body").innerHTML = `
-      <p class="hail-ask">Which boat? <span lang="bn">কোন নৌকা?</span></p>
+    $(".noka-body").innerHTML = `
+      <p class="noka-ask">Which boat? <span lang="bn">কোন নৌকা?</span></p>
       <div class="noka-variants" role="radiogroup" aria-label="Boat">${Object.entries(VARIANTS)
         .map(([key, v]) => `<button type="button" role="radio" aria-checked="${key === variant}" data-variant="${key}">${escape(v.en)} <span lang="bn">${escape(v.bn)}</span></button>`)
         .join("")}</div>
-      <div class="hail-actions">
+      <div class="noka-actions">
         <button type="button" class="go" data-mode="self">${MODES.self.en} · <span lang="bn">${MODES.self.bn}</span></button>
         <button type="button" data-mode="ride">${MODES.ride.en} · <span lang="bn">${MODES.ride.bn}</span></button>
         <button type="button" data-talk="walk">Walk away</button>
@@ -184,12 +184,12 @@ export function createNoka({ view, world, scene, district, controls }) {
     const list = places();
     talkBox.dataset.step = "where";
     talkBox._list = list;
-    $(".hail-line").innerHTML = say({ en: "Kon ghat-e jaben?", bn: "কোন ঘাটে যাবেন?" });
-    $(".hail-body").innerHTML = list.length
-      ? `<ul class="hail-places">${list
+    $(".noka-line").innerHTML = say({ en: "Kon ghat-e jaben?", bn: "কোন ঘাটে যাবেন?" });
+    $(".noka-body").innerHTML = list.length
+      ? `<ul class="noka-places">${list
           .map((p, i) => `<li><button type="button" data-place="${i}"><b>${p.round ? "Round the lake" : escape(p.dock.name)}</b> <span lang="bn">${p.round ? "লেক ঘুরে" : escape(p.dock.bn)}</span><small>${(p.course.length / 1000).toFixed(1)} km</small></button></li>`)
           .join("")}</ul>`
-      : `${say(lines.noCourse)}<div class="hail-actions"><button type="button" data-talk="back">Back</button></div>`;
+      : `${say(lines.noCourse)}<div class="noka-actions"><button type="button" data-talk="back">Back</button></div>`;
   }
   function haggle() {
     talk = createRental({ ghat, variant, mode, metres: dest?.course.length ?? 0, seed });
@@ -197,29 +197,29 @@ export function createNoka({ view, world, scene, district, controls }) {
   }
   function show() {
     const what = `${escape(VARIANTS[variant].en)} · ${mode === "self" ? "an hour to row yourself" : "to " + escape(dest.round ? "the far shore and back" : dest.dock.name)}`;
-    $(".hail-line").innerHTML = say(talk.line);
+    $(".noka-line").innerHTML = say(talk.line);
     talkBox.dataset.step = talk.state === "open" ? "haggle" : talk.state;
     if (talk.state === "open") {
-      $(".hail-body").innerHTML = `<p class="hail-dest">${what}</p><p class="hail-price"><b>${taka(talk.ask)}</b> <span lang="bn">${takaBn(talk.ask)}</span></p>
-        <div class="hail-actions">
+      $(".noka-body").innerHTML = `<p class="noka-dest">${what}</p><p class="noka-price"><b>${taka(talk.ask)}</b> <span lang="bn">${takaBn(talk.ask)}</span></p>
+        <div class="noka-actions">
           <button type="button" data-talk="less">Offer less</button>
           <button type="button" data-talk="split">Split the difference</button>
           <button type="button" class="go" data-talk="accept">Accept ${taka(talk.ask)}</button>
           <button type="button" data-talk="walk">Walk away</button>
         </div>
-        <form class="hail-offer"><label>Your offer ৳ <input type="number" inputmode="numeric" min="0" step="10" value="${Math.round((talk.offered ?? talk.ask * 0.7) / 10) * 10}"></label><button type="submit">Offer</button></form>
-        <p class="hail-wallet">Wallet ${taka(wallet.balance)}</p>`;
+        <form class="noka-offer"><label>Your offer ৳ <input type="number" inputmode="numeric" min="0" step="10" value="${Math.round((talk.offered ?? talk.ask * 0.7) / 10) * 10}"></label><button type="submit">Offer</button></form>
+        <p class="noka-wallet">Wallet ${taka(wallet.balance)}</p>`;
     } else if (talk.state === "deal") {
       if (!payRental(wallet, talk, ghat)) {
-        $(".hail-line").innerHTML = say(lines.broke);
+        $(".noka-line").innerHTML = say(lines.broke);
         talkBox.dataset.step = "broke";
-        $(".hail-body").innerHTML = `<p class="hail-wallet">Wallet ${taka(wallet.balance)}</p><div class="hail-actions"><button type="button" data-talk="walk">OK</button></div>`;
+        $(".noka-body").innerHTML = `<p class="noka-wallet">Wallet ${taka(wallet.balance)}</p><div class="noka-actions"><button type="button" data-talk="walk">OK</button></div>`;
         return;
       }
       ui.dataset.paid = String(talk.price);
-      $(".hail-body").innerHTML = `<p class="hail-dest">${what}</p><p class="hail-price"><b>${taka(talk.price)}</b> <span lang="bn">${takaBn(talk.price)}</span> · paid</p>`;
+      $(".noka-body").innerHTML = `<p class="noka-dest">${what}</p><p class="noka-price"><b>${taka(talk.price)}</b> <span lang="bn">${takaBn(talk.price)}</span> · paid</p>`;
       setTimeout(() => talk?.state === "deal" && phase === "talk" && board(), 900);
-    } else $(".hail-body").innerHTML = `<div class="hail-actions"><button type="button" data-talk="walk">OK</button></div>`;
+    } else $(".noka-body").innerHTML = `<div class="noka-actions"><button type="button" data-talk="walk">OK</button></div>`;
   }
   function walkAway() {
     if (phase !== "talk") return;
@@ -470,7 +470,7 @@ export function createNoka({ view, world, scene, district, controls }) {
     },
     { signal },
   );
-  $(".hail-close").addEventListener("click", () => walkAway(), { signal });
+  $(".noka-close").addEventListener("click", () => walkAway(), { signal });
   call.addEventListener("click", () => (call.dataset.kind === "dive" ? startDive(true) : rentFor(near)), { signal });
   hud.addEventListener("click", (e) => act(e.target.closest("[data-noka]")?.dataset.noka), { signal });
   function act(what) {
