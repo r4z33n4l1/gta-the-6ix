@@ -44,8 +44,9 @@ export function createUnderwater({ view, seed = 1, depth = 3, heading = 0, piers
   const rand = random(seed);
   const height = noise2(seed + 7);
   const scene = new T.Scene();
-  // deeper than the bank's gentle slope: the middle of the lake.
-  const D = Math.max(3.4, Math.min(6.5, depth * 1.7));
+  // the bed lies at the shared water query's depth (water-physics.js) under
+  // the drop, rising and falling a little in its hummocks across the patch.
+  const D = Math.max(1.8, depth);
   const day = Math.max(0.12, Math.min(1, Math.sin(((hour - 6) / 12) * Math.PI) * 1.3));
   const murk = new T.Color("#2f4229").multiplyScalar(0.45 + 0.55 * day);
   scene.background = murk;

@@ -48,9 +48,9 @@ Eight hull points are checked every step: the stem, the stern, both sides amidsh
 
 ## The lakebed
 
-There are two ways down. From a stopped noka over at least 1.2 m of lake, **V** lowers the glass-bottomed bell. A swimmer (see [water-physics.md](water-physics.md)) who holds Space to dive in at least 1.5 m of lake or park pond sees **Explore the lakebed · V**. That takes the same bed as a guided dive behind a mask, and **Esc** or **V** brings them back up beside where they went down.
+There are two ways down. From a stopped noka over at least 1.8 m of lake or pond (by `waterAt().depth`), **V** lowers the glass-bottomed bell. A swimmer (see [water-physics.md](water-physics.md)) who holds Space to dive in the same depth sees **Explore the lakebed · V**. That takes the same bed as a guided dive behind a mask, and **Esc** or **V** brings them back up beside where they went down.
 
-The bed is 150 m across, with silt in value-noise hummocks 3.4 to 6.5 m down. Caustics are shaded into the silt, the footings and the columns. Other features:
+The bed is 150 m across. It lies at the shared query's depth under the drop (at least 1.8 m), with silt in value-noise hummocks about half a metre high. Caustics are shaded into the silt, the footings and the columns. Other features:
 
 - light shafts and the surface seen from below
 - 420 swaying weed blades

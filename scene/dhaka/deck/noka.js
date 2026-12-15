@@ -21,6 +21,8 @@ export const GHAT_REACH = 60;
 // how close to a berth, and how slow, a boat must be to come alongside.
 const DOCK = 16;
 const DOCK_SPEED = 1.8;
+// the least water, by the shared query, to lower the bell or dive to the bed.
+export const DIVE_DEPTH = 1.8;
 const SPEEDS = [1, 4, 8];
 const ROW_VIEWS = ["Stern", "Bow", "High", "Orbit"];
 const RIDE_VIEWS = ["Seat", "Follow", "Orbit"];
@@ -319,7 +321,8 @@ export function createNoka({ view, world, scene, district, controls }) {
     return best;
   }
   // a lake, or a park pond, deep enough to lower the bell into.
-  const diveable = (w) => (w.kind === "lake" || w.kind === "pond") && w.depth >= 1.2;
+  // the bell needs room between the surface and the bed: DIVE_DEPTH of water.
+  const diveable = (w) => (w.kind === "lake" || w.kind === "pond") && w.depth >= DIVE_DEPTH;
   function canDive() {
     if (!boat || nokaSpeed(boat) > 1.5) return false;
     return diveable(waterAt(boat.x, boat.z));
@@ -328,7 +331,7 @@ export function createNoka({ view, world, scene, district, controls }) {
   function swimmerDiving(pose) {
     const w = parseWaterPose(pose?.water);
     if (!w?.swimming || w.dive < 0.5) return false;
-    return diveable(waterAt(pose.x, pose.z)) && waterAt(pose.x, pose.z).depth >= 1.5;
+    return diveable(waterAt(pose.x, pose.z));
   }
 
   // ---------------------------------------------------------------- dive
